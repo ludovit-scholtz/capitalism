@@ -1,6 +1,6 @@
 # Security Action Board
 
-> Auto-generated from `/audits/*.md` on 2026-10-19.  
+> Auto-generated from `/audits/*.md` on 2026-10-26.  
 > Add `<!-- issue: #NNN -->` in a finding's **Status** line to link an implementation issue.
 
 ✅ **All clear** — No unlinked High/Critical open findings.
@@ -77,6 +77,9 @@
 | Low | Defaulted Residual Principal No Longer Counts Against New-Lending Capacity | Partially mitigated | — | — | [security-audit-2026-W23-2026-05-14T003753](../../audits/security-audit-2026-W23-2026-05-14T003753.md#defaulted-residual-principal-no-longer-counts-against-new-lending-capacity) |
 | Low | MasterApi Custom GraphQL Request-Security Middleware Only Inspects Single JSON-Object Bodies | Open | — | — | [security-audit-2026-W23-2026-05-16T115624](../../audits/security-audit-2026-W23-2026-05-16T115624.md#masterapi-custom-graphql-request-security-middleware-only-inspects-single-json-object-bodies) |
 | Low | Game Frontend Still Persists Raw JWTs in `localStorage` After Cookie-Session Bootstrap | Open | — | — | [security-audit-2026-W23-2026-05-16T115624](../../audits/security-audit-2026-W23-2026-05-16T115624.md#game-frontend-still-persists-raw-jwts-in-localstorage-after-cookie-session-bootstrap) |
+| Low | First-week campaign rewards scale with account count | Accepted | — | — | [security-audit-2026-W43](../../audits/security-audit-2026-W43.md#first-week-campaign-rewards-scale-with-account-count) |
+| Low | Bridged chat endpoint compares keys with ordinary string equality and is unthrottled | Fixed in #658 (constant-time key comparison and the shared chat rate limit) | — | — | [security-audit-2026-W43](../../audits/security-audit-2026-W43.md#bridged-chat-endpoint-compares-keys-with-ordinary-string-equality-and-is-unthrottled) |
+| Low | Denial audit events missing for three owner-filtered lookups | Fixed in #659 (the three lookups go through `ObjectAuthorizationService`; the error code is now the uniform `FORBIDDEN`) | — | — | [security-audit-2026-W43](../../audits/security-audit-2026-W43.md#denial-audit-events-missing-for-three-owner-filtered-lookups) |
 | Resolved | Previously open MasterApi news trust-boundary risk is now mitigated and regression-tested | Resolved | — | — | [security-audit-2026-05-11T225436](../../audits/security-audit-2026-05-11T225436.md#previously-open-masterapi-news-trust-boundary-risk-is-now-mitigated-and-regression-tested) |
 | Resolved | Support-ticket preview sanitization is now allowlist-based and covered by payload regression tests | Resolved | — | — | [security-audit-2026-05-11T225436](../../audits/security-audit-2026-05-11T225436.md#support-ticket-preview-sanitization-is-now-allowlist-based-and-covered-by-payload-regression-tests) |
 | Resolved | NPC bot placeholder credential shipping risk is now mitigated | Resolved | — | — | [security-audit-2026-05-11T225436](../../audits/security-audit-2026-05-11T225436.md#npc-bot-placeholder-credential-shipping-risk-is-now-mitigated) |
@@ -93,3 +96,5 @@
 | Low (partially mitigated by startup guards) | Root Admin Email, Default DB Password, and Seed Admin Password in Committed Source | Open | — | [#438](https://github.com/ludovit-scholtz/capitalism/issues/438) | [security-audit-2026-W22](../../audits/security-audit-2026-W22.md#root-admin-email-default-db-password-and-seed-admin-password-in-committed-source) |
 | Medium (availability of telemetry; no confidentiality or integrity impact) | Master portal inline analytics script blocked by the CSP | Fixed in #597 (`public/gtag-init.js`, `indexHtmlCsp.test.ts`). | — | — | [security-audit-2026-W42](../../audits/security-audit-2026-W42.md#master-portal-inline-analytics-script-blocked-by-the-csp) |
 | Low (development only) | Lint-toolchain advisories in both frontends | Open | — | [#611](https://github.com/ludovit-scholtz/capitalism/issues/611) | [security-audit-2026-W42](../../audits/security-audit-2026-W42.md#lint-toolchain-advisories-in-both-frontends) |
+| Medium (progression gate; no direct money creation) | City unlock net worth ignores loan liabilities | Fixed in #657 (outstanding loan principal is now subtracted from net worth) | — | [#654](https://github.com/ludovit-scholtz/capitalism/issues/654) | [security-audit-2026-W43](../../audits/security-audit-2026-W43.md#city-unlock-net-worth-ignores-loan-liabilities) |
+| Low (development only) | Lint-toolchain advisories in both frontends | Accepted | — | — | [security-audit-2026-W43](../../audits/security-audit-2026-W43.md#lint-toolchain-advisories-in-both-frontends) |

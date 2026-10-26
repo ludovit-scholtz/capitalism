@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-19T08:16:01.468Z",
-  "totalFindings": 84,
+  "generatedAt": "2026-10-26T08:17:47.494Z",
+  "totalFindings": 89,
   "gateStatus": "pass",
   "failingCount": 0,
   "findings": [
@@ -998,6 +998,63 @@
       "issues": [
         611
       ],
+      "owner": ""
+    },
+    {
+      "slug": "security-audit-2026-W43/city-unlock-net-worth-ignores-loan-liabilities",
+      "fileStem": "security-audit-2026-W43",
+      "filePath": "/home/runner/work/capitalism/capitalism/audits/security-audit-2026-W43.md",
+      "number": 1,
+      "title": "City unlock net worth ignores loan liabilities",
+      "severity": "Medium (progression gate; no direct money creation)",
+      "status": "Fixed in #657 (outstanding loan principal is now subtracted from net worth)",
+      "issues": [
+        654
+      ],
+      "owner": ""
+    },
+    {
+      "slug": "security-audit-2026-W43/first-week-campaign-rewards-scale-with-account-count",
+      "fileStem": "security-audit-2026-W43",
+      "filePath": "/home/runner/work/capitalism/capitalism/audits/security-audit-2026-W43.md",
+      "number": 2,
+      "title": "First-week campaign rewards scale with account count",
+      "severity": "Low",
+      "status": "Accepted",
+      "issues": [],
+      "owner": ""
+    },
+    {
+      "slug": "security-audit-2026-W43/bridged-chat-endpoint-compares-keys-with-ordinary-string-equality-and-is-unthrottled",
+      "fileStem": "security-audit-2026-W43",
+      "filePath": "/home/runner/work/capitalism/capitalism/audits/security-audit-2026-W43.md",
+      "number": 3,
+      "title": "Bridged chat endpoint compares keys with ordinary string equality and is unthrottled",
+      "severity": "Low",
+      "status": "Fixed in #658 (constant-time key comparison and the shared chat rate limit)",
+      "issues": [],
+      "owner": ""
+    },
+    {
+      "slug": "security-audit-2026-W43/denial-audit-events-missing-for-three-owner-filtered-lookups",
+      "fileStem": "security-audit-2026-W43",
+      "filePath": "/home/runner/work/capitalism/capitalism/audits/security-audit-2026-W43.md",
+      "number": 4,
+      "title": "Denial audit events missing for three owner-filtered lookups",
+      "severity": "Low",
+      "status": "Fixed in #659 (the three lookups go through `ObjectAuthorizationService`; the error code is now the uniform `FORBIDDEN`)",
+      "issues": [],
+      "owner": ""
+    },
+    {
+      "slug": "security-audit-2026-W43/lint-toolchain-advisories-in-both-frontends",
+      "fileStem": "security-audit-2026-W43",
+      "filePath": "/home/runner/work/capitalism/capitalism/audits/security-audit-2026-W43.md",
+      "number": 5,
+      "title": "Lint-toolchain advisories in both frontends",
+      "severity": "Low (development only)",
+      "status": "Accepted",
+      "issues": [],
       "owner": ""
     }
   ]
