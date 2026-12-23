@@ -20,7 +20,7 @@ dependencies:
   intl: ">=0.19.0 <1.0.0"
   cupertino_icons: ^2.0.0
   url_launcher: ^6.3.1
-  flutter_web_auth_2: ^5.1.0
+  flutter_web_auth_2: ^6.1.0
   crypto: ^3.0.5
   font_awesome_flutter: ^11.0.0
   package_info_plus: ^10.2.2
