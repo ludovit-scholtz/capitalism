@@ -12,7 +12,7 @@ import 'package:capitalism_app/features/buildings/building_analytics_models.dart
 import 'package:capitalism_app/features/buildings/building_panel_models.dart';
 import 'package:capitalism_app/features/company/company_models.dart';
 import 'package:capitalism_app/features/dashboard/dashboard_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_dashboard_service.dart';

@@ -2,7 +2,7 @@ import 'package:capitalism_app/features/buildings/building_analytics_models.dart
 import 'package:capitalism_app/features/buildings/building_financial_timeline_panel.dart';
 import 'package:capitalism_app/features/buildings/building_recent_activity_panel.dart';
 import 'package:capitalism_app/features/buildings/building_supply_chain_diagram.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _timeline = BuildingFinancialTimeline(

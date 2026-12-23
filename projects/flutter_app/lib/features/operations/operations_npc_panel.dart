@@ -2,7 +2,7 @@
 // ported from the NPC management section of
 // `projects/frontend/src/views/OperationsOverviewView.vue`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'operations_models.dart';
 import 'operations_service.dart';

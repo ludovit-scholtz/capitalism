@@ -1,7 +1,7 @@
 import 'package:capitalism_app/features/buildings/building_detail_models.dart';
 import 'package:capitalism_app/features/buildings/building_link_connector_widgets.dart';
 import 'package:capitalism_app/features/buildings/building_unit_grid.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _manufacturing = BuildingUnitDetail(

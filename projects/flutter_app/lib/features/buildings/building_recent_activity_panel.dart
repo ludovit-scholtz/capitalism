@@ -3,7 +3,7 @@
 // "Recent Activity" tab — a flat list of server-formatted description
 // strings (no client-side composition of the text, same as web).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_analytics_models.dart';

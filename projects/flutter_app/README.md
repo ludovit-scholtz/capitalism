@@ -20,14 +20,14 @@ city-unlock panel), Bank Management (owner+customer views folded into one screen
 all 6 Operations admin screens (read-only — no impersonation, admin-role grants, NPC
 control, or shard-ending). Each trim is documented in its file's top-of-file comment
 and in `ROADMAP.md`; check there before assuming byte-for-byte parity on something
-specific. See `CLAUDE.md` / `.github/copilot-instructions.md` for architecture
+specific. See `AGENTS.md` / `docs/agents/flutter.md` for architecture
 and conventions, including several non-obvious behaviors worth knowing before touching
 that code (password auth is **disabled by default**, matching the web; login/register
 hit the Master API, not the game API; forgot/reset-password are REST, not GraphQL;
 onboarding uses `startOnboardingCompany` + `finishOnboarding`, not the legacy one-shot
 `completeOnboarding`; any screen redirecting from `initState()` before its first
 `await` must defer via `addPostFrameCallback` or it'll throw mid-build — a real bug
-the Dashboard's test suite caught, documented in `.github/copilot-instructions.md`).
+the Dashboard's test suite caught, documented in `docs/agents/flutter.md`).
 
 Native platform runners (`android/`, `ios/`, `web/`, `windows/`) are generated and
 committed. `flutter analyze`/`flutter test` are clean, and `flutter build
@@ -38,7 +38,7 @@ auth-gated visibility, and tapping Discord genuinely launches Chrome. iOS cannot
 built or verified without a macOS machine running Xcode.
 
 Building for Android/Windows requires their native toolchains, which are **not**
-covered by a plain Flutter SDK install — see `.github/copilot-instructions.md` →
+covered by a plain Flutter SDK install — see `docs/agents/flutter.md` →
 `### Local toolchain setup` for exact, verified setup steps (Android SDK cmdline-tools
 + JDK 17; Visual Studio "Desktop development with C++" workload + CMake + ATL/MFC
 components) and the non-obvious gotchas that come up in each. `flutter doctor` will
@@ -122,7 +122,7 @@ right default for CI and for an app where most screens are still placeholders.
   nonce, issuer, audience, provider errors, authenticator cancellation), plus a test
   that forces `debugDefaultTargetPlatformOverride` through Android/iOS/Windows to
   assert the redirect URI shape differs correctly per platform **without needing all
-  three native toolchains** — see `.github/copilot-instructions.md` for that pattern.
+  three native toolchains** — see `docs/agents/flutter.md` for that pattern.
 - `test/onboarding_screen_test.dart` — the full authenticated happy path across all 7
   steps with exact mutation-arg assertions (`startOnboardingCompany`/`finishOnboarding`
   called with the precise selected industry/city/lot/product); Pro-only-industry

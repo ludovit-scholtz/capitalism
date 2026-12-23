@@ -5,7 +5,7 @@ import 'package:capitalism_app/features/company/ledger_models.dart';
 import 'package:capitalism_app/features/company/ledger_screen.dart';
 import 'package:capitalism_app/features/company/ledger_service.dart';
 import 'package:capitalism_app/features/trade/trade_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';

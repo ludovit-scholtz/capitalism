@@ -1,6 +1,6 @@
 import 'package:capitalism_app/features/exchange/forex_models.dart';
 import 'package:capitalism_app/features/exchange/gold_amm_section.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_forex_service.dart';

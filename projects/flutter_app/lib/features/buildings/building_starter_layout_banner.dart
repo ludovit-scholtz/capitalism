@@ -3,7 +3,7 @@
 // only for an empty FACTORY/SALES_SHOP building with no pending plan and
 // not already in edit mode.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 

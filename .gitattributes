@@ -1,0 +1,4 @@
+# Store and check out text as LF everywhere, so tools on Windows never produce whole-file diffs.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

@@ -2,7 +2,7 @@
 // unit's inventory (ROADMAP 127). Renders `getFlowSegments`'s fill/inflow/
 // outflow segments as stacked colored bars.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_grid_models.dart';

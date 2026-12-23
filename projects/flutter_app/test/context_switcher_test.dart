@@ -2,7 +2,7 @@ import 'package:capitalism_app/core/auth/auth_state.dart';
 import 'package:capitalism_app/core/context/account_context_models.dart';
 import 'package:capitalism_app/core/context/account_context_state.dart';
 import 'package:capitalism_app/core/widgets/context_switcher.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 

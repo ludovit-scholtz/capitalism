@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Create weekly security audit reminder issue
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             function getIsoWeekParts(date) {
@@ -32,18 +32,6 @@ jobs:
             const paddedWeek = String(week).padStart(2, '0')
             const title = `Weekly security audit reminder (${year}-W${paddedWeek})`
 
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              per_page: 100,
-            })
-
-            if (issues.some(issue => issue.title === title)) {
-              core.info(`Open reminder already exists: ${title}`)
-              return
-            }
-
             const body = [
               `Create \`audits/security-audit-${year}-W${paddedWeek}.md\` (see \`audits/README.md\` for the format) and review the current exploit/fairness surface.`,
               '',
@@ -54,6 +42,26 @@ jobs:
               '- Convert any High/Critical findings into follow-up issues with concrete fixes',
               '- Update prior audit statuses if a finding was resolved',
             ].join('\n')
+
+            // Keep one open reminder and move it to the current week, instead of piling up one per week.
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            })
+            const existing = issues.find(issue => issue.title.startsWith('Weekly security audit reminder ('))
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                title,
+                body,
+              })
+              core.info(`Moved open reminder #${existing.number} to ${title}`)
+              return
+            }
 
             await github.rest.issues.create({
               owner: context.repo.owner,

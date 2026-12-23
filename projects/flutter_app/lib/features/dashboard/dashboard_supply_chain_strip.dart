@@ -5,7 +5,7 @@
 // used on the building-detail screen — this is a simpler, building-type-agnostic
 // strip fed by `buildingUnitOperationalStatuses`, not `buildingSupplyChain`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../core/theme/app_icons.dart';

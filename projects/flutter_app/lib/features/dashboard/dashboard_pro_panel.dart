@@ -5,7 +5,7 @@
 // the separate master-web portal (this app doesn't sell Pro itself, same as
 // web — it only reflects/links out to it).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../core/config/app_config.dart';

@@ -2,7 +2,7 @@
 // web's free-text UUID inputs for seller building unit / resource / product
 // type rather than adding dropdown lookups the web itself doesn't have.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';

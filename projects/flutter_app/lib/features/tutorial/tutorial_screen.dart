@@ -7,7 +7,7 @@
 // server-driven by real gameplay actions elsewhere, not a button on this
 // screen either on the web or here.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 

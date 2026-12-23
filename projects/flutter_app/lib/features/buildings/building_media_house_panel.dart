@@ -23,7 +23,7 @@
 // same formulas the web's header uses (not fetched from the trimmed
 // analytics query).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_detail_models.dart';

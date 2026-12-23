@@ -8,7 +8,7 @@
 // listed as flat rows below the grid instead of drawn as arrows on top of
 // it — same underlying data, no custom line-routing/arrow-head painter.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_analytics_models.dart';

@@ -12,7 +12,7 @@
 // priority + max bid, matching the web's `v-if="building?.type !==
 // 'POWER_PLANT'"` guard on the max-bid section.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_panel_service.dart';

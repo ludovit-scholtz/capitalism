@@ -7,7 +7,7 @@
 // (`building_grid_sizing.dart`), matching the read-only grid, so it also
 // scales to fit the left column of the responsive layout on wide screens.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_grid_draft_controller.dart';

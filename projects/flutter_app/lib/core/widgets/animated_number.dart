@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Text that tweens between numeric values (balances, prices) instead of
 /// snapping, so changes after a tick are noticeable. [builder] formats the

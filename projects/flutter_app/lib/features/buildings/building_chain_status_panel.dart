@@ -11,7 +11,7 @@
 // revisit/reload) rather than adding a SharedPreferences-backed store for
 // what is a minor UX nicety, not core functionality.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_chain_validation.dart';

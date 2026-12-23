@@ -9,7 +9,7 @@ description: Developer for Team A. Works through all open issues labeled team-a,
 
 ## Sources of truth
 
-- `CLAUDE.md` and `.github/copilot-instructions.md` are the main instruction files. Follow every hard rule in them (migrations via script, no raw SQL, 500-line file limit, i18n in en/sk/de, CHANGELOG.csv row, and so on).
+- `AGENTS.md` is the main instruction file; it links the topic files in `docs/agents/`. Follow every hard rule in them (migrations via script, no raw SQL, 500-line file limit, i18n in en/sk/de, CHANGELOG.csv row, and so on).
 - `ROADMAP.md` and `PRODUCT-DEFINITION.md` give the vision and context.
 - The issue body is the specification. Read the whole issue, including comments, before writing code.
 
@@ -38,7 +38,7 @@ git switch -c team-a/issue-<number>-<short-slug>
 
 2. Implement the product increment the issue asks for. Delivering only tests or refactors is not acceptable unless the issue explicitly asks for that.
 3. Add or update tests for all new logic (unit, integration, and Playwright for new UI behavior).
-4. Validate with the full pipelines from `CLAUDE.md` before opening the pull request:
+4. Validate with the full pipelines from `AGENTS.md` before opening the pull request:
    - Backend: restore, build and test `projects/Api/Api.slnx` in Release.
    - Frontend: `npm ci && npm run lint && npm run test:unit && npm run build`, plus the touched Playwright specs.
    - Entity or model changes: also validate the upgrade path against the previous schema.

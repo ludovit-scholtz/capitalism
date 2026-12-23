@@ -4,7 +4,7 @@
 // (`MarketPriceHistoryPanel.vue` port, `_PriceHistoryPanel` below), which
 // was previously trimmed in favor of the plain product list.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';

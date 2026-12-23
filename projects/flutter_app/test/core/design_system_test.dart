@@ -4,7 +4,7 @@ import 'package:capitalism_app/core/widgets/glass_card.dart';
 import 'package:capitalism_app/core/widgets/skeleton.dart';
 import 'package:capitalism_app/core/widgets/state_view.dart';
 import 'package:capitalism_app/core/widgets/stat_tile.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(Widget child, {bool disableAnimations = false}) => MaterialApp(

@@ -3,7 +3,7 @@
 // `city_tab_screens.dart` so each tab can live in its own file without
 // duplicating the `CityTabService` bootstrap and loading/error boilerplate.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';

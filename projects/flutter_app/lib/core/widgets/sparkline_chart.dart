@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A minimal line-chart widget for price/rate history — the mobile
 /// equivalent of the web's `RankHistoryChart.vue`/stock-trading bar chart,

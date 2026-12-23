@@ -5,7 +5,7 @@
 // currency; cross-currency transfers go through the Swap tab instead
 // (server-enforced, not re-validated client-side here).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'forex_models.dart';
 import 'forex_service.dart';

@@ -4,7 +4,7 @@
 // already wired in `CompanyService` but not exposed in the UI) alongside
 // the existing name/dividend-ratio/salary settings and dividend voting.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';

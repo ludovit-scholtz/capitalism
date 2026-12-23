@@ -4,7 +4,7 @@
 // and interest payments into one tick-descending list with an
 // ALL/INTEREST/DIVIDEND filter.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/i18n/locale_state.dart';

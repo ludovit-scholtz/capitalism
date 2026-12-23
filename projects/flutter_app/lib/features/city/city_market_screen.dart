@@ -8,7 +8,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../buildings/building_panel_models.dart';
 import '../buildings/building_panel_service.dart';

@@ -4,7 +4,7 @@ import 'package:capitalism_app/core/config/game_server_state.dart';
 import 'package:capitalism_app/core/i18n/locale_state.dart';
 import 'package:capitalism_app/features/servers/game_server_models.dart';
 import 'package:capitalism_app/features/servers/game_server_selection_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 

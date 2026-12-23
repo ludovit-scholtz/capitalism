@@ -33,7 +33,7 @@
 // quick-action mutations (`scheduleUnitUpgrade`, `updatePublicSalesPrice`).
 //
 // Explicitly NOT ported (documented, not oversights — see
-// `.github/copilot-instructions.md` → Flutter mobile app for the full list
+// `docs/agents/flutter.md` for the full list
 // this was scoped against): `removeDestroyedBuilding`; the Media
 // House/Power Plant deep analytics dashboards (`mediaHouseAnalytics`,
 // `powerPlantAnalytics.timeline`); Global Exchange sourcing/vendor-selector
@@ -47,7 +47,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';

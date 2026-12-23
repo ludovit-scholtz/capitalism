@@ -9,7 +9,7 @@ import 'package:capitalism_app/features/city/city_economy_service.dart';
 import 'package:capitalism_app/features/city/city_market_models.dart';
 import 'package:capitalism_app/features/city/city_tab_models.dart';
 import 'package:capitalism_app/features/city/city_tab_screens.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';

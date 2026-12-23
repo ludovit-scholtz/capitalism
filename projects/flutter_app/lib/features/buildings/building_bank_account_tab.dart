@@ -6,7 +6,7 @@
 // statement browsing at the company level; a "move this building to a
 // different account" picker is its own scope).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_panel_models.dart';

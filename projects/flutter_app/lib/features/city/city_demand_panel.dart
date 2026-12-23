@@ -3,7 +3,7 @@
 // "View all products →" link to `/market` becomes an in-app navigation
 // callback here since there's no browser URL bar to follow.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/i18n/locale_state.dart';

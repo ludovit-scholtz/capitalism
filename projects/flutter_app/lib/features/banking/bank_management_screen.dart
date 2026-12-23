@@ -10,7 +10,7 @@
 // Customer view: their loans at this bank (with a repay-in-full action for
 // overdue/defaulted loans) and a "Request a loan" CTA.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 

@@ -1,5 +1,5 @@
 import 'package:capitalism_app/features/chat/chat_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';

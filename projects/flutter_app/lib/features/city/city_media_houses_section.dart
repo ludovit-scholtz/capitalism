@@ -3,7 +3,7 @@
 // grid of media-house cards for a city, with channel icon, ownership/status
 // badges, and effectiveness/content-ranking stats.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../buildings/building_panel_models.dart';
 

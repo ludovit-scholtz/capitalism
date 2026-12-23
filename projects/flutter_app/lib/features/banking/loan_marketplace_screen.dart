@@ -9,7 +9,7 @@
 // (base-capital-deposited) checkbox, and a 4-way sort toggle
 // (deposit/lending/capacity/city), matching the web exactly.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 

@@ -6,7 +6,7 @@
 // Market Intelligence tab — hand-rolled bar history instead of an SVG line
 // chart, matching this app's existing "no charting dependency" convention.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_analytics_models.dart';

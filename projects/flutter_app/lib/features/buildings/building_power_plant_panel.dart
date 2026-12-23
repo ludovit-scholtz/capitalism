@@ -25,7 +25,7 @@
 // building-scoped convenience UI over the same operations, not a
 // duplicate feature.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_detail_models.dart';

@@ -3,7 +3,7 @@ import 'package:capitalism_app/core/i18n/locale_state.dart';
 import 'package:capitalism_app/features/company/personal_ledger_models.dart';
 import 'package:capitalism_app/features/company/personal_ledger_screen.dart';
 import 'package:capitalism_app/features/leaderboard/leaderboard_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
