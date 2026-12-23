@@ -2,7 +2,7 @@ import 'package:capitalism_app/core/auth/auth_state.dart';
 import 'package:capitalism_app/core/theme/app_icons.dart';
 import 'package:capitalism_app/features/banking/bank_statement_screen.dart';
 import 'package:capitalism_app/features/banking/banking_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -27,6 +27,10 @@ Future<void> _pump(WidgetTester tester, Widget widget, {bool authenticated = tru
   // Tall enough that the pagination controls stay within ListView's build
   // cache extent even on the 50-row-per-page test fixture below.
   await tester.binding.setSurfaceSize(const Size(800, 6000));
+  // Route transitions rasterize a snapshot of the page; at the default 3x ratio this surface would
+  // exceed the 16384px texture limit.
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final auth = AuthState(storage: InMemoryTokenStorage());
   if (authenticated) await auth.setToken('test-token');

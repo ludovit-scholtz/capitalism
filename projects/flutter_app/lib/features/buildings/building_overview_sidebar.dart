@@ -12,7 +12,7 @@
 //   moment either way).
 // - Bank Account — `BuildingBankAccountTab`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'building_analytics_models.dart';
 import 'building_bank_account_tab.dart';

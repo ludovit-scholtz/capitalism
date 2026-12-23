@@ -9,7 +9,7 @@
 // before tapping Borrow lands here already set up for that company instead
 // of silently defaulting to whichever company happened to load first.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 

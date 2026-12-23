@@ -14,7 +14,7 @@
 // precise, thumb-friendly alternative to tapping small map pins — mobile UX
 // improvement beyond web's desktop-oriented sidebar list, not a trim.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart' show TileProvider;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';

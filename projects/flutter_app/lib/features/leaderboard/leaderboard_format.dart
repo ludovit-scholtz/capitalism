@@ -1,6 +1,6 @@
 // Shared formatting helper for the Leaderboard and Player Profile screens.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/i18n/locale_state.dart';

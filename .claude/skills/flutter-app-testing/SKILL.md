@@ -6,7 +6,7 @@ description: "Use when: running or writing tests for projects/flutter_app (the F
 # Flutter App Testing
 
 Use this skill when running, debugging, or writing tests for `projects/flutter_app`.
-This is a shared skill — both Claude Code and GitHub Copilot read `.github/skills/`,
+This is a shared skill — Claude Code reads `.claude/skills/` and GitHub Copilot lists it as a supported location,
 so keep this file as the single source of truth rather than duplicating it elsewhere.
 
 ## Finding the Flutter SDK
@@ -41,7 +41,7 @@ flutter test test/foo_test.dart test/bar_test.dart   # a few files together
 ```
 
 Run `flutter analyze` too — a clean analyze is required alongside a clean test run
-before reporting any change to this app complete (per `CLAUDE.md`):
+before reporting any change to this app complete (per `AGENTS.md`):
 
 ```powershell
 flutter analyze

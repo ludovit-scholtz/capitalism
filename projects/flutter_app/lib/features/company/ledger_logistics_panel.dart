@@ -3,7 +3,7 @@
 // in-transit shipments between this company's buildings across cities,
 // with a progress bar and delayed-shipment highlighting.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../trade/trade_models.dart';
 

@@ -53,9 +53,9 @@ jobs:
       # Scheduled runs get a regression budget (a generous multiple of the measured medium-scale average); manual runs may pass their own or none.
       TICK_BENCH_BUDGET_MS: ${{ github.event_name == 'schedule' && '12000' || github.event.inputs.budget_ms || '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.x
 

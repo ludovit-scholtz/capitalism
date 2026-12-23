@@ -1,7 +1,7 @@
 // Per-building revenue/costs/profit table for the Ledger screen, ported
 // from the "buildings-card" section of `LedgerMainContent.vue`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 

@@ -5,7 +5,7 @@
 // active/inactive, both-directions) with the same color/dash-vs-solid
 // encoding the web uses.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'building_link_helpers.dart';
 

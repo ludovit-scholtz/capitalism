@@ -44,9 +44,9 @@ jobs:
       # A missing connection string must fail the tests, never skip them.
       CAPITALISM_TEST_POSTGRES_REQUIRED: 'true'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.x
 

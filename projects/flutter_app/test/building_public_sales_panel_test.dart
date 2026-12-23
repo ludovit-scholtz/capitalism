@@ -1,7 +1,7 @@
 import 'package:capitalism_app/features/buildings/building_public_sales_panel.dart';
 import 'package:capitalism_app/features/buildings/building_sales_models.dart';
 import 'package:capitalism_app/features/exchange/forex_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _analytics = PublicSalesAnalytics(

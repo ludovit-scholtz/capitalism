@@ -4,7 +4,7 @@
 // sessions from the game API's `/auth/sessions` REST endpoint and offers a
 // "Log out other devices" action (`/auth/logout-all`).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'leaderboard_models.dart';
 import 'player_profile_service.dart';

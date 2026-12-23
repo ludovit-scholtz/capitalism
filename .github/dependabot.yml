@@ -1,0 +1,49 @@
+# Weekly grouped updates. Holds below mirror the "Dependency holds" rule in AGENTS.md: change both together.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ['/projects/frontend', '/projects/master-frontend']
+    schedule: { interval: weekly, day: tuesday }
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # vue-tsc and typescript-eslint do not support TypeScript 7 yet.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # Must match the Node 24 runtime.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: nuget
+    directories: ['/projects/*', '/tools/*']
+    schedule: { interval: weekly, day: tuesday }
+    groups:
+      nuget-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Stay on the .NET 10 LTS line; a framework upgrade is a deliberate project.
+      - dependency-name: 'Microsoft.AspNetCore.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.EntityFrameworkCore.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Bcl.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Npgsql.*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: pub
+    directory: '/projects/flutter_app'
+    schedule: { interval: weekly, day: tuesday }
+    groups:
+      pub-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule: { interval: weekly, day: tuesday }
+    groups:
+      actions:
+        patterns: ['*']

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Compact horizontal bar-history row — this app's hand-rolled chart
 /// primitive (no charting dependency added, matching the existing

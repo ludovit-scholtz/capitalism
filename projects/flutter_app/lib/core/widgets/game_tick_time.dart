@@ -6,7 +6,7 @@
 /// tick number would otherwise be shown to a player.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/locale_state.dart';

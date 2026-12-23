@@ -1,6 +1,13 @@
 name: api-ci-cd
 
 on:
+  pull_request:
+    paths:
+      - 'projects/Api/**'
+      - 'projects/Api.Tests/**'
+      - 'projects/Shared/**'
+      - '.github/scripts/dotnet-test-shard.mjs'
+      - '.github/workflows/api-ci-cd.yml'
   push:
     branches:
       - main
@@ -13,6 +20,11 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  # Superseded pull request runs are cancelled; main runs never are, because they deploy.
+  group: api-ci-cd-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   PROJECT_PATH: projects/Api
@@ -21,13 +33,20 @@ env:
 
 jobs:
   build-test:
+    name: build-test (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.x
 
@@ -38,7 +57,7 @@ jobs:
         run: dotnet build ${{ env.PROJECT_PATH }}/Api.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test ${{ env.PROJECT_PATH }}/Api.slnx --configuration Release --no-build
+        run: node .github/scripts/dotnet-test-shard.mjs projects/Api.Tests ${{ matrix.shard }}/8
 
   docker:
     if: (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
@@ -48,7 +67,7 @@ jobs:
       image_tag: ${{ steps.derive_image_tag.outputs.value }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Derive image tag
         id: derive_image_tag
@@ -85,7 +104,7 @@ jobs:
       IMAGE_REF: harbor.de-4.biatec.io/biatec/capitalism-api:${{ needs.docker.outputs.image_tag }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Check secrets
         id: check_secrets
@@ -104,7 +123,7 @@ jobs:
 
       - name: Setup kubectl
         if: steps.check_secrets.outputs.ready == 'true'
-        uses: azure/setup-kubectl@v4
+        uses: azure/setup-kubectl@v5
         with:
           version: latest
 
@@ -182,6 +201,13 @@ jobs:
               container_name=$(resolve_container_name "$namespace" "$deployment" "game-api" "$TARGET_IMAGE_REPOSITORY")
               echo "Updating $namespace/$deployment ($container_name) to $IMAGE_REF"
               kubectl set image "deployment/$deployment" "$container_name=$IMAGE_REF" --namespace "$namespace"
-              kubectl rollout status "deployment/$deployment" --namespace "$namespace" --timeout=900s
+              if ! kubectl rollout status "deployment/$deployment" --namespace "$namespace" --timeout=900s; then
+                echo "::group::Rollout diagnostics for $namespace/$deployment"
+                kubectl get pods --namespace "$namespace" -o wide || true
+                kubectl describe deployment "$deployment" --namespace "$namespace" | sed -n '/^Conditions:/,$p' || true
+                kubectl get events --namespace "$namespace" --sort-by=.lastTimestamp | tail -n 40 || true
+                echo "::endgroup::"
+                exit 1
+              fi
             done
           done

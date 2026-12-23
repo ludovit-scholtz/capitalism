@@ -4,7 +4,7 @@
 // chat-visibility toggling, and (root administrators only) local/global
 // admin-role grants.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import 'operations_models.dart';

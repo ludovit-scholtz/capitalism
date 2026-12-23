@@ -5,7 +5,7 @@
 // which drives every locale-aware number/date format in the app (see
 // `AppNumberFormat`, `game_time.dart`) via `LocaleState`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/i18n/app_locale.dart';

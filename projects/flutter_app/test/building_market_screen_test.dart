@@ -5,7 +5,7 @@ import 'package:capitalism_app/core/graphql/graphql_service.dart';
 import 'package:capitalism_app/core/theme/app_icons.dart';
 import 'package:capitalism_app/features/buildings/building_market_models.dart';
 import 'package:capitalism_app/features/buildings/building_market_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 

@@ -1,7 +1,7 @@
 import 'package:capitalism_app/features/buildings/building_detail_models.dart';
 import 'package:capitalism_app/features/buildings/building_panel_models.dart';
 import 'package:capitalism_app/features/buildings/building_power_plant_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _plant = BuildingDetail(

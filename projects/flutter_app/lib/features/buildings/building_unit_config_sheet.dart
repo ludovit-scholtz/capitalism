@@ -7,7 +7,7 @@
 // a modal sheet for focused editing on a small grid vs. a persistent
 // sidebar once there's room for one.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_detail_service.dart';

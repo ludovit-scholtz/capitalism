@@ -19,7 +19,7 @@
 // still reachable read-only via the view-mode Market Intelligence tab
 // (`building_unit_view_tabs.dart`) once the unit is saved.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_detail_service.dart';

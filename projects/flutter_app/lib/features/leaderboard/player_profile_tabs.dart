@@ -3,7 +3,7 @@
 // to keep that file under the 500-line budget (mechanical move, not a
 // behavior change).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/game_tick_time.dart';
 import 'leaderboard_format.dart';

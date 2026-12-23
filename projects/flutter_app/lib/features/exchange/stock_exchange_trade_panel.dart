@@ -7,7 +7,7 @@
 // web: no settlement-account cash preview or company/person context banner
 // — those already live on the full trade screen this panel complements.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'stock_models.dart';
 import 'stock_service.dart';

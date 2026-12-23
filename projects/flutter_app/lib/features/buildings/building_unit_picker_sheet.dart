@@ -8,7 +8,7 @@
 // `building_grid_draft_controller_summary.dart`'s `draftConstructionCost`
 // doc comment for the same call made there).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_unit_economics.dart';

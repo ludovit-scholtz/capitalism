@@ -18,34 +18,34 @@
     "format": "prettier --write --experimental-cli src/"
   },
   "dependencies": {
-    "@sentry/vue": "^11.7.0",
+    "@sentry/vue": "^11.29.0",
     "country-flag-icons": "^1.6.20",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.2",
     "easymde": "^2.21.0",
-    "pinia": "^4.1.0",
-    "vue": "^3.5.44",
-    "vue-i18n": "^11.4.14",
-    "vue-router": "^5.4.0"
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-i18n": "^11.5.3",
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
-    "@tailwindcss/vite": "^4.3.3",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/node24": "^24.0.5",
     "@types/node": "^24.19.2",
-    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.12.0",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-oxlint": "~1.88.0",
-    "eslint-plugin-vue": "~10.11.1",
-    "npm-run-all2": "^9.0.3",
-    "oxlint": "~1.88.0",
-    "prettier": "^3.9.10",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-oxlint": "~1.99.0",
+    "eslint-plugin-vue": "~10.14.0",
+    "npm-run-all2": "^9.1.0",
+    "oxlint": "~1.99.0",
+    "prettier": "^3.10.3",
     "typescript": "~6.0.3",
-    "vite": "^8.3.4",
-    "vitest": "^5.0.4",
-    "vue-tsc": "^3.3.13"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.4"
   },
   "engines": {
     "node": "^24.0.0"

@@ -18,7 +18,7 @@
 // whenever `quality > 0`. Fixed here rather than replicated since it's a
 // strict correctness improvement with zero new backend surface.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_panel_models.dart';

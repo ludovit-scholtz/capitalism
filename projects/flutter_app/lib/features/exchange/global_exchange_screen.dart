@@ -5,7 +5,7 @@
 // matching the web (it has no direct buy flow for product listings —
 // that's presumably company-to-company via Contracts).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 

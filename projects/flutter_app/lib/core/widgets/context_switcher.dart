@@ -5,7 +5,7 @@
 // kinds of "who/where am I acting as" switching, rather than the scattered
 // per-screen "pick a company" dropdowns used elsewhere in this app.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 

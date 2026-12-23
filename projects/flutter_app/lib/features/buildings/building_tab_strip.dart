@@ -10,7 +10,7 @@
 // Supply Chain tab only appears for `FACTORY` once data has loaded) without
 // juggling a `TickerProvider`-backed controller's `length`.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class BuildingTab {
   const BuildingTab({required this.key, required this.label, required this.builder});

@@ -3,7 +3,7 @@
 // the existing `CityPowerBalance` model (`building_panel_models.dart`,
 // already used by `BuildingPowerPlantPanel`) rather than inventing a new type.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../buildings/building_panel_models.dart';
 

@@ -4,7 +4,7 @@
 // 500-line budget. The score ring uses a `CircularProgressIndicator`
 // instead of the web's hand-drawn SVG ring (same information).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'city_economy_models.dart';
 

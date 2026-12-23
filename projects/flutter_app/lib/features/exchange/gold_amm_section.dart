@@ -4,7 +4,7 @@
 // with manual amount entry rather than the web's live-slippage-aware form
 // (the underlying mutations are the real ones, just a simpler input UX).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'forex_models.dart';
 import 'forex_service.dart';

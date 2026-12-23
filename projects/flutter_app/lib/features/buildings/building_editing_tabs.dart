@@ -21,7 +21,7 @@
 //   (save/cancel/copy/paste + change summary) for the plan being edited on
 //   the grid to the left.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_spacing.dart';
 import 'building_bank_account_tab.dart';

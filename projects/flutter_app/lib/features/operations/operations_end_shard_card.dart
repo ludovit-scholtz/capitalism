@@ -5,7 +5,7 @@
 // publishes a final newsletter — irreversible, so this always confirms
 // with a dialog before calling the mutation.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'operations_service.dart';
 

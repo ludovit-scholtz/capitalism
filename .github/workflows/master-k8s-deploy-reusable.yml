@@ -70,7 +70,7 @@ jobs:
       MASTER_DB_USER: masterapp
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Validate required deployment inputs
         run: |
@@ -129,7 +129,7 @@ jobs:
             ${{ env.MASTER_FRONTEND_IMAGE_REPOSITORY }}:${{ inputs.environment_name }}-latest
 
       - name: Setup kubectl
-        uses: azure/setup-kubectl@v4
+        uses: azure/setup-kubectl@v5
         with:
           version: latest
 

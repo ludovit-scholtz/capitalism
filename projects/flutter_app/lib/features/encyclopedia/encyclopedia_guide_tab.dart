@@ -4,7 +4,7 @@
 // `ManufacturingEncyclopediaView.vue` (the web repeats this markup once per
 // topic; here it's a single reusable widget instead).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'encyclopedia_guide_data.dart';
 

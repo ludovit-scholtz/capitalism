@@ -53,3 +53,6 @@ test-results/
 playwright-report/
 projects/Api.Tests/TestResults/
 *.trx
+
+# Claude Code
+.claude/settings.local.json
