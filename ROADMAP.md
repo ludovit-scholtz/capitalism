@@ -11,7 +11,7 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Reliable backups with a restore drill.** The daily job is paused. Before re-enabling it, store encrypted backups privately, shrink the stage game dump (about 116 GB uncompressed), alert on missed runs, and restore monthly into a scratch namespace with `scripts/recovery`.
 - [ ] **Resume the weekly security audit.** The last report is `audits/security-audit-2026-W43.md`; reminders W44-W51 were closed without one. Write the current report (#702) and add a scheduled auditor run that drafts it.
 - [ ] **Require CI checks on `main`.** The branch is unprotected, so builds, tests, the dependency audit and the audit-board gate can be bypassed. A repository admin has to enable required status checks.
-- [ ] **500-line limit, production code (#596).** 38 production files remain on the allow-list. Next: `useBuildingDetail.ts` (4,688 lines) and `OnboardingView.vue` (2,147), then the remaining views, components and backend files.
+- [ ] **500-line limit, production code (#596).** 38 production files remain on the allow-list. Next: `useBuildingDetail.ts` (4,688 lines) and `OnboardingView.vue` (2,147), then the remaining game and master frontend views and components. Flutter files are tracked below.
 - [ ] **500-line limit, tests (#596).** 86 test files are on the allow-list. Split `GraphQlIntegrationTests.cs` (39,089 lines), `building-detail.spec.ts` (24,516) and `mock-api.ts` (12,287) by feature, so shards balance better and parallel work conflicts less.
 - [ ] **Decide the tick performance target (#646).** Full scale takes about 16 s against a literal 1 s goal. Choose between a budget relative to the tick interval and a persistent in-memory world, and decide whether per-sale ledger rows may be aggregated.
 - [ ] **Make the tick benchmark catch regressions.** The CI budget is 12,000 ms while recent nightly averages were about 0.9 to 1.8 s, so a sevenfold slowdown can pass. Tighten it, and add media houses, bank loans and deposits, trade routes and contracts to the world.
@@ -30,7 +30,7 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Push notifications (FCM/APNs)** for existing `PlayerNotification` events. Needs a device-token mutation, a server-side sender that respects the alert thresholds, and an opt-out per type.
 - [ ] **Split the eight files over 500 lines:** `building_detail_screen.dart`, `app_router.dart`, `onboarding_screen.dart`, `auth_screens.dart`, `buy_building_screen.dart`, and the dashboard, onboarding and city-tab screen tests.
 - [ ] **Building Detail parity:** media-house brand impact, power-plant per-tick profit chart, seasonal quarter forecast, full demand drivers, vendor selection for purchase units, and named layouts.
-- [ ] **Other screen parity:** rank-history chart, gender picker and name regeneration, rich news HTML, product-analytics CSV export, clearer offer-conflict messages, currency-aware dashboard cash, and flag images.
+- [ ] **Other screen parity:** rank-history chart, gender picker and name regeneration, rich news HTML, product-analytics CSV export, currency-aware dashboard cash, and flag images.
 - [ ] **Default company pickers from the active account** in the city bid dialog, market and contracts screens, as Loan Request and Building Market already do.
 
 ## 2. New improvements (suggested 2026-12-24)
@@ -42,7 +42,7 @@ Ordered by expected impact against effort.
 - [ ] **Cash-flow forecast.** Today an alert fires only once a balance is already below a threshold. Project each company's balance from recurring costs, loan payments, contracts and recent sales, and warn before it runs out.
 - [ ] **Weekly contests.** Time-boxed goals with their own leaderboard, such as best margin in one product or fastest growth from a small company, so newcomers can win without catching up with the leaders.
 - [ ] **Land auctions.** The engine always keeps ordinary lots available at a set price. Add a few premium lots, such as city centre or rich deposits, sold by timed bidding, with the bid held on the bank account and released when outbid.
-- [ ] **Automatic stock rules.** Units already have a maximum price and a low-stock alert. Add a target stock level the unit buys towards, applicable to many buildings at once, to cut repetitive clicking in large companies.
+- [ ] **Automatic stock rules.** Purchase units already have a maximum price, and sales units a low-stock alert. Add a target stock level the unit buys towards, applicable to many buildings at once, to cut repetitive clicking in large companies.
 
 ## 3. Proposed gameplay and product features
 

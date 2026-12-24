@@ -16,9 +16,6 @@
 //   available/owned (web additionally distinguishes "yours" vs "NPC-owned"
 //   via `playerCompanyIds`/`npcCompanyIds`, which this app's `CityLot`
 //   model doesn't carry) — a scoped simplification, not an oversight.
-// - Market tab: shows the city's resource-abundance list (already fetched
-//   for the Cities screen) rather than porting `CityDemandPanel`'s
-//   top-selling-products analytics or `CityMediaHousesSection`.
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart' show TileProvider;
