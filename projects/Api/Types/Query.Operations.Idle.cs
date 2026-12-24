@@ -23,7 +23,7 @@ public sealed partial class Query
     {
         var lastActive = unit.UnitType != UnitType.PublicSales ? history.Select(h => (long?)h.Tick).Max()
             : IsSoldOut(stock) ? LastTickHoldingAUnit(stock, history)
-            : LastSaleOrRestock(history);
+            : LastSaleOrRestock(stock, history);
 
         // A unit cannot have been idle for longer than it has existed in its present form.
         var idleSince = Math.Max(lastActive ?? 0L, unit.ConfiguredAtTick);
@@ -50,13 +50,26 @@ public sealed partial class Query
     }
 
     /// <summary>
-    /// Since when a stocked shelf has had goods it did not sell: its last sale, or the first delivery after that. Deliveries
-    /// arrive after the sales of their tick, so the time the shelf was empty does not count as time without demand.
+    /// Since when a stocked shelf has had goods it did not sell: its last sale, or the delivery that refilled it after it
+    /// ran empty, so that the empty spell does not count as time without demand. A top-up of a stocked shelf changes nothing.
     /// </summary>
-    private static long? LastSaleOrRestock(List<UnitMovement> history)
+    private static long? LastSaleOrRestock(decimal stock, List<UnitMovement> history)
     {
-        var lastSale = history.Where(h => h.Outflow > 0m).Select(h => (long?)h.Tick).Max();
-        var restocked = history.Where(h => h.Inflow > 0m && h.Tick > (lastSale ?? -1L)).Select(h => (long?)h.Tick).Min();
-        return restocked ?? lastSale;
+        var held = stock;
+        foreach (var movement in history.OrderByDescending(h => h.Tick))
+        {
+            if (movement.Outflow > 0m)
+            {
+                return movement.Tick;
+            }
+
+            held -= movement.Inflow; // what the shelf held before this delivery
+            if (movement.Inflow > 0m && IsSoldOut(held))
+            {
+                return movement.Tick;
+            }
+        }
+
+        return null;
     }
 }

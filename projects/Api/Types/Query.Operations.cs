@@ -90,7 +90,7 @@ public sealed partial class Query
             .ToDictionaryAsync(x => x.UnitId, x => x.Total);
 
         // Statuses are judged on the last 5 ticks; how long a unit has been idle needs a longer look back.
-        var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync();
+        var gameState = await db.GameStates.AsNoTracking().FirstOrDefaultDeterministicAsync();
         var currentTick = gameState?.CurrentTick ?? 0L;
         var windowStart = Math.Max(0L, currentTick - 4L);
         var idleWindowStart = Math.Max(0L, currentTick - (MaxReportedIdleTicks - 1L));
@@ -135,6 +135,10 @@ public sealed partial class Query
             ? CompanyEconomyCalculator.GetEffectiveHourlyWage(city, salaryMultiplier, wageIndex)
             : 0m;
 
+        // A building that is suspended or being rebuilt is not running: that time says nothing about its units.
+        var halted = building.IsSuspendedForFunds
+            || await db.BuildingConfigurationPlans.AnyAsync(plan => plan.BuildingId == buildingId);
+
         var result = new List<BuildingUnitOperationalStatus>();
 
         foreach (var unit in units)
@@ -153,7 +157,7 @@ public sealed partial class Query
                 GetIdleTicks(unit, inventoryTotal, history, currentTick));
 
             // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
-            if (!IdleProblemCodes.Contains(status.BlockedCode))
+            if (halted || !IdleProblemCodes.Contains(status.BlockedCode))
             {
                 status.IdleTicks = Math.Min(status.IdleTicks, HealthyUnitMaxIdleTicks);
             }

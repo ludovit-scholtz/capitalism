@@ -22,7 +22,7 @@ public sealed class UnitOperationalStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, shelfId, trickleId, factoryId, neverId, marketingId, slowId, newId, restockedId, starvedShelfId;
+        Guid buildingId, shelfId, trickleId, factoryId, neverId, marketingId, slowId, newId, restockedId, starvedShelfId, toppedUpId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -55,7 +55,10 @@ public sealed class UnitOperationalStatusTests
             restocked.GridY = 1;
             var starvedShelf = Unit(UnitType.PublicSales, 0, product.Id);
             starvedShelf.GridY = 2;
-            db.AddRange(company, building, shelf, trickle, starved, never, marketing, slow, restocked, starvedShelf);
+            var toppedUp = Unit(UnitType.PublicSales, 1, product.Id);
+            toppedUp.GridY = 2;
+            db.AddRange(company, building, shelf, trickle, starved, never, marketing, slow, restocked, starvedShelf, toppedUp);
+            db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = toppedUp.Id, ProductTypeId = product.Id, Quantity = 100m });
             // Empty for thirty ticks, restocked this tick after sales had run.
             db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = restocked.Id, ProductTypeId = product.Id, Quantity = 20m });
             // Stock left below one unit, still selling tiny amounts every tick.
@@ -76,6 +79,9 @@ public sealed class UnitOperationalStatusTests
             Moved(slow, 100, outflow: 0.8m);
             Moved(restocked, 70, outflow: 5m);
             Moved(restocked, 100, inflow: 20m);
+            // Unsold for forty ticks; a delivery onto the stock does not change that.
+            Moved(toppedUp, 60, outflow: 1m);
+            Moved(toppedUp, 98, inflow: 10m);
             // Fed a trickle that sells as it arrives.
             for (var tick = 81; tick <= 100; tick++) Moved(starvedShelf, tick, inflow: 0.15m, outflow: 0.15m);
             await db.SaveChangesAsync();
@@ -86,7 +92,7 @@ public sealed class UnitOperationalStatusTests
             await db.SaveChangesAsync();
             (buildingId, shelfId, trickleId, factoryId, neverId) = (building.Id, shelf.Id, trickle.Id, starved.Id, never.Id);
             (marketingId, slowId, newId) = (marketing.Id, slow.Id, justPlaced.Id);
-            (restockedId, starvedShelfId) = (restocked.Id, starvedShelf.Id);
+            (restockedId, starvedShelfId, toppedUpId) = (restocked.Id, starvedShelf.Id, toppedUp.Id);
         }
 
         var result = await TestHelpers.ExecuteGraphQlAsync(
@@ -106,6 +112,20 @@ public sealed class UnitOperationalStatusTests
         Assert.Equal(("NO_INVENTORY", 3), statuses[newId]); // not two days old
         Assert.Equal(("NO_DEMAND", 0), statuses[restockedId]); // the empty spell is not a lack of demand
         Assert.Equal(("NO_INVENTORY", 48), statuses[starvedShelfId]);
+        Assert.Equal(("NO_DEMAND", 40), statuses[toppedUpId]);
+
+        // While the building is suspended, nothing has been idle for a reason the player could act on.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Buildings.SingleAsync(b => b.Id == buildingId)).IsSuspendedForFunds = true;
+            await db.SaveChangesAsync();
+        }
+
+        var halted = await TestHelpers.ExecuteGraphQlAsync(
+            client, "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { idleTicks } }", new { id = buildingId }, token);
+        Assert.All(halted.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray(),
+            s => Assert.InRange(s.GetProperty("idleTicks").GetInt32(), 0, 5));
         Assert.Equal(5, statuses[marketingId].Idle); // it moves no resources, which is not a problem
     }
 }
