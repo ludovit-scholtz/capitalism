@@ -61,6 +61,7 @@ internal static class EconomyInvariantChecker
     private static async Task<Dictionary<(Guid, string), decimal>> PersonalBalancesAsync(AppDbContext db)
     {
         var accounts = await PersonalAccounts(db)
+            .Where(a => a.BankBuildingId == null && a.ClosedAtUtc == null)
             .Select(a => new { PlayerId = a.PlayerId!.Value, a.CurrencyCode, a.Balance })
             .ToListAsync();
         return accounts.GroupBy(a => (a.PlayerId, a.CurrencyCode)).ToDictionary(g => g.Key, g => g.Sum(a => a.Balance));
@@ -162,7 +163,7 @@ internal static class EconomyInvariantChecker
     }
 
     /// <summary>
-    /// For every player and currency, the change in personal money since <paramref name="baseline"/> equals what the
+    /// For every player and currency, the change in open-wallet money since <paramref name="baseline"/> equals what the
     /// records explain: personal share sales minus purchases, plus dividends received (all in USD).
     /// Founder contributions, personal forex, gold swaps, stock limit-order reservations and refunds, personal bank
     /// deposits and their interest, and the year-end personal tax leave no record that separates them here, so a run that performs one of them must extend this check first.
@@ -217,11 +218,12 @@ internal static class EconomyInvariantChecker
             .Where(g => g.Count() > 1)
             .Select(g => $"PERSONAL_ACCOUNT_DUPLICATE player={g.Key.PlayerId} currency={g.Key.CurrencyCode}"));
 
-        // Records only ever move wallet money here, so a deposit or closed account must keep its balance.
+        // The totals above are open wallets only. Records never move deposit or closed accounts, so each must keep its
+        // balance; one that appears or disappears from this group counts from or to zero.
         var parked = await DepositAndClosedBalancesAsync(db);
-        violations.AddRange(baseline.DepositAndClosedBalances
-            .Where(b => parked.TryGetValue(b.Key, out var now) && now != b.Value)
-            .Select(b => $"PERSONAL_DEPOSIT_OR_CLOSED_CHANGED account={b.Key} before={b.Value} after={parked[b.Key]}"));
+        violations.AddRange(parked.Keys.Union(baseline.DepositAndClosedBalances.Keys)
+            .Where(id => parked.GetValueOrDefault(id) != baseline.DepositAndClosedBalances.GetValueOrDefault(id))
+            .Select(id => $"PERSONAL_DEPOSIT_OR_CLOSED_CHANGED account={id} before={baseline.DepositAndClosedBalances.GetValueOrDefault(id)} after={parked.GetValueOrDefault(id)}"));
 
         return violations;
     }

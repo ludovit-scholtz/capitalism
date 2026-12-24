@@ -96,6 +96,18 @@ public sealed partial class EconomyInvariantTests
         var violations = await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline);
 
         Assert.Contains(violations, v => v.StartsWith("PERSONAL_DEPOSIT_OR_CLOSED_CHANGED") && v.Contains(closed.Id.ToString()));
+
+        // The same leak into a parked account that did not exist at the baseline.
+        var late = NewAccount(null, "EUR", 1m);
+        late.PlayerId = playerId;
+        late.ClosedAtUtc = DateTime.UtcNow;
+        db.BankAccounts.Add(late);
+        wallet.Balance -= 1m;
+        await db.SaveChangesAsync();
+
+        violations = await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline);
+
+        Assert.Contains(violations, v => v.StartsWith("PERSONAL_DEPOSIT_OR_CLOSED_CHANGED") && v.Contains(late.Id.ToString()));
     }
 
     [Fact]
