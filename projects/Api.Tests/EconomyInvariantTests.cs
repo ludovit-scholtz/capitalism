@@ -49,6 +49,12 @@ public sealed partial class EconomyInvariantTests(ITestOutputHelper output)
         Assert.True(scriptedStockError is null, $"Scripted stock trade failed (seed={seed}): {scriptedStockError}");
         var scriptedPersonError = await RandomPersonStockTradeAsync(client, world, rng, forceBuyThenSell: true);
         Assert.True(scriptedPersonError is null, $"Scripted personal stock trade failed (seed={seed}): {scriptedPersonError}");
+        await using (var tradeScope = factory.Services.CreateAsyncScope())
+        {
+            // The conservation check is only meaningful if personal money actually moved: one buy and one sell on record.
+            var trades = await tradeScope.ServiceProvider.GetRequiredService<AppDbContext>().PersonTradeRecords.AsNoTracking().ToListAsync();
+            Assert.Equal(["BUY", "SELL"], trades.Select(t => t.Direction).Order());
+        }
         var applied = new Dictionary<string, int>();
         for (var step = 1; step <= Steps; step++)
         {
