@@ -115,7 +115,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
     }
     final hasDestination = _accounts.any((from) => _destinationsFor(from.id).isNotEmpty);
     if (!hasDestination) {
-      return const Text('You need at least two bank accounts to transfer funds.');
+      return const Text('You need two bank accounts in the same currency to transfer funds.');
     }
 
     return Column(
