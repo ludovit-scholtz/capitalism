@@ -246,6 +246,13 @@ public static partial class BuildingConfigurationService
                     liveUnitsByPosition[(pendingUnit.GridX, pendingUnit.GridY)] = liveUnit;
                 }
 
+                if (liveUnit.UnitType != pendingUnit.UnitType
+                    || liveUnit.ProductTypeId != pendingUnit.ProductTypeId
+                    || liveUnit.ResourceTypeId != pendingUnit.ResourceTypeId)
+                {
+                    liveUnit.ConfiguredAtTick = currentTick;
+                }
+
                 liveUnit.UnitType = pendingUnit.UnitType;
                 liveUnit.GridX = pendingUnit.GridX;
                 liveUnit.GridY = pendingUnit.GridY;

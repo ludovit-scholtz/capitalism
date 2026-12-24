@@ -62,6 +62,7 @@ public sealed partial class Query
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
         var building = await db.Buildings
+            .AsNoTracking()
             .Include(b => b.Company)
             .FirstOrDefaultAsync(b => b.Id == buildingId);
 
@@ -75,6 +76,7 @@ public sealed partial class Query
         }
 
         var units = await db.BuildingUnits
+            .AsNoTracking()
             .Where(u => u.BuildingId == buildingId)
             .ToListAsync();
 
@@ -96,8 +98,18 @@ public sealed partial class Query
         var historyByUnit = (await db.BuildingUnitResourceHistories
                 .AsNoTracking()
                 .Where(h => h.BuildingId == buildingId && h.Tick >= idleWindowStart)
-                .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.InflowQuantity, h.OutflowQuantity, h.ConsumedQuantity, h.ProducedQuantity))
+                .GroupBy(h => new { h.BuildingUnitId, h.Tick })
+                .Select(g => new
+                {
+                    g.Key.BuildingUnitId,
+                    g.Key.Tick,
+                    Inflow = g.Sum(h => h.InflowQuantity),
+                    Outflow = g.Sum(h => h.OutflowQuantity),
+                    Consumed = g.Sum(h => h.ConsumedQuantity),
+                    Produced = g.Sum(h => h.ProducedQuantity),
+                })
                 .ToListAsync())
+            .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.Inflow, h.Outflow, h.Consumed, h.Produced))
             .ToLookup(h => h.UnitId);
 
         // Load recent public sales for PUBLIC_SALES units.
@@ -108,8 +120,9 @@ public sealed partial class Query
             .ToDictionaryAsync(x => x.UnitId, x => x.TotalSold);
 
         // Load city and salary settings to compute per-unit next-tick operating costs.
-        var city = await db.Cities.FirstOrDefaultAsync(c => c.Id == building.CityId);
+        var city = await db.Cities.AsNoTracking().FirstOrDefaultAsync(c => c.Id == building.CityId);
         var salarySetting = await db.CompanyCitySalarySettings
+            .AsNoTracking()
             .FirstOrDefaultAsync(s => s.CompanyId == building.CompanyId && s.CityId == building.CityId);
         var salaryMultiplier = CompanyEconomyCalculator.ClampSalaryMultiplier(
             salarySetting?.SalaryMultiplier ?? CompanyEconomyCalculator.DefaultSalaryMultiplier);
@@ -139,8 +152,8 @@ public sealed partial class Query
                 recentSales.GetValueOrDefault(unit.Id),
                 GetIdleTicks(unit, inventoryTotal, history, currentTick));
 
-            // Marketing, research and the like never move resources: only a problem earns the long idle time.
-            if (status.BlockedCode is null)
+            // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
+            if (!IdleProblemCodes.Contains(status.BlockedCode))
             {
                 status.IdleTicks = Math.Min(status.IdleTicks, HealthyUnitMaxIdleTicks);
             }

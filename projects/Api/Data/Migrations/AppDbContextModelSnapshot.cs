@@ -955,6 +955,9 @@ namespace Api.Data.Migrations
                     b.Property<Guid>("BuildingId")
                         .HasColumnType("uuid");
 
+                    b.Property<long>("ConfiguredAtTick")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("GridX")
                         .HasColumnType("integer");
 

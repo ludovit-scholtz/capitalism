@@ -38,6 +38,11 @@ public sealed class BuildingUnit
     /// <summary>Current upgrade level of this unit.</summary>
     public int Level { get; set; } = 1;
 
+    /// <summary>
+    /// Game tick at which the unit was built or last given another type or item; 0 for units older than this field.
+    /// </summary>
+    public long ConfiguredAtTick { get; set; }
+
     /// <summary>Whether the link to the unit above is active.</summary>
     public bool LinkUp { get; set; }
 
