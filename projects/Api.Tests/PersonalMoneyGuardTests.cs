@@ -109,9 +109,6 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
             new { });
 
         var data = result.GetProperty("data");
-        // The balance list's "EUR" row is the USD wallet too, so it holds the reserve back as well.
-        var walletRow = data.GetProperty("playerCurrencyBalances").EnumerateArray().First(a => a.GetProperty("currencyCode").GetString() == "EUR");
-        Assert.Equal(walletRow.GetProperty("balance").GetDecimal() - 30_000m, walletRow.GetProperty("spendableBalance").GetDecimal());
         foreach (var list in new[] { "myBankAccounts", "playerCurrencyBalances" })
         {
             var wallet = data.GetProperty(list).EnumerateArray().Single(a => a.GetProperty("currencyCode").GetString() == "USD"

@@ -15,7 +15,7 @@
   "projects/Api.Tests/EconomyIntegrityHardeningTests.cs": 1202,
   "projects/Api.Tests/EndgameFeatureTests.cs": 551,
   "projects/Api.Tests/ErrorSurfaceHardeningTests.cs": 701,
-  "projects/Api.Tests/GlobalCitiesAndFxRatesTests.cs": 1761,
+  "projects/Api.Tests/GlobalCitiesAndFxRatesTests.cs": 1760,
   "projects/Api.Tests/GlobalEventTests.cs": 608,
   "projects/Api.Tests/GlobalExchangeCalculatorUnitTests.cs": 706,
   "projects/Api.Tests/GlobalExchangeMutationTests.cs": 692,

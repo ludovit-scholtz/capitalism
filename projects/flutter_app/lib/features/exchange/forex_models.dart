@@ -144,6 +144,7 @@ class BankAccountOption {
     required this.currencySymbol,
     required this.balance,
     required this.ownerDisplayName,
+    this.isPersonalDeposit = false,
   });
 
   final String id;
@@ -153,6 +154,9 @@ class BankAccountOption {
   final double balance;
   final String ownerDisplayName;
 
+  /// A deposit the player holds personally. Money cannot be transferred into it.
+  final bool isPersonalDeposit;
+
   factory BankAccountOption.fromJson(Map<String, dynamic> json) => BankAccountOption(
     id: json['id'] as String,
     accountNumber: (json['accountNumber'] as String?) ?? '',
@@ -160,6 +164,7 @@ class BankAccountOption {
     currencySymbol: (json['currencySymbol'] as String?) ?? '',
     balance: (json['balance'] as num?)?.toDouble() ?? 0,
     ownerDisplayName: (json['ownerDisplayName'] as String?) ?? '',
+    isPersonalDeposit: json['ownerType'] == 'PERSON' && json['isDepositAccount'] == true,
   );
 }
 

@@ -137,7 +137,7 @@ export function useForexData() {
             query {
               myBankAccounts {
                 id accountNumber currencyCode currencySymbol balance spendableBalance
-                companyId companyName ownerType ownerDisplayName
+                companyId companyName ownerType ownerDisplayName isDepositAccount
               }
             }
           `),
@@ -180,7 +180,7 @@ export function useForexData() {
     if (!auth.isAuthenticated) return
     try {
       const result = await gqlRequest<{ myBankAccounts: PlayerBankAccountSummary[] }>(`
-        query { myBankAccounts { id accountNumber currencyCode currencySymbol balance spendableBalance companyId companyName ownerType ownerDisplayName } }
+        query { myBankAccounts { id accountNumber currencyCode currencySymbol balance spendableBalance companyId companyName ownerType ownerDisplayName isDepositAccount } }
       `)
       myBankAccounts.value = result.myBankAccounts ?? []
     } catch { /* best-effort */ }
@@ -204,7 +204,7 @@ export function useForexData() {
           query {
             myBankAccounts {
               id accountNumber currencyCode currencySymbol balance spendableBalance
-              companyId companyName ownerType ownerDisplayName
+              companyId companyName ownerType ownerDisplayName isDepositAccount
             }
           }
         `),

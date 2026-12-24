@@ -66,7 +66,10 @@ public sealed partial class AppDbContext
             e.Property(a => a.TotalInterestPaid).HasPrecision(18, 4);
             e.HasIndex(a => a.AccountNumber).IsUnique();
             e.HasIndex(a => new { a.CurrencyCode, a.IsGovernmentAccount });
-            e.HasIndex(a => new { a.PlayerId, a.CurrencyCode }).IsUnique();
+            // One wallet per currency; deposits at banks may share it, one open deposit per bank.
+            e.HasIndex(a => new { a.PlayerId, a.CurrencyCode }).IsUnique().HasFilter("\"BankBuildingId\" IS NULL");
+            e.HasIndex(a => new { a.PlayerId, a.BankBuildingId }).IsUnique()
+                .HasFilter("\"BankBuildingId\" IS NOT NULL AND \"ClosedAtUtc\" IS NULL");
             e.HasIndex(a => new { a.BankBuildingId, a.ClosedAtUtc });
             e.HasIndex(a => new { a.CompanyId, a.BankBuildingId, a.ClosedAtUtc });
             e.HasOne(a => a.Company).WithMany(c => c.BankAccounts).HasForeignKey(a => a.CompanyId).OnDelete(DeleteBehavior.SetNull);

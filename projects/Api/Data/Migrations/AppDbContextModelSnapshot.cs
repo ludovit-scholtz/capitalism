@@ -17,7 +17,7 @@ namespace Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -168,8 +168,13 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CurrencyCode", "IsGovernmentAccount");
 
+                    b.HasIndex("PlayerId", "BankBuildingId")
+                        .IsUnique()
+                        .HasFilter("\"BankBuildingId\" IS NOT NULL AND \"ClosedAtUtc\" IS NULL");
+
                     b.HasIndex("PlayerId", "CurrencyCode")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"BankBuildingId\" IS NULL");
 
                     b.HasIndex("CompanyId", "BankBuildingId", "ClosedAtUtc");
 

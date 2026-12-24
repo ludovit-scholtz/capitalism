@@ -11,4 +11,11 @@ describe('useForexData queries', () => {
     expect(balanceSelections).toHaveLength(5)
     for (const selection of balanceSelections) expect(selection).toContain('spendableBalance')
   })
+
+  // Without the flag the transfer form would offer personal deposits, which the server rejects.
+  it('asks which accounts are deposits wherever it loads accounts', () => {
+    const accountQueries = source.match(/myBankAccounts \{[^}]*\}/g) ?? []
+    expect(accountQueries).toHaveLength(3)
+    for (const query of accountQueries) expect(query).toContain('isDepositAccount')
+  })
 })

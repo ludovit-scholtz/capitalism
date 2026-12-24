@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Api.Utilities;
 
+/// <summary>
+/// The player's wallets: the one personal account per currency that is not a deposit at a bank.
+/// </summary>
 public static class PersonalBankAccountService
 {
     public const string SettlementCurrencyCode = "USD";
@@ -22,6 +25,7 @@ public static class PersonalBankAccountService
 
         var tracked = db.BankAccounts.Local.FirstOrDefault(
             account => account.PlayerId == playerId
+                && account.BankBuildingId == null
                 && string.Equals(account.CurrencyCode, normalizedCurrencyCode, StringComparison.OrdinalIgnoreCase));
 
         if (tracked is not null)
@@ -34,6 +38,7 @@ public static class PersonalBankAccountService
             var accountsInCurrency = await db.BankAccounts
                 .AsNoTracking()
                 .Where(account => account.PlayerId.HasValue
+                    && account.BankBuildingId == null
                     && account.CurrencyCode != null
                     && account.CurrencyCode.ToUpper() == normalizedCurrencyCode)
                 .OrderBy(account => account.CreatedAtUtc)
@@ -45,6 +50,7 @@ public static class PersonalBankAccountService
         return await db.BankAccounts
             .FirstOrDefaultAsync(
                 account => account.PlayerId == playerId
+                    && account.BankBuildingId == null
                     && account.CurrencyCode == normalizedCurrencyCode,
                 cancellationToken);
     }
@@ -115,7 +121,8 @@ public static class PersonalBankAccountService
 
         return await db.BankAccounts
             .AsNoTracking()
-            .Where(account => account.PlayerId == playerId && account.CurrencyCode == normalizedCurrencyCode)
+            .Where(account => account.PlayerId == playerId && account.BankBuildingId == null
+                && account.CurrencyCode == normalizedCurrencyCode)
             .Select(account => (decimal?)account.Balance)
             .FirstOrDefaultAsync(cancellationToken) ?? 0m;
     }
@@ -176,7 +183,8 @@ public static class PersonalBankAccountService
 
         var settlementAccount = await db.BankAccounts
             .FirstOrDefaultAsync(
-                account => account.PlayerId == player.Id && account.CurrencyCode == SettlementCurrencyCode,
+                account => account.PlayerId == player.Id && account.BankBuildingId == null
+                    && account.CurrencyCode == SettlementCurrencyCode,
                 cancellationToken);
 
         return settlementAccount?.Balance ?? 0m;
@@ -190,7 +198,7 @@ public static class PersonalBankAccountService
     /// account is their personal settlement account. The reserve is collected at year end.
     /// </summary>
     public static decimal GetSpendableBalance(Player player, BankAccount account)
-        => account.PlayerId == player.Id && account.CompanyId is null
+        => account.PlayerId == player.Id && account.CompanyId is null && account.BankBuildingId is null
             && string.Equals(account.CurrencyCode, SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase)
             ? Math.Max(0m, account.Balance - player.PersonalTaxReserve)
             : account.Balance;
@@ -254,7 +262,8 @@ public static class PersonalBankAccountService
 
             var trackedSettlementAccounts = await db.BankAccounts
                 .AsNoTracking()
-                .Where(account => account.PlayerId.HasValue && account.CurrencyCode == SettlementCurrencyCode)
+                .Where(account => account.PlayerId.HasValue && account.BankBuildingId == null
+                    && account.CurrencyCode == SettlementCurrencyCode)
                 .Select(account => new { PlayerId = account.PlayerId!.Value, account.Balance })
                 .ToListAsync(cancellationToken);
 
@@ -274,6 +283,7 @@ public static class PersonalBankAccountService
             .AsNoTracking()
             .Where(account => account.PlayerId.HasValue
                 && distinctPlayerIds.Contains(account.PlayerId.Value)
+                && account.BankBuildingId == null
                 && account.CurrencyCode == SettlementCurrencyCode)
             .Select(account => new { PlayerId = account.PlayerId!.Value, account.Balance })
             .ToListAsync(cancellationToken);

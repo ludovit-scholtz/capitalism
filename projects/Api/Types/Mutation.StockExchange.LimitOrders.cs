@@ -161,6 +161,7 @@ public sealed partial class Mutation
             usdAccount = await db.BankAccounts
                 .FirstOrDefaultAsync(candidate =>
                     candidate.PlayerId == player.Id
+                    && candidate.BankBuildingId == null
                     && candidate.ClosedAtUtc == null
                     && candidate.CurrencyCode == "USD");
         }

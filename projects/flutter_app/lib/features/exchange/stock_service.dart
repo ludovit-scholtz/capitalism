@@ -12,7 +12,7 @@ const _listingsQuery = r'''
 ''';
 
 const _myBankAccountsQuery = r'''
-  query StockMyBankAccounts { myBankAccounts { id currencyCode balance companyId ownerType } }
+  query StockMyBankAccounts { myBankAccounts { id currencyCode balance companyId ownerType isDepositAccount } }
 ''';
 
 const _buySharesMutation = r'''
@@ -141,6 +141,8 @@ class StockService {
     final result = await _graphQlService.request(_myBankAccountsQuery);
     final accounts = result['myBankAccounts'] as List<dynamic>? ?? const [];
     return accounts
+        // The server rejects personal deposits as settlement accounts.
+        .where((e) => !_isPersonalDeposit(e as Map<String, dynamic>))
         .map((e) => {'id': (e as Map<String, dynamic>)['id'] as String, 'currencyCode': e['currencyCode'] as String})
         .toList();
   }
@@ -264,3 +266,5 @@ class StockService {
     );
   }
 }
+
+bool _isPersonalDeposit(Map<String, dynamic> account) => account['ownerType'] == 'PERSON' && account['isDepositAccount'] == true;

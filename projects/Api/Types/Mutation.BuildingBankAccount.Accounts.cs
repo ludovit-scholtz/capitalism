@@ -34,7 +34,8 @@ public sealed partial class Mutation
         }
 
         var existing = await db.BankAccounts
-            .AnyAsync(account => account.PlayerId == userId && account.CompanyId == null && account.CurrencyCode == currencyCode && account.ClosedAtUtc == null);
+            .AnyAsync(account => account.PlayerId == userId && account.CompanyId == null && account.BankBuildingId == null
+                && account.CurrencyCode == currencyCode && account.ClosedAtUtc == null);
         if (existing)
         {
             throw new GraphQLException(

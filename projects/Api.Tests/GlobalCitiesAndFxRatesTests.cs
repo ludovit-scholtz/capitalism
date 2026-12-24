@@ -757,7 +757,7 @@ public sealed class GlobalCitiesAndFxRatesTests
     }
 
     [Fact]
-    public async Task GetPlayerCurrencyBalances_NewPlayer_ReturnsOnlyEurBalance()
+    public async Task GetPlayerCurrencyBalances_NewPlayer_ReturnsOnlyUsdWallet()
     {
         await using var factory = new ApiWebApplicationFactory();
         var client = factory.CreateClient();
@@ -778,10 +778,9 @@ public sealed class GlobalCitiesAndFxRatesTests
 
         var balances = result.GetProperty("data").GetProperty("playerCurrencyBalances");
         Assert.Equal(JsonValueKind.Array, balances.ValueKind);
-        // New player should have at least the EUR balance
-        Assert.True(balances.GetArrayLength() >= 1);
-        var eur = balances.EnumerateArray().First(b => b.GetProperty("currencyCode").GetString() == "EUR");
-        Assert.Equal("€", eur.GetProperty("currencySymbol").GetString());
+        var wallet = Assert.Single(balances.EnumerateArray());
+        Assert.Equal("USD", wallet.GetProperty("currencyCode").GetString());
+        Assert.Equal("$", wallet.GetProperty("currencySymbol").GetString());
     }
 
     [Fact]

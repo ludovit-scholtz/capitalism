@@ -113,6 +113,16 @@ public sealed partial class Mutation
                 : candidate.CompanyId == account.Company.Id,
             cancellationToken: cancellationToken);
 
+        // Proceeds paid into a personal deposit would escape the tax reserve.
+        if (account.Company is null && settlementAccount.BankBuildingId.HasValue)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("A personal deposit account cannot settle stock trades.")
+                    .SetCode("INVALID_SETTLEMENT_ACCOUNT")
+                    .Build());
+        }
+
         if (settlementAccount.ClosedAtUtc.HasValue)
         {
             throw new GraphQLException(

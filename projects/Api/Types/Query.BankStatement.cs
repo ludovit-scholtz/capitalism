@@ -253,6 +253,12 @@ public sealed partial class Query
             });
         }
 
+        // These movements belong to the wallet. None of them ever touched a deposit at a bank.
+        if (personalAccount.BankBuildingId is not null)
+        {
+            movementEntries.Clear();
+        }
+
         var filteredEntries = movementEntries
             .Where(entry => !fromTick.HasValue || entry.RecordedAtTick >= fromTick.Value)
             .Where(entry => !toTick.HasValue || entry.RecordedAtTick <= toTick.Value)

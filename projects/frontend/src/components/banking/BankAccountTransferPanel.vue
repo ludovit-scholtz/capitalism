@@ -2,7 +2,11 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gqlRequest } from '@/lib/graphql'
-import { getVisibleBankTransferValidationMessage, resetBankTransferDraftAfterSuccess } from '@/lib/bankTransferForm'
+import {
+  getTransferDestinations,
+  getVisibleBankTransferValidationMessage,
+  resetBankTransferDraftAfterSuccess,
+} from '@/lib/bankTransferForm'
 import ForexBankAccountSelector from '@/components/forex/ForexBankAccountSelector.vue'
 import type { PlayerBankAccountSummary, TransferFundsResult } from '@/types'
 
@@ -41,11 +45,7 @@ const fromAccount = computed(() => findAccount(fromAccountId.value))
 const toAccount = computed(() => findAccount(toAccountId.value))
 
 /** Destination accounts must share the source account's currency. */
-const destinationAccounts = computed<PlayerBankAccountSummary[]>(() => {
-  const from = fromAccount.value
-  if (!from) return []
-  return props.accounts.filter((a) => a.id !== from.id && a.currencyCode === from.currencyCode)
-})
+const destinationAccounts = computed(() => getTransferDestinations(props.accounts, fromAccount.value))
 
 const validationMessage = computed<string | null>(() => {
   if (!fromAccountId.value) return t('bankTransfer.selectSource')

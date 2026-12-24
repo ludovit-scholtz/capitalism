@@ -123,7 +123,7 @@ export function useStockExchange() {
       const activeCompanyId = activeTradeAccount.value?.companyId ?? auth.player?.activeCompanyId ?? null
       return myBankAccounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId && account.currencyCode === 'USD')
     }
-    return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && account.currencyCode === 'USD')
+    return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && !account.isDepositAccount && account.currencyCode === 'USD')
   })
 
   const availableCityFilters = computed(() => ['ALL', ...new Set(listings.value.map((listing) => listing.primaryCityName).filter((city) => city)).values()])

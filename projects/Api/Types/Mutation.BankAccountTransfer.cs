@@ -107,6 +107,17 @@ public sealed partial class Mutation
                         .SetCode("ACCOUNT_CONTEXT_MISMATCH")
                         .Build());
             }
+
+            // Money moved into a personal deposit would skip the tax reserve and earn interest from a bank that never
+            // receives it. Deposits can only be transferred out of.
+            if (toAccount.BankBuildingId is not null)
+            {
+                throw new GraphQLException(
+                    ErrorBuilder.New()
+                        .SetMessage("Money cannot be transferred into a personal deposit account.")
+                        .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
+                        .Build());
+            }
         }
 
         if (!string.Equals(fromAccount.CurrencyCode, toAccount.CurrencyCode, StringComparison.OrdinalIgnoreCase))

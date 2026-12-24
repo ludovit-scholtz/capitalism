@@ -54,7 +54,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
       setState(() {
         _accounts = accounts;
         _fromAccountId ??= accounts.isNotEmpty ? accounts.first.id : null;
-        _toAccountId ??= accounts.length > 1 ? accounts[1].id : null;
+        _toAccountId ??= accounts.where((a) => !a.isPersonalDeposit && a.id != _fromAccountId).firstOrNull?.id;
         _loading = false;
       });
     } catch (_) {
@@ -125,7 +125,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
           key: const Key('transfer-to-account'),
           initialValue: _toAccountId,
           decoration: const InputDecoration(labelText: 'To account'),
-          items: [for (final account in _accounts) DropdownMenuItem(value: account.id, child: Text('${account.accountNumber} (${account.currencyCode})'))],
+          items: [for (final account in _accounts.where((a) => !a.isPersonalDeposit)) DropdownMenuItem(value: account.id, child: Text('${account.accountNumber} (${account.currencyCode})'))],
           onChanged: (value) => setState(() => _toAccountId = value),
         ),
         const SizedBox(height: 8),
