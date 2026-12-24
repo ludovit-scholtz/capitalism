@@ -141,7 +141,10 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         }
     }
 
-    /// <summary>A transferred bank keeps its rate history, which may not point at a removed player.</summary>
+    /// <summary>
+    /// A transferred bank keeps its applied rate history, which may not point at a removed player. Rate changes the
+    /// player had only scheduled are dropped: the tick would otherwise apply them to the government bank.
+    /// </summary>
     private async Task ReassignRateHistoryAsync(Guid playerId, CancellationToken cancellationToken)
     {
         var history = await db.BankDepositRateHistories
@@ -156,7 +159,8 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             .Where(p => p.Email == GovernmentActorConstants.GovernmentEmail)
             .Select(p => p.Id)
             .SingleAsync(cancellationToken);
-        foreach (var entry in history)
+        db.BankDepositRateHistories.RemoveRange(history.Where(entry => !entry.IsApplied));
+        foreach (var entry in history.Where(entry => entry.IsApplied))
         {
             entry.ChangedByPlayerId = governmentPlayerId;
         }
@@ -277,16 +281,17 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             return;
         }
 
-        // Loans and loan offers borrowed/issued by the purged companies.
+        // Loans and loan offers borrowed/issued by the purged companies. Those of a bank just handed to the government
+        // (not saved yet) still match the query on the lender, so filter again in memory to keep them.
         var loans = await db.Loans
             .Where(loan => companyIds.Contains(loan.BorrowerCompanyId) || companyIds.Contains(loan.LenderCompanyId))
             .ToListAsync(cancellationToken);
-        db.Loans.RemoveRange(loans);
+        db.Loans.RemoveRange(loans.Where(loan => companyIds.Contains(loan.BorrowerCompanyId) || companyIds.Contains(loan.LenderCompanyId)));
 
         var loanOffers = await db.LoanOffers
             .Where(offer => companyIds.Contains(offer.LenderCompanyId))
             .ToListAsync(cancellationToken);
-        db.LoanOffers.RemoveRange(loanOffers);
+        db.LoanOffers.RemoveRange(loanOffers.Where(offer => companyIds.Contains(offer.LenderCompanyId)));
 
         // Government / supply contracts referencing the purged companies.
         var supplyContracts = await db.SupplyContracts
