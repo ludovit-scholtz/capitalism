@@ -118,7 +118,9 @@ function ensureScopedAccountSelections() {
   const destinations = destinationAccounts.value
   if (!destinations.some((account) => account.id === toBankAccountId.value) || toBankAccountId.value === fromBankAccountId.value) {
     const firstCzk = destinations.find((account) => account.currencyCode === 'CZK' && account.id !== fromBankAccountId.value)
-    const firstDifferent = destinations.find((account) => account.id !== fromBankAccountId.value)
+    const sourceCurrency = findAccountById(fromBankAccountId.value)?.currencyCode
+    const firstDifferent =
+      destinations.find((account) => account.currencyCode !== sourceCurrency) ?? destinations.find((account) => account.id !== fromBankAccountId.value)
     toBankAccountId.value = firstCzk?.id ?? firstDifferent?.id ?? ''
   }
 }

@@ -128,6 +128,7 @@
         :loading="depositLoading"
         :error="depositError"
         :success="depositSuccess"
+        :personal="!isCompanyAccountActive"
         @close="closeDepositModal"
         @confirm="submitDeposit"
       />

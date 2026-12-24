@@ -24,6 +24,9 @@ public sealed partial class AppDbInitializer
             var wallet = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, deposit.PlayerId!.Value, deposit.CurrencyCode);
             wallet.Balance += deposit.Balance;
             deposit.Balance = 0m;
+            // The alert follows the money: the emptied deposit cannot be refilled.
+            wallet.AlertMinBalanceThreshold ??= deposit.AlertMinBalanceThreshold;
+            deposit.AlertMinBalanceThreshold = null;
             deposit.ConcurrencyToken = Guid.NewGuid();
         }
 

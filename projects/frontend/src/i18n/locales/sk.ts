@@ -3587,6 +3587,7 @@ export default {
     closeAccountBlockedActiveLoan: 'Tento účet je stále účtom pre splácanie aktívneho úveru. Pred zrušením zmeňte účet splácania alebo úver úplne splaťte.',
     accountReadyToClose: 'Pripravený na zrušenie — nulový zostatok',
     openAccountHint: 'Získajte {rate} ročne otvorením účtu v tejto banke. Účty v novej mene môžu začať s nulovým zostatkom a neskôr sa dofinancujú cez Forex.',
+    personalDepositHint: 'Otvorením účtu získate aj osobnú peňaženku v tejto mene. Osobný účet v banke zatiaľ nie je možné dofinancovať: peniaze zmeňte do peňaženky.',
     zeroBalanceFundingHint: 'Pre novú menu otvorte účet s nulovým zostatkom a potom ho financujte zo stránky Forex.',
     addFunds: 'Pridať prostriedky',
     addFundsViaForex: 'Pridať prostriedky cez Forex prevod',

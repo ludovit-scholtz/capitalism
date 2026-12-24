@@ -158,6 +158,30 @@ void main() {
       expect(find.byKey(const Key('transfer-from-account')), findsOneWidget);
     });
 
+    testWidgets('Transfer destinations follow the source currency and leave out personal deposits', (tester) async {
+      BankAccountOption account(String id, String currency, {bool deposit = false}) => BankAccountOption(
+        id: id, accountNumber: id, currencyCode: currency, currencySymbol: '', balance: 10, ownerDisplayName: 'Me', isPersonalDeposit: deposit,
+      );
+      final service = FakeForexService(
+        rates: const [_rate],
+        balances: const [_balance],
+        bankAccounts: [account('eur-deposit', 'EUR', deposit: true), account('usd-wallet', 'USD'), account('eur-wallet', 'EUR')],
+      );
+
+      await _pumpForex(tester, service: service);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Transfer'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('eur-wallet (EUR)'), findsOneWidget);
+      expect(find.textContaining('usd-wallet'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('transfer-from-account')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('eur-wallet (EUR)').last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('eur-deposit (EUR) ·'), findsNothing);
+    });
+
     testWidgets('Gold tab shows the gold AMM section', (tester) async {
       final service = FakeForexService(rates: const [_rate], balances: const [_balance]);
 

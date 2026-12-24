@@ -3601,6 +3601,7 @@ export default {
       'Dieses Konto ist noch das geplante Rückzahlungskonto für einen aktiven Kredit. Ändern Sie das Rückzahlungskonto oder zahlen Sie den Kredit vollständig zurück, bevor Sie dieses Konto schließen.',
     accountReadyToClose: 'Bereit zur Schließung — Nullguthaben',
     openAccountHint: 'Erzielen Sie {rate} Jahreszins, indem Sie hier ein Konto eröffnen. Konten in einer neuen Währung können mit 0 Guthaben starten und später über Forex finanziert werden.',
+    personalDepositHint: 'Mit dem Konto erhältst du auch ein persönliches Wallet in dieser Währung. Ein persönliches Bankkonto kann noch nicht aufgeladen werden: Tausche Geld stattdessen in dein Wallet.',
     zeroBalanceFundingHint: 'Eröffnen Sie das Konto für eine neue Währung mit 0 Guthaben und finanzieren Sie es danach über die Forex-Seite.',
     addFunds: 'Einzahlen',
     addFundsViaForex: 'Per Forex-Transfer einzahlen',
