@@ -23,7 +23,7 @@ public sealed class TickPerformancePostgresBenchmarkTests(ITestOutputHelper outp
 {
     private const int Seed = 600;
     /// <summary>Five, so the median ignores the one slow save that follows seeding.</summary>
-    private const int MeasuredTicks = 5;
+    private const int MeasuredTicks = TickBenchmarkWorld.DueTicks - 1; // one warm-up tick
 
     private sealed class PostgresFactory(string connectionString) : ApiWebApplicationFactory
     {
@@ -110,7 +110,7 @@ public sealed class TickPerformancePostgresBenchmarkTests(ITestOutputHelper outp
                 Assert.True(medianMs <= budgetMs, $"Median tick {medianMs} ms exceeds {budgetMs} ms on PostgreSQL.");
                 // The median alone would pass a phase that is very slow only on some ticks. The first is left out: it follows seeding.
                 var slowestMs = totals.Skip(1).Max();
-                Assert.True(slowestMs <= 2 * budgetMs, $"A tick took {slowestMs} ms, over {2 * budgetMs} ms on PostgreSQL.");
+                Assert.True(slowestMs <= 2 * budgetMs, $"Slowest tick {slowestMs} ms exceeds {2 * budgetMs} ms on PostgreSQL.");
             }
             else
             {

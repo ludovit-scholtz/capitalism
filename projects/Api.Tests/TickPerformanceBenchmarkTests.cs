@@ -55,17 +55,22 @@ public sealed class TickPerformanceBenchmarkTests(ITestOutputHelper output)
             await RunTickAsync(factory, recorder);
         }
 
-        await using (var checkScope = factory.Services.CreateAsyncScope())
+        var summary = recorder.Summarize();
+        await using (var sizeScope = factory.Services.CreateAsyncScope())
         {
-            await TickBenchmarkWorld.AssertContractsDidWorkAsync(checkScope.ServiceProvider.GetRequiredService<AppDbContext>());
+            var sizeDb = sizeScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            output.WriteLine($"Scale: {scale.Players} players, {await sizeDb.Buildings.CountAsync()} buildings, {await sizeDb.BuildingUnits.CountAsync()} units (seed {Seed})");
         }
 
-        var summary = recorder.Summarize();
-        output.WriteLine($"Scale: {scale.Players} players, {scale.Buildings} buildings, {scale.Units} units (seed {Seed})");
         output.WriteLine($"Warm-up tick: {warmup.LastTotalMs} ms; measured {summary.SampledTicks} ticks: avg {summary.AverageTotalMs:F0} ms, max {summary.MaxTotalMs} ms, budget {budgetMs} ms (+{Tolerance:P0})");
         foreach (var phase in summary.Phases.Take(10))
         {
             output.WriteLine($"  {phase.Name,-32} avg {phase.AverageMs,8:F0} ms   max {phase.MaxMs,6} ms{(phase.AboveBudget ? "  <-- above phase budget" : string.Empty)}");
+        }
+
+        await using (var checkScope = factory.Services.CreateAsyncScope())
+        {
+            await TickBenchmarkWorld.AssertContractsDidWorkAsync(checkScope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
 
         Assert.True(

@@ -12,7 +12,7 @@ namespace Api.Tests.Infrastructure;
 internal static partial class TickBenchmarkWorld
 {
     /// <summary>The warm-up tick and the five ticks the PostgreSQL benchmark measures.</summary>
-    private const int DueTicks = 6;
+    internal const int DueTicks = 6;
 
     private const int DepotStorage = 0;
     private const int DepotB2B = 2;
@@ -142,7 +142,8 @@ internal static partial class TickBenchmarkWorld
     }
 
     /// <summary>
-    /// Fails when one of the phases above had nothing to do on a tick after the warm-up: an idle phase would look fast.
+    /// Fails when a ledger-writing phase above was idle on a tick after the warm-up, or due routes and tenders were left
+    /// over: an idle phase would look fast.
     /// </summary>
     public static async Task AssertContractsDidWorkAsync(AppDbContext db)
     {

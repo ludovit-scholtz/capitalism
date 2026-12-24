@@ -76,6 +76,6 @@ jobs:
           {
             echo "## Tick benchmark (scale: ${TICK_BENCH_SCALE})"
             echo '```'
-            grep -E "PostgreSQL scale|Measured|  avg |Median tick|exceeds" tick-benchmark.log || echo "no report produced"
+            grep -E "PostgreSQL scale|Measured|  avg |Median tick|exceeds|Tick [0-9]+ had|not delivered|not evaluated|ran out of money" tick-benchmark.log || echo "no report produced"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
