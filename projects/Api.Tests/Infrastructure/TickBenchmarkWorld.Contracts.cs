@@ -11,27 +11,21 @@ namespace Api.Tests.Infrastructure;
 /// </summary>
 internal static partial class TickBenchmarkWorld
 {
-    /// <summary>The second factory building of each player: its units are purchase, manufacturing, storage and B2B sales.</summary>
-    private const int FactoryBuilding = 4;
-
     /// <summary>The warm-up tick and the five ticks the PostgreSQL benchmark measures.</summary>
     private const int DueTicks = 6;
 
-    private const int PurchaseUnit = 0;
-    private const int StorageUnit = 2;
-    private const int B2BUnit = 3;
+    private const int DepotStorage = 0;
+    private const int DepotB2B = 2;
 
     private static async Task SeedContractsAsync(
-        AppDbContext db, TickBenchmarkScale scale, int seed, IReadOnlyList<City> cities, IReadOnlyList<ResourceType> resources, ProductType product)
+        AppDbContext db, TickBenchmarkScale scale, int seed, IReadOnlyList<City> cities, ProductType product)
     {
         Guid Company(int p) => DeterministicGuid(seed, "company", p);
-        Guid BuildingId(int p) => DeterministicGuid(seed, "building", p * scale.BuildingsPerPlayer + FactoryBuilding);
-        Guid Unit(int p, int u) => DeterministicGuid(seed, "unit", (p * scale.BuildingsPerPlayer + FactoryBuilding) * scale.UnitsPerBuilding + u);
+        Guid Depot(int p) => DeterministicGuid(seed, "depot", p);
+        Guid DepotUnit(int p, int u) => DeterministicGuid(seed, "depotun", p * 3 + u);
 
-        var sellerUnitIds = Enumerable.Range(0, scale.Players).Select(p => Unit(p, B2BUnit)).ToList();
-        var sellerResources = await db.BuildingUnits.AsNoTracking()
-            .Where(unit => sellerUnitIds.Contains(unit.Id))
-            .ToDictionaryAsync(unit => unit.Id, unit => unit.ResourceTypeId!.Value);
+        // Contract and trade goods are a product no factory or shop handles, so the receiving units never fill up.
+        var goods = await db.ProductTypes.AsNoTracking().OrderBy(p => p.Name).Skip(1).FirstAsync();
 
         // One bank per city for the first players; every other player of such a city deposits there and borrows from it.
         var bankCount = Math.Min(cities.Count, scale.Players / 2);
@@ -69,6 +63,18 @@ internal static partial class TickBenchmarkWorld
                 BrandQualityBoostPerTick = 0.001m, LaborCostPerTick = 1m, EnergyCostPerTick = 1m, IsActive = true,
             });
 
+            // Storage receives the trade routes, the purchase unit (which never buys) the supply contract, and B2B sales supplies one.
+            db.Buildings.Add(ExtraBuilding(Depot(p), Company(p), city, BuildingType.Factory, $"Bench depot {p}", _ => { }));
+            string[] depotUnits = [UnitType.Storage, UnitType.Purchase, UnitType.B2BSales];
+            for (var u = 0; u < depotUnits.Length; u++)
+            {
+                db.BuildingUnits.Add(new BuildingUnit
+                {
+                    Id = DepotUnit(p, u), BuildingId = Depot(p), UnitType = depotUnits[u], GridX = u, GridY = 0, Level = 1,
+                    ProductTypeId = goods.Id, MaxPrice = 0m,
+                });
+            }
+
             var bank = p % cities.Count;
             if (bank < bankCount && p != bank)
             {
@@ -92,34 +98,33 @@ internal static partial class TickBenchmarkWorld
             {
                 db.InterCityTradeRoutes.Add(new InterCityTradeRoute
                 {
-                    Id = DeterministicGuid(seed, "route", p * DueTicks + tick), CompanyId = Company(p), SourceBuildingId = BuildingId(p),
-                    SourceBuildingUnitId = Unit(p, StorageUnit), DestinationBuildingId = BuildingId(next),
-                    DestinationBuildingUnitId = Unit(next, PurchaseUnit), ResourceTypeId = resources[p % resources.Count].Id, Quantity = 1m,
+                    Id = DeterministicGuid(seed, "route", p * DueTicks + tick), CompanyId = Company(p), SourceBuildingId = Depot(p),
+                    SourceBuildingUnitId = DepotUnit(p, DepotStorage), DestinationBuildingId = Depot(next),
+                    DestinationBuildingUnitId = DepotUnit(next, DepotStorage), ProductTypeId = goods.Id, Quantity = 1m,
                     PricePerUnit = 5m, ExpectedArrivalTick = tick, TransitTicks = 1, Status = TradeRouteStatus.InTransit,
                 });
             }
 
-            var resourceId = sellerResources[Unit(p, B2BUnit)];
             db.Inventories.Add(new Inventory
             {
-                Id = DeterministicGuid(seed, "stock", p), BuildingId = BuildingId(p), BuildingUnitId = Unit(p, B2BUnit),
-                ResourceTypeId = resourceId, Quantity = 100m, Quality = 0.5m,
+                Id = DeterministicGuid(seed, "stock", p), BuildingId = Depot(p), BuildingUnitId = DepotUnit(p, DepotB2B),
+                ProductTypeId = goods.Id, Quantity = 50m, Quality = 0.5m,
             });
             db.SupplyContracts.Add(new SupplyContract
             {
                 Id = DeterministicGuid(seed, "supply", p), SellerCompanyId = Company(p), BuyerCompanyId = Company(next),
-                SellerBuildingUnitId = Unit(p, B2BUnit), ResourceTypeId = resourceId, QuantityPerTick = 1m, PricePerUnit = 4m,
+                SellerBuildingUnitId = DepotUnit(p, DepotB2B), ProductTypeId = goods.Id, QuantityPerTick = 1m, PricePerUnit = 4m,
                 DurationTicks = 1_000, RemainingTicks = 1_000, CurrencyCode = city.CurrencyCode, Status = SupplyContractStatus.Active,
             });
 
-            // Every fourth player also has a government tender closing, with two bids to evaluate.
-            if (p % 4 == 0)
+            // Every third player also has a government tender closing, with two bids to evaluate.
+            if (p % 3 == 0)
             {
                 var contractId = DeterministicGuid(seed, "tender", p);
                 db.GovernmentContracts.Add(new GovernmentContract
                 {
                     Id = contractId, CityId = city.Id, Title = $"Bench tender {p}", ProductTypeId = product.Id, QuantityRequired = 10m,
-                    BudgetCap = 1_000m, DeadlineTick = 1 + p / 4 % DueTicks,
+                    BudgetCap = 1_000m, DeadlineTick = 1 + p / 3 % DueTicks,
                 });
                 for (var bid = 0; bid < 2; bid++)
                 {
@@ -135,20 +140,32 @@ internal static partial class TickBenchmarkWorld
         await FlushAsync(db);
     }
 
-    /// <summary>Fails when one of the phases above had nothing to do: an idle phase would look fast in the benchmark.</summary>
+    /// <summary>
+    /// Fails when one of the phases above had nothing to do on a tick after the warm-up: an idle phase would look fast.
+    /// </summary>
     public static async Task AssertContractsDidWorkAsync(AppDbContext db)
     {
-        var categories = await db.LedgerEntries.AsNoTracking().Select(entry => entry.Category).Distinct().ToListAsync();
+        var lastTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultAsync();
+        var rows = await db.LedgerEntries.AsNoTracking().Select(entry => new { entry.RecordedAtTick, entry.Category }).Distinct().ToListAsync();
         string[] expected =
         [
             LedgerCategory.MediaHouseExpense, LedgerCategory.MediaHouseContent, LedgerCategory.DepositInterestPaid,
             LedgerCategory.LoanInterestIncome, LedgerCategory.SupplyContractRevenue,
         ];
-        Assert.Empty(expected.Except(categories));
-        Assert.True(await db.InterCityTradeRoutes.AnyAsync(route => route.Status == TradeRouteStatus.Delivered), "No trade route was delivered.");
-        Assert.True(
-            await db.GovernmentContracts.AnyAsync(contract => contract.Title.StartsWith("Bench tender") && contract.Status != GovernmentContractStatus.Open),
-            "No government tender was evaluated.");
+        for (var tick = 2L; tick <= lastTick; tick++)
+        {
+            var missing = expected.Except(rows.Where(row => row.RecordedAtTick == tick).Select(row => row.Category));
+            Assert.True(!missing.Any(), $"Tick {tick} had no {string.Join(", ", missing)}.");
+        }
+
+        Assert.False(
+            await db.InterCityTradeRoutes.AnyAsync(route => route.ExpectedArrivalTick <= lastTick && route.Status != TradeRouteStatus.Delivered),
+            "A due trade route was not delivered.");
+        Assert.False(
+            await db.GovernmentContracts.AnyAsync(contract => contract.Title.StartsWith("Bench tender")
+                && contract.DeadlineTick <= lastTick && contract.Status == GovernmentContractStatus.Open),
+            "A due government tender was not evaluated.");
+        Assert.False(await db.Buildings.AnyAsync(building => building.IsSuspendedForFunds), "Part of the world ran out of money.");
     }
 
     private static Building ExtraBuilding(Guid id, Guid companyId, City city, string type, string name, Action<Building> configure)

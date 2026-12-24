@@ -104,6 +104,9 @@ public sealed class TickPerformancePostgresBenchmarkTests(ITestOutputHelper outp
             if (long.TryParse(Environment.GetEnvironmentVariable("TICK_BENCH_BUDGET_MS"), out var budgetMs))
             {
                 Assert.True(medianMs <= budgetMs, $"Median tick {medianMs} ms exceeds {budgetMs} ms on PostgreSQL.");
+                // The median alone would pass a phase that is very slow only on some ticks. The slowest is left out: it follows seeding.
+                var secondSlowestMs = totals.Order().ElementAt(totals.Count - 2);
+                Assert.True(secondSlowestMs <= 2 * budgetMs, $"Second slowest tick {secondSlowestMs} ms exceeds {2 * budgetMs} ms on PostgreSQL.");
             }
             else
             {

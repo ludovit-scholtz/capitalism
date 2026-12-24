@@ -63,7 +63,8 @@ internal static partial class TickBenchmarkWorld
                 Id = DeterministicGuid(seed, "account", p),
                 CompanyId = company.Id,
                 CurrencyCode = city.CurrencyCode,
-                Balance = 5_000_000m,
+                // Ample in every currency: a company that runs dry suspends its buildings and the benchmark stops measuring them.
+                Balance = 1_000_000_000m,
                 AccountNumber = (1_000_000_000_000_000L + p).ToString(),
                 CreatedAtUtc = DateTime.UtcNow,
             });
@@ -169,7 +170,7 @@ internal static partial class TickBenchmarkWorld
         }
 
         await FlushAsync(db);
-        await SeedContractsAsync(db, scale, seed, cities, resources, product);
+        await SeedContractsAsync(db, scale, seed, cities, product);
         db.ChangeTracker.AutoDetectChangesEnabled = true;
     }
 
