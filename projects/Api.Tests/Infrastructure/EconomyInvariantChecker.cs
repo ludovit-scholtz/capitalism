@@ -14,6 +14,7 @@ internal sealed record EconomySnapshot(
     HashSet<Guid> KnownLedgerEntryIds,
     IReadOnlyDictionary<(Guid PlayerId, string Currency), decimal> PersonalBalances,
     HashSet<Guid> PersonalAccountIds,
+    IReadOnlyDictionary<Guid, decimal> DepositAndClosedBalances,
     HashSet<Guid> KnownPersonTradeIds,
     HashSet<Guid> KnownDividendPaymentIds,
     IReadOnlyDictionary<Guid, decimal> GovernmentBalances);
@@ -35,6 +36,7 @@ internal static class EconomyInvariantChecker
             ledgerIds.ToHashSet(),
             await PersonalBalancesAsync(db),
             (await PersonalAccounts(db).Select(a => a.Id).ToListAsync()).ToHashSet(),
+            await DepositAndClosedBalancesAsync(db),
             personTradeIds.ToHashSet(),
             dividendIds.ToHashSet(),
             await GovernmentBalancesAsync(db));
@@ -50,6 +52,11 @@ internal static class EconomyInvariantChecker
     private static IQueryable<BankAccount> PersonalAccounts(AppDbContext db)
         => db.BankAccounts.AsNoTracking()
             .Where(a => a.CompanyId == null && a.PlayerId != null && !a.IsGovernmentAccount);
+
+    private static Task<Dictionary<Guid, decimal>> DepositAndClosedBalancesAsync(AppDbContext db)
+        => PersonalAccounts(db)
+            .Where(a => a.BankBuildingId != null || a.ClosedAtUtc != null)
+            .ToDictionaryAsync(a => a.Id, a => a.Balance);
 
     private static async Task<Dictionary<(Guid, string), decimal>> PersonalBalancesAsync(AppDbContext db)
     {
@@ -209,6 +216,12 @@ internal static class EconomyInvariantChecker
             .GroupBy(a => (a.PlayerId, a.CurrencyCode))
             .Where(g => g.Count() > 1)
             .Select(g => $"PERSONAL_ACCOUNT_DUPLICATE player={g.Key.PlayerId} currency={g.Key.CurrencyCode}"));
+
+        // Records only ever move wallet money here, so a deposit or closed account must keep its balance.
+        var parked = await DepositAndClosedBalancesAsync(db);
+        violations.AddRange(baseline.DepositAndClosedBalances
+            .Where(b => parked.TryGetValue(b.Key, out var now) && now != b.Value)
+            .Select(b => $"PERSONAL_DEPOSIT_OR_CLOSED_CHANGED account={b.Key} before={b.Value} after={parked[b.Key]}"));
 
         return violations;
     }

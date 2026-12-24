@@ -87,6 +87,15 @@ public sealed partial class EconomyInvariantTests
         var baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
 
         Assert.Empty(await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline));
+
+        // Money slipping from the wallet into the closed account keeps the player's total but must still be reported.
+        wallet.Balance -= 2m;
+        closed.Balance += 2m;
+        await db.SaveChangesAsync();
+
+        var violations = await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline);
+
+        Assert.Contains(violations, v => v.StartsWith("PERSONAL_DEPOSIT_OR_CLOSED_CHANGED") && v.Contains(closed.Id.ToString()));
     }
 
     [Fact]
