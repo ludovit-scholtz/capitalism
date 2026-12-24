@@ -1,0 +1,51 @@
+import { test, expect } from '@playwright/test'
+import { setupMockApi, makePlayer, loginAs } from '../../helpers/mock-api'
+
+test('dividend rows show whether the money was received or paid', async ({ page }) => {
+  const player = makePlayer({ onboardingCompletedAtUtc: '2026-01-01T00:00:00Z' })
+  player.companies.push({
+    id: 'holding-co',
+    playerId: player.id,
+    name: 'Holding Co',
+    cash: 600,
+    foundedAtUtc: '2026-01-01T00:00:00Z',
+    buildings: [],
+  })
+  const state = setupMockApi(page, { players: [player] })
+  state.myBankAccounts = [
+    {
+      id: 'holding-account',
+      accountNumber: '5555000011113333',
+      currencyCode: 'USD',
+      currencySymbol: '$',
+      balance: 600,
+      companyId: 'holding-co',
+      companyName: 'Holding Co',
+      ownerType: 'COMPANY',
+      ownerDisplayName: 'Holding Co',
+      cityId: 'city-ba',
+    },
+  ]
+  const row = (id: string, description: string, amount: number) => ({
+    id,
+    recordedAtTick: 120,
+    recordedAtUtc: '2026-01-05T00:00:00Z',
+    description,
+    category: 'DIVIDEND',
+    amount,
+    runningBalance: 600,
+    buildingId: null,
+    buildingName: null,
+  })
+  state.bankStatementRows['holding-co'] = [row('dividend-in', 'Dividend from Subsidiary', 100), row('dividend-out', 'Dividend to shareholders', -40)]
+
+  await loginAs(page, state, player)
+  await page.goto('/bank-statement/holding-account')
+
+  const received = page.getByRole('row', { name: /Dividend from Subsidiary/ })
+  await expect(received).toContainText('+')
+  await expect(received).not.toContainText('−')
+  const paid = page.getByRole('row', { name: /Dividend to shareholders/ })
+  await expect(paid).toContainText('−')
+  await expect(paid).not.toContainText('+')
+})

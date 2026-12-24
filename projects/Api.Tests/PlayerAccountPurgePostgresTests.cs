@@ -35,11 +35,15 @@ public sealed class PlayerAccountPurgePostgresTests
             var victim = new Player { Id = Guid.NewGuid(), Email = "victim@test.com", DisplayName = "Victim", PasswordHash = "hash" };
             var other = new Player { Id = Guid.NewGuid(), Email = "other@test.com", DisplayName = "Other", PasswordHash = "hash" };
             var issuer = new Company { Id = Guid.NewGuid(), PlayerId = other.Id, Name = "Issuer" };
+            var victimCompany = new Company { Id = Guid.NewGuid(), PlayerId = victim.Id, Name = "Victim Co" };
             var wallet = Account("1111111111111111", victim.Id);
             var otherWallet = Account("2222222222222222", other.Id);
             var buy = Order(issuer.Id, LimitOrderSide.Buy, victim.Id, wallet.Id);
             var sell = Order(issuer.Id, LimitOrderSide.Sell, other.Id, otherWallet.Id);
-            db.AddRange(victim, other, issuer, wallet, otherWallet, buy, sell);
+            // Another player's open buy order for the victim company's shares, with cash reserved.
+            var onVictimStock = Order(victimCompany.Id, LimitOrderSide.Buy, other.Id, otherWallet.Id);
+            onVictimStock.ReservedCashRemaining = 25m;
+            db.AddRange(victim, other, issuer, victimCompany, wallet, otherWallet, buy, sell, onVictimStock);
             db.LimitOrderExecutions.Add(new LimitOrderExecution
             {
                 Id = Guid.NewGuid(), CompanyId = issuer.Id, BuyOrderId = buy.Id, SellOrderId = sell.Id,
@@ -53,6 +57,7 @@ public sealed class PlayerAccountPurgePostgresTests
             Assert.False(await db.BankAccounts.AsNoTracking().AnyAsync(a => a.Id == wallet.Id));
             Assert.Equal(sell.Id, (await db.LimitOrders.AsNoTracking().SingleAsync()).Id);
             Assert.False(await db.LimitOrderExecutions.AsNoTracking().AnyAsync());
+            Assert.Equal(125m, (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == otherWallet.Id)).Balance);
         }
         finally
         {

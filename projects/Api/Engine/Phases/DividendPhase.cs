@@ -83,7 +83,7 @@ public sealed class DividendPhase : ITickPhase
 
             foreach (var holding in holdings)
             {
-                var payout = decimal.Round(amountPerShare * holding.ShareCount, 4, MidpointRounding.AwayFromZero);
+                var payout = decimal.Round(amountPerShare * holding.ShareCount, 4, MidpointRounding.ToZero);
                 if (payout <= 0m)
                 {
                     continue;

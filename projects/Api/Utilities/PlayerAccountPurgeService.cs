@@ -84,11 +84,7 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             .Include(account => account.BankBuilding)
             .Where(account => account.PlayerId == playerId && account.CompanyId == null)
             .ToListAsync(cancellationToken);
-        foreach (var account in accounts.Where(a => a.DepositedAtTick != null && a.ClosedAtUtc == null && a.BankBuilding != null))
-        {
-            account.BankBuilding!.TotalDeposits = Math.Max(0m, account.BankBuilding.TotalDeposits - account.Balance);
-        }
-
+        ReleaseFromBankTotals(accounts);
         await RemoveLimitOrdersSettledOnAsync(accounts, cancellationToken);
         db.BankAccounts.RemoveRange(accounts);
     }
@@ -102,6 +98,28 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         var orders = await db.LimitOrders
             .Where(order => accountIds.Contains(order.SettlementBankAccountId))
             .ToListAsync(cancellationToken);
+        await RemoveLimitOrdersAsync(orders, cancellationToken);
+    }
+
+    /// <summary>
+    /// Other players' orders for the purged companies' shares go too; cash still reserved on them returns to its account.
+    /// </summary>
+    private async Task RemoveLimitOrdersOnStockOfAsync(IReadOnlySet<Guid> companyIds, CancellationToken cancellationToken)
+    {
+        var orders = await db.LimitOrders
+            .Include(order => order.SettlementBankAccount)
+            .Where(order => companyIds.Contains(order.CompanyId))
+            .ToListAsync(cancellationToken);
+        foreach (var order in orders.Where(o => o.ReservedCashRemaining > 0m))
+        {
+            order.SettlementBankAccount.Balance += order.ReservedCashRemaining;
+        }
+
+        await RemoveLimitOrdersAsync(orders, cancellationToken);
+    }
+
+    private async Task RemoveLimitOrdersAsync(IReadOnlyCollection<LimitOrder> orders, CancellationToken cancellationToken)
+    {
         if (orders.Count == 0)
         {
             return;
@@ -113,6 +131,14 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             .ToListAsync(cancellationToken);
         db.LimitOrderExecutions.RemoveRange(executions);
         db.LimitOrders.RemoveRange(orders);
+    }
+
+    private static void ReleaseFromBankTotals(IEnumerable<BankAccount> accounts)
+    {
+        foreach (var account in accounts.Where(a => a.DepositedAtTick != null && a.ClosedAtUtc == null && a.BankBuilding != null))
+        {
+            account.BankBuilding!.TotalDeposits = Math.Max(0m, account.BankBuilding.TotalDeposits - account.Balance);
+        }
     }
 
     private async Task<Guid?> ResolveGovernmentCompanyIdAsync(CancellationToken cancellationToken)
@@ -282,9 +308,15 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         db.Shareholdings.RemoveRange(shareholdings);
 
         // Operating bank accounts of the purged companies (deposits at others' banks included).
-        var companyAccounts = await db.BankAccounts
+        var loadedAccounts = await db.BankAccounts
+            .Include(account => account.BankBuilding)
             .Where(account => account.CompanyId != null && companyIds.Contains(account.CompanyId.Value))
             .ToListAsync(cancellationToken);
+        // The query filters on stored values: accounts just handed to the government (not saved yet) still match it,
+        // but their tracked owner has changed, so filter again in memory to keep them.
+        var companyAccounts = loadedAccounts.Where(account => companyIds.Contains(account.CompanyId!.Value)).ToList();
+        ReleaseFromBankTotals(companyAccounts);
+        await RemoveLimitOrdersOnStockOfAsync(companyIds, cancellationToken);
         await RemoveLimitOrdersSettledOnAsync(companyAccounts, cancellationToken);
         db.BankAccounts.RemoveRange(companyAccounts);
     }

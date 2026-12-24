@@ -112,10 +112,18 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
         await db.SaveChangesAsync();
         var email = await db.Players.Where(p => p.Id == victim.PlayerId).Select(p => p.Email).SingleAsync();
 
+        // The victim also has a company deposit at the same bank.
+        var companyDeposit = NewAccount("USD", 100m);
+        companyDeposit.CompanyId = victim.CompanyId;
+        companyDeposit.BankBuildingId = bank.Id;
+        companyDeposit.DepositedAtTick = 1;
+        db.BankAccounts.Add(companyDeposit);
+        await db.SaveChangesAsync();
+
         await new PlayerAccountPurgeService(db).PurgeAsync(email, CancellationToken.None);
 
         Assert.False(await db.BankAccounts.AsNoTracking().AnyAsync(a => a.PlayerId == victim.PlayerId));
-        Assert.Equal(4_750m, (await db.Buildings.AsNoTracking().FirstAsync(b => b.Id == bank.Id)).TotalDeposits);
+        Assert.Equal(4_650m, (await db.Buildings.AsNoTracking().FirstAsync(b => b.Id == bank.Id)).TotalDeposits);
     }
 
     private sealed record Seeded(string Token, Guid PlayerId, Guid CompanyId, Guid TreasuryId, Guid BankId);
