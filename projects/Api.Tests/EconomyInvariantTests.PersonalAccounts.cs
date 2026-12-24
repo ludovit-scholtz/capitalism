@@ -82,4 +82,33 @@ public sealed partial class EconomyInvariantTests
         Assert.Contains(all, v => v.StartsWith("GOVERNMENT_ACCOUNT_CHANGED") && v.Contains(government.Id.ToString()));
         Assert.Contains(all, v => v.StartsWith("OWNERLESS_ACCOUNT") && v.Contains(ownerless.Id.ToString()));
     }
+
+    [Fact]
+    public async Task Checker_DetectsDuplicatePersonalAndCreatedOrRemovedGovernmentAccounts()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var personal = NewAccount(null, "EUR", 0m);
+        personal.PlayerId = Guid.NewGuid();
+        var removed = NewAccount(null, "EUR", 0m);
+        removed.IsGovernmentAccount = true;
+        db.BankAccounts.AddRange(personal, removed);
+        await db.SaveChangesAsync();
+        var baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
+
+        var duplicate = NewAccount(null, "EUR", 0m);
+        duplicate.PlayerId = personal.PlayerId;
+        var created = NewAccount(null, "EUR", 0m);
+        created.IsGovernmentAccount = true;
+        db.BankAccounts.AddRange(duplicate, created);
+        db.BankAccounts.Remove(removed);
+        await db.SaveChangesAsync();
+
+        var all = await EconomyInvariantChecker.CheckAllAsync(db, baseline);
+
+        Assert.Contains(all, v => v.StartsWith("PERSONAL_ACCOUNT_DUPLICATE") && v.Contains(personal.PlayerId.ToString()!));
+        Assert.Contains(all, v => v.StartsWith("GOVERNMENT_ACCOUNT_CREATED") && v.Contains(created.Id.ToString()));
+        Assert.Contains(all, v => v.StartsWith("GOVERNMENT_ACCOUNT_REMOVED") && v.Contains(removed.Id.ToString()));
+    }
 }
