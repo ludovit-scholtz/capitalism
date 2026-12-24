@@ -144,7 +144,7 @@ public sealed partial class Query
 
         var result = new List<CurrencyBalanceResult>
         {
-            new() { CurrencyCode = EurCurrencyCode, Balance = eurBalance, SpendableBalance = eurBalance }
+            new() { CurrencyCode = EurCurrencyCode, Balance = eurBalance, SpendableBalance = Math.Max(0m, eurBalance - player.PersonalTaxReserve) }
         };
 
         result.AddRange(nonEurBalances.Select(b => new CurrencyBalanceResult
