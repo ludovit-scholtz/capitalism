@@ -21,9 +21,9 @@ public sealed partial class Query
 
     private static int GetIdleTicks(BuildingUnit unit, decimal stock, List<UnitMovement> history, long currentTick)
     {
-        var lastActive = unit.UnitType == UnitType.PublicSales
-            ? IsSoldOut(stock) ? LastTickHoldingAUnit(history) : history.Where(h => h.Outflow > 0m).Select(h => (long?)h.Tick).Max()
-            : history.Select(h => (long?)h.Tick).Max();
+        var lastActive = unit.UnitType != UnitType.PublicSales ? history.Select(h => (long?)h.Tick).Max()
+            : IsSoldOut(stock) ? LastTickHoldingAUnit(stock, history)
+            : LastSaleOrRestock(history);
 
         // A unit cannot have been idle for longer than it has existed in its present form.
         var idleSince = Math.Max(lastActive ?? 0L, unit.ConfiguredAtTick);
@@ -31,21 +31,32 @@ public sealed partial class Query
     }
 
     /// <summary>
-    /// When a shelf that is now empty last held a whole unit more: the movement since then adds up to one unit. Judged on
-    /// the sum, so a slow seller counts and the endless tiny sales of a remainder do not.
+    /// When a shelf that is now empty last held a whole unit, or received one. Judged on the net change of its stock, so a
+    /// slow seller counts, while neither the endless tiny sales of a remainder nor a trickle that is sold on arrival do.
     /// </summary>
-    private static long? LastTickHoldingAUnit(List<UnitMovement> history)
+    private static long? LastTickHoldingAUnit(decimal stock, List<UnitMovement> history)
     {
-        var moved = 0m;
+        var held = stock;
         foreach (var movement in history.OrderByDescending(h => h.Tick))
         {
-            moved += movement.Inflow + movement.Outflow;
-            if (moved >= 1m)
+            held += movement.Outflow - movement.Inflow; // what the shelf held before this tick
+            if (held >= 1m || movement.Inflow >= 1m)
             {
                 return movement.Tick;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Since when a stocked shelf has had goods it did not sell: its last sale, or the first delivery after that. Deliveries
+    /// arrive after the sales of their tick, so the time the shelf was empty does not count as time without demand.
+    /// </summary>
+    private static long? LastSaleOrRestock(List<UnitMovement> history)
+    {
+        var lastSale = history.Where(h => h.Outflow > 0m).Select(h => (long?)h.Tick).Max();
+        var restocked = history.Where(h => h.Inflow > 0m && h.Tick > (lastSale ?? -1L)).Select(h => (long?)h.Tick).Min();
+        return restocked ?? lastSale;
     }
 }

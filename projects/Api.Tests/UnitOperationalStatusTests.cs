@@ -22,7 +22,7 @@ public sealed class UnitOperationalStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, shelfId, trickleId, factoryId, neverId, marketingId, slowId, newId;
+        Guid buildingId, shelfId, trickleId, factoryId, neverId, marketingId, slowId, newId, restockedId, starvedShelfId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -51,7 +51,13 @@ public sealed class UnitOperationalStatusTests
             var justPlaced = Unit(UnitType.PublicSales, 2, product.Id);
             justPlaced.GridY = 1;
             justPlaced.ConfiguredAtTick = 0; // dated on save
-            db.AddRange(company, building, shelf, trickle, starved, never, marketing, slow);
+            var restocked = Unit(UnitType.PublicSales, 3, product.Id);
+            restocked.GridY = 1;
+            var starvedShelf = Unit(UnitType.PublicSales, 0, product.Id);
+            starvedShelf.GridY = 2;
+            db.AddRange(company, building, shelf, trickle, starved, never, marketing, slow, restocked, starvedShelf);
+            // Empty for thirty ticks, restocked this tick after sales had run.
+            db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = restocked.Id, ProductTypeId = product.Id, Quantity = 20m });
             // Stock left below one unit, still selling tiny amounts every tick.
             db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = shelf.Id, ProductTypeId = product.Id, Quantity = 0.3m });
             db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = trickle.Id, ProductTypeId = product.Id, Quantity = 50m });
@@ -68,6 +74,10 @@ public sealed class UnitOperationalStatusTests
             // Sold 0.8 a tick until the shelf fell below one unit just now.
             Moved(slow, 99, outflow: 0.8m);
             Moved(slow, 100, outflow: 0.8m);
+            Moved(restocked, 70, outflow: 5m);
+            Moved(restocked, 100, inflow: 20m);
+            // Fed a trickle that sells as it arrives.
+            for (var tick = 81; tick <= 100; tick++) Moved(starvedShelf, tick, inflow: 0.15m, outflow: 0.15m);
             await db.SaveChangesAsync();
             (await db.GameStates.SingleAsync()).CurrentTick = 97;
             db.Add(justPlaced);
@@ -76,6 +86,7 @@ public sealed class UnitOperationalStatusTests
             await db.SaveChangesAsync();
             (buildingId, shelfId, trickleId, factoryId, neverId) = (building.Id, shelf.Id, trickle.Id, starved.Id, never.Id);
             (marketingId, slowId, newId) = (marketing.Id, slow.Id, justPlaced.Id);
+            (restockedId, starvedShelfId) = (restocked.Id, starvedShelf.Id);
         }
 
         var result = await TestHelpers.ExecuteGraphQlAsync(
@@ -93,6 +104,8 @@ public sealed class UnitOperationalStatusTests
         Assert.Equal(("NO_INVENTORY", 48), statuses[neverId]);
         Assert.Equal(1, statuses[slowId].Idle); // slow sales count until the last whole unit is gone
         Assert.Equal(("NO_INVENTORY", 3), statuses[newId]); // not two days old
+        Assert.Equal(("NO_DEMAND", 0), statuses[restockedId]); // the empty spell is not a lack of demand
+        Assert.Equal(("NO_INVENTORY", 48), statuses[starvedShelfId]);
         Assert.Equal(5, statuses[marketingId].Idle); // it moves no resources, which is not a problem
     }
 }

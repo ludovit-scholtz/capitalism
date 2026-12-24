@@ -95,6 +95,9 @@ public sealed class PostgresMigrationValidationTests
             Assert.StartsWith("1", (string)columns["StaffingFactor"]["column_default"]);
             Assert.Equal("YES", columns["StrikeStartedAtTick"]["is_nullable"]);
             Assert.Equal("YES", columns["StrikeUntilTick"]["is_nullable"]);
+            var unitColumns = (await ColumnsAsync(database, "BuildingUnits")).Rows.Cast<DataRow>().ToDictionary(r => (string)r["column_name"]);
+            Assert.Equal("NO", unitColumns["ConfiguredAtTick"]["is_nullable"]);
+            Assert.StartsWith("0", (string)unitColumns["ConfiguredAtTick"]["column_default"]); // existing units count as old
 
             await using var verify = CreateContext(database);
             Assert.Empty(await verify.Database.GetPendingMigrationsAsync());
