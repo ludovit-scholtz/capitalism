@@ -69,6 +69,8 @@ public sealed partial class EconomyInvariantTests
         Assert.Contains(violations, v => v.StartsWith("PERSONAL_MONEY_NOT_CONSERVED") && v.Contains(unpaid.ToString()));
     }
 
+    // The database has a unique index on (PlayerId, CurrencyCode) that EF InMemory does not enforce, so these rows exist
+    // only to drive the checker's branches; they do not show that the game can create this arrangement.
     [Fact]
     public async Task Checker_AllowsDepositAndClosedAccountsBesideTheWallet()
     {

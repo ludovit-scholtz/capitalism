@@ -204,7 +204,7 @@ internal static class EconomyInvariantChecker
 
         // The per-currency totals above cannot see an account that was deleted while empty, or money moved between
         // two accounts of one player: no account may vanish, and a player has at most one open wallet account per currency
-        // (bank deposits and closed accounts may legitimately share it).
+        // (deposit and closed accounts are held to their own rule below).
         var accounts = await PersonalAccounts(db)
             .Select(a => new { a.Id })
             .ToListAsync();
