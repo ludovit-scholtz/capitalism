@@ -8,7 +8,7 @@ import ChatSidePanel from '@/components/layout/ChatSidePanel.vue'
 import { usePwa } from '@/composables/usePwa'
 import { useAuthStore } from '@/stores/auth'
 import { useGameStateStore } from '@/stores/gameState'
-import { useLastSeenTickRecorder } from '@/composables/useAwaySummary'
+import { forgetAwaySummary, useLastSeenTickRecorder } from '@/composables/useAwaySummary'
 import { usesStore } from '@/stores/news'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useGameAdminStore } from '@/stores/gameAdmin'
@@ -35,6 +35,12 @@ const cityUnlockToast = ref<{ id: string; title: string; message: string } | nul
 const SIGNED_OUT_TOAST_DURATION_MS = 4_000
 gameStateStore.start()
 useLastSeenTickRecorder(computed(() => gameState.value?.currentTick ?? null))
+watch(
+  () => auth.isAuthenticated,
+  (signedIn) => {
+    if (!signedIn) forgetAwaySummary()
+  },
+)
 let citySwitchToastTimer: ReturnType<typeof setTimeout> | null = null
 let signedOutToastTimer: ReturnType<typeof setTimeout> | null = null
 let cityUnlockToastTimer: ReturnType<typeof setTimeout> | null = null

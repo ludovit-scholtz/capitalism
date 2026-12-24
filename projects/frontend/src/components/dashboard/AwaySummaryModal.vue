@@ -20,8 +20,11 @@ watch(
   async (isOpen) => {
     if (!isOpen) return
     await nextTick()
-    continueButton.value?.focus()
+    // Without scrolling: on a short screen the figures at the top must stay in view.
+    continueButton.value?.focus({ preventScroll: true })
   },
+  // The dashboard can mount with the summary already open (coming back from a shop link); Escape needs the focus then too.
+  { immediate: true },
 )
 
 function money(amount: number): string {

@@ -76,7 +76,8 @@ test.describe('Dashboard — while you were away', () => {
 
     // Still there on return, so the other shops are not lost; Continue dismisses it for good.
     await page.goBack()
-    await dialog.getByRole('button', { name: 'Continue' }).click()
+    await expect(dialog.getByRole('button', { name: 'Continue' })).toBeFocused()
+    await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
   })
 

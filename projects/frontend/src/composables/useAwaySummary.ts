@@ -121,11 +121,16 @@ export function createControllerCache<T>(create: () => T) {
   let cached: { owner: string | undefined; value: T } | null = null
 
   // An owner that is not loaded yet is nobody in particular: the first known id claims the value.
-  return (owner: string | undefined): T => {
+  const get = (owner: string | undefined): T => {
     if (!cached || (owner && cached.owner && cached.owner !== owner)) cached = { owner, value: create() }
     cached.owner ??= owner
     return cached.value
   }
+  const clear = () => {
+    cached = null
+  }
+
+  return Object.assign(get, { clear })
 }
 
 const controllerFor = createControllerCache(() =>
@@ -136,6 +141,11 @@ const controllerFor = createControllerCache(() =>
     fetchSummary: async (sinceTick) => (await gqlRequest<{ awaySummary: AwaySummary }>(AWAY_SUMMARY_QUERY, { sinceTick })).awaySummary,
   }),
 )
+
+/** Call on sign-out, so the next player on this tab cannot be shown the previous one's summary. */
+export function forgetAwaySummary() {
+  controllerFor.clear()
+}
 
 /** Opens the summary once per session when the player comes back after a while. */
 export function useAwaySummary(currentTick: Ref<number | null | undefined>, playerId: () => string | undefined) {

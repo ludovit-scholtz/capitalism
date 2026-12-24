@@ -81,7 +81,9 @@ public sealed partial class Query
                         && (unit.ResourceTypeId == null || stock.ResourceTypeId == unit.ResourceTypeId))
                     .Sum(stock => (decimal?)stock.Quantity) ?? 0m) < 1m
                 && !db.BuildingUnitResourceHistories.Any(history => history.BuildingUnitId == unit.Id
-                    && history.Tick > currentTick - supplyLookbackTicks && history.InflowQuantity > 0m))
+                    && history.Tick > currentTick - supplyLookbackTicks && history.InflowQuantity > 0m
+                    && (unit.ProductTypeId == null || history.ProductTypeId == unit.ProductTypeId)
+                    && (unit.ResourceTypeId == null || history.ResourceTypeId == unit.ResourceTypeId)))
             .Select(unit => new { unit.BuildingId, unit.Building.Name })
             .Distinct()
             .ToListAsync(ct);
