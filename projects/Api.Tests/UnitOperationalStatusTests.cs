@@ -1,0 +1,82 @@
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+/// <summary>The dashboard advisor reads these idle times, so they must reach its thresholds (up to 24 ticks).</summary>
+public sealed class UnitOperationalStatusTests
+{
+    [Fact]
+    public async Task SoldOutShopAndStarvedFactory_ReportHowLongTheyHaveBeenIdle()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var register = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: RegisterInput!) { register(input: $input) { token player { id } } }",
+            new { input = new { email = "idle@example.com", displayName = "Idle", password = "TestPass123!" } });
+        var payload = register.GetProperty("data").GetProperty("register");
+        var token = payload.GetProperty("token").GetString()!;
+        var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
+
+        Guid buildingId, shelfId, trickleId, factoryId, neverId, marketingId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.GameStates.SingleAsync()).CurrentTick = 100;
+            var city = await db.Cities.FirstAsync(c => c.Name == "Bratislava");
+            var product = await db.ProductTypes.OrderBy(p => p.Name).FirstAsync();
+            var company = new Company { Id = Guid.NewGuid(), PlayerId = playerId, Name = "Idle Co", FoundedAtUtc = DateTime.UtcNow };
+            var building = new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = company.Id, CityId = city.Id, Type = BuildingType.SalesShop, Name = "Idle Shop",
+                BuiltAtUtc = DateTime.UtcNow,
+            };
+            BuildingUnit Unit(string type, int x, Guid? productId) => new()
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, UnitType = type, GridX = x, ProductTypeId = productId, Level = 1,
+            };
+            var shelf = Unit(UnitType.PublicSales, 0, product.Id);
+            var trickle = Unit(UnitType.PublicSales, 1, product.Id);
+            var starved = Unit(UnitType.Manufacturing, 2, product.Id);
+            var never = Unit(UnitType.PublicSales, 3, product.Id);
+            var marketing = Unit(UnitType.Marketing, 0, null);
+            marketing.GridY = 1;
+            db.AddRange(company, building, shelf, trickle, starved, never, marketing);
+            // Stock left below one unit, still selling tiny amounts every tick.
+            db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = shelf.Id, ProductTypeId = product.Id, Quantity = 0.3m });
+            db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = trickle.Id, ProductTypeId = product.Id, Quantity = 50m });
+            void Moved(BuildingUnit unit, long tick, decimal inflow = 0m, decimal outflow = 0m, decimal consumed = 0m) =>
+                db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+                {
+                    Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Tick = tick,
+                    InflowQuantity = inflow, OutflowQuantity = outflow, ConsumedQuantity = consumed,
+                });
+            Moved(shelf, 80, outflow: 5m);
+            for (var tick = 81; tick <= 100; tick++) Moved(shelf, tick, outflow: 0.01m);
+            Moved(trickle, 100, outflow: 0.2m);
+            Moved(starved, 70, consumed: 4m);
+            await db.SaveChangesAsync();
+            (buildingId, shelfId, trickleId, factoryId, neverId) = (building.Id, shelf.Id, trickle.Id, starved.Id, never.Id);
+            marketingId = marketing.Id;
+        }
+
+        var result = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { buildingUnitId blockedCode idleTicks } }",
+            new { id = buildingId },
+            token);
+
+        var statuses = result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("buildingUnitId").GetGuid(),
+                s => (Code: s.GetProperty("blockedCode").GetString(), Idle: s.GetProperty("idleTicks").GetInt32()));
+        Assert.Equal(("NO_INVENTORY", 20), statuses[shelfId]);
+        Assert.Equal(0, statuses[trickleId].Idle); // a slow shop with stock is not idle
+        Assert.Equal(("NO_INPUTS", 30), statuses[factoryId]);
+        Assert.Equal(("NO_INVENTORY", 48), statuses[neverId]);
+        Assert.Equal(5, statuses[marketingId].Idle); // it moves no resources, which is not a problem
+    }
+}

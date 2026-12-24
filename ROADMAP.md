@@ -17,7 +17,6 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Invariant suite gaps.** Exercise a game-year boundary (dividends, personal tax), personal forex, gold swaps, founder contributions, stock limit orders, personal deposits with interest and government-account flows, teaching the checker to explain each one.
 - [ ] **Decide how deposit accounts work.** Company deposits can be spent directly, and forex and transfers can add to them without the bank receiving money or counting it in total deposits, which withdrawals and purges subtract. Personal deposits can only be emptied: nothing moves money in, and they cannot be closed. Define one rule for money entering and leaving.
 - [ ] **Remaining money display gaps.** The onboarding founder contribution can spend money reserved for tax, the paying company's account statement does not show a voted dividend, and the mobile app and the stock trade account picker show balances without the tax reserve held back.
-- [ ] **Sold-out shops in the advisor.** Sales leave a tiny remainder, so the out-of-stock status behind the advisor card (exactly zero stock) rarely triggers. Treat less than one unit as empty, as the away summary does.
 - [ ] **Multi-account abuse detection.** The admin dashboard flags only cross-player loans and equity stakes of 20% or more. Add shared IP/device clusters, one-way money funnels and referral loops, with evidence links and an audit-logged "reviewed" state.
 
 ### First-week campaign

@@ -87,24 +87,18 @@ public sealed partial class Query
             .Select(g => new { UnitId = g.Key, Total = g.Sum(i => i.Quantity) })
             .ToDictionaryAsync(x => x.UnitId, x => x.Total);
 
-        // Load recent history (last 5 ticks) to detect idle vs active units.
+        // Statuses are judged on the last 5 ticks; how long a unit has been idle needs a longer look back.
         var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync();
         var currentTick = gameState?.CurrentTick ?? 0L;
         var windowStart = Math.Max(0L, currentTick - 4L);
+        var idleWindowStart = Math.Max(0L, currentTick - (MaxReportedIdleTicks - 1L));
 
-        var recentHistoryByUnit = await db.BuildingUnitResourceHistories
-            .Where(h => h.BuildingId == buildingId && h.Tick >= windowStart)
-            .GroupBy(h => h.BuildingUnitId)
-            .Select(g => new
-            {
-                UnitId = g.Key,
-                LastActiveTick = g.Max(h => h.Tick),
-                TotalInflow = g.Sum(h => h.InflowQuantity),
-                TotalConsumed = g.Sum(h => h.ConsumedQuantity),
-                TotalProduced = g.Sum(h => h.ProducedQuantity),
-                TotalOutflow = g.Sum(h => h.OutflowQuantity),
-            })
-            .ToDictionaryAsync(x => x.UnitId, x => x);
+        var historyByUnit = (await db.BuildingUnitResourceHistories
+                .AsNoTracking()
+                .Where(h => h.BuildingId == buildingId && h.Tick >= idleWindowStart)
+                .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.InflowQuantity, h.OutflowQuantity, h.ConsumedQuantity, h.ProducedQuantity))
+                .ToListAsync())
+            .ToLookup(h => h.UnitId);
 
         // Load recent public sales for PUBLIC_SALES units.
         var recentSales = await db.PublicSalesRecords
@@ -133,24 +127,23 @@ public sealed partial class Query
         foreach (var unit in units)
         {
             inventoryByUnit.TryGetValue(unit.Id, out var inventoryTotal);
-            recentHistoryByUnit.TryGetValue(unit.Id, out var history);
+            var history = historyByUnit[unit.Id].ToList();
+            var recent = history.Where(h => h.Tick >= windowStart).ToList();
             var capacity = GetUnitInventoryCapacity(unit);
             var fillRatio = capacity > 0m ? inventoryTotal / capacity : 0m;
-
-            var idleTicks = 0;
-            if (history is not null && currentTick > 0)
-            {
-                idleTicks = (int)(currentTick - history.LastActiveTick);
-            }
-            else if (currentTick > 0)
-            {
-                idleTicks = (int)Math.Min(currentTick, 5L);
-            }
+            var recentInflow = recent.Sum(h => h.Inflow);
 
             var status = DeriveUnitOperationalStatus(
-                unit, inventoryTotal, capacity, fillRatio, history?.TotalInflow ?? 0m,
-                history?.TotalConsumed ?? 0m, history?.TotalProduced ?? 0m,
-                recentSales.GetValueOrDefault(unit.Id), idleTicks);
+                unit, inventoryTotal, capacity, fillRatio, recentInflow,
+                recent.Sum(h => h.Consumed), recent.Sum(h => h.Produced),
+                recentSales.GetValueOrDefault(unit.Id),
+                GetIdleTicks(unit, inventoryTotal, history, currentTick));
+
+            // Marketing, research and the like never move resources: only a problem earns the long idle time.
+            if (status.BlockedCode is null)
+            {
+                status.IdleTicks = Math.Min(status.IdleTicks, HealthyUnitMaxIdleTicks);
+            }
 
             // Compute per-unit next-tick operating costs from game constants.
             var laborHours = CompanyEconomyCalculator.GetBaseUnitLaborHours(unit.UnitType, unit.Level);
@@ -313,7 +306,7 @@ public sealed partial class Query
                     s.BlockedCode = "UNCONFIGURED";
                     s.BlockedReason = "This public sales unit is not configured with a product or resource type.";
                 }
-                else if (inventoryTotal <= 0m)
+                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m)
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";
