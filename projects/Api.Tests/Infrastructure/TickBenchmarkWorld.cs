@@ -25,7 +25,7 @@ internal sealed record TickBenchmarkScale(int Players, int BuildingsPerPlayer, i
 /// Deterministic generator for tick performance benchmarks. The same seed and scale always produce the same world
 /// (ids included), so timings are comparable between runs and machines.
 /// </summary>
-internal static class TickBenchmarkWorld
+internal static partial class TickBenchmarkWorld
 {
     private const int SaveBatchBuildings = 500;
 
@@ -169,6 +169,7 @@ internal static class TickBenchmarkWorld
         }
 
         await FlushAsync(db);
+        await SeedContractsAsync(db, scale, seed, cities, resources, product);
         db.ChangeTracker.AutoDetectChangesEnabled = true;
     }
 

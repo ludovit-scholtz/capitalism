@@ -13,7 +13,7 @@ on:
         required: false
         default: 'medium'
       budget_ms:
-        description: 'Fail when the average tick exceeds this many milliseconds (empty = report only)'
+        description: 'Fail when the median tick exceeds this many milliseconds (empty = report only)'
         required: false
         default: ''
 
@@ -50,7 +50,7 @@ jobs:
       CAPITALISM_TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=ci-only-password
       CAPITALISM_TEST_POSTGRES_REQUIRED: 'true'
       TICK_BENCH_SCALE: ${{ github.event.inputs.scale || 'medium' }}
-      # Scheduled runs get a regression budget (a generous multiple of the measured medium-scale average); manual runs may pass their own or none.
+      # Scheduled runs get a regression budget (a multiple of the measured medium-scale median); manual runs may pass their own or none.
       TICK_BENCH_BUDGET_MS: ${{ github.event_name == 'schedule' && '12000' || github.event.inputs.budget_ms || '' }}
     steps:
       - uses: actions/checkout@v7
@@ -76,6 +76,6 @@ jobs:
           {
             echo "## Tick benchmark (scale: ${TICK_BENCH_SCALE})"
             echo '```'
-            grep -E "PostgreSQL scale|Measured|  avg |Average tick|exceeds" tick-benchmark.log || echo "no report produced"
+            grep -E "PostgreSQL scale|Measured|  avg |Median tick|exceeds" tick-benchmark.log || echo "no report produced"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

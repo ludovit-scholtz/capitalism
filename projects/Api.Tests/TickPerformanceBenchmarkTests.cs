@@ -55,6 +55,11 @@ public sealed class TickPerformanceBenchmarkTests(ITestOutputHelper output)
             await RunTickAsync(factory, recorder);
         }
 
+        await using (var checkScope = factory.Services.CreateAsyncScope())
+        {
+            await TickBenchmarkWorld.AssertContractsDidWorkAsync(checkScope.ServiceProvider.GetRequiredService<AppDbContext>());
+        }
+
         var summary = recorder.Summarize();
         output.WriteLine($"Scale: {scale.Players} players, {scale.Buildings} buildings, {scale.Units} units (seed {Seed})");
         output.WriteLine($"Warm-up tick: {warmup.LastTotalMs} ms; measured {summary.SampledTicks} ticks: avg {summary.AverageTotalMs:F0} ms, max {summary.MaxTotalMs} ms, budget {budgetMs} ms (+{Tolerance:P0})");
