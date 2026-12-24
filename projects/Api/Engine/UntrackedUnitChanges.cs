@@ -38,7 +38,8 @@ public readonly record struct BuildingUnitSnapshot(
     Guid? LockedCityId,
     string? IndustryCategory,
     decimal? LowInventoryAlertThreshold,
-    bool IsLowInventoryAlertActive)
+    bool IsLowInventoryAlertActive,
+    long ConfiguredAtTick)
 {
     public static BuildingUnitSnapshot From(BuildingUnit unit) => new(
         unit.BuildingId,
@@ -68,7 +69,8 @@ public readonly record struct BuildingUnitSnapshot(
         unit.LockedCityId,
         unit.IndustryCategory,
         unit.LowInventoryAlertThreshold,
-        unit.IsLowInventoryAlertActive);
+        unit.IsLowInventoryAlertActive,
+        unit.ConfiguredAtTick);
 }
 
 /// <summary>

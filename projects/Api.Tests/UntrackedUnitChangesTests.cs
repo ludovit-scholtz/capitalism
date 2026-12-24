@@ -54,6 +54,7 @@ public sealed class UntrackedUnitChangesTests
             var current = property.GetValue(unit);
             object next = type == typeof(bool) ? !(current is true)
                 : type == typeof(int) ? ((current as int?) ?? 0) + 1
+                : type == typeof(long) ? ((current as long?) ?? 0L) + 1L
                 : type == typeof(decimal) ? ((current as decimal?) ?? 0m) + 1.25m
                 : type == typeof(Guid) ? Guid.NewGuid()
                 : type == typeof(string) ? ((current as string) ?? string.Empty) + "x"

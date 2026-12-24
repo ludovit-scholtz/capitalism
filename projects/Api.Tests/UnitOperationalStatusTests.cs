@@ -126,6 +126,20 @@ public sealed class UnitOperationalStatusTests
             client, "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { idleTicks } }", new { id = buildingId }, token);
         Assert.All(halted.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray(),
             s => Assert.InRange(s.GetProperty("idleTicks").GetInt32(), 0, 5));
+
+        // After a strike that ended at tick 92, idle time counts from there.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var building = await db.Buildings.SingleAsync(b => b.Id == buildingId);
+            (building.IsSuspendedForFunds, building.StrikeUntilTick) = (false, 92);
+            await db.SaveChangesAsync();
+        }
+
+        var resumed = await TestHelpers.ExecuteGraphQlAsync(
+            client, "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { buildingUnitId idleTicks } }", new { id = buildingId }, token);
+        Assert.Equal(8, resumed.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
+            .Single(s => s.GetProperty("buildingUnitId").GetGuid() == neverId).GetProperty("idleTicks").GetInt32());
         Assert.Equal(5, statuses[marketingId].Idle); // it moves no resources, which is not a problem
     }
 }

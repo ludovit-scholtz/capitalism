@@ -39,7 +39,8 @@ public sealed class BuildingUnit
     public int Level { get; set; } = 1;
 
     /// <summary>
-    /// Game tick at which the unit was built or last given another type or item; 0 for units older than this field.
+    /// Game tick at which the unit was built, given another type, item or level, or restarted after its building was
+    /// suspended; idle time counts from here. 0 for units older than this field.
     /// </summary>
     public long ConfiguredAtTick { get; set; }
 

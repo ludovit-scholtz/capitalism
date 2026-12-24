@@ -248,7 +248,8 @@ public static partial class BuildingConfigurationService
 
                 if (liveUnit.UnitType != pendingUnit.UnitType
                     || liveUnit.ProductTypeId != pendingUnit.ProductTypeId
-                    || liveUnit.ResourceTypeId != pendingUnit.ResourceTypeId)
+                    || liveUnit.ResourceTypeId != pendingUnit.ResourceTypeId
+                    || liveUnit.Level != pendingUnit.Level)
                 {
                     liveUnit.ConfiguredAtTick = currentTick;
                 }

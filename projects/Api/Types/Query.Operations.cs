@@ -135,9 +135,21 @@ public sealed partial class Query
             ? CompanyEconomyCalculator.GetEffectiveHourlyWage(city, salaryMultiplier, wageIndex)
             : 0m;
 
-        // A building that is suspended or being rebuilt is not running: that time says nothing about its units.
-        var halted = building.IsSuspendedForFunds
-            || await db.BuildingConfigurationPlans.AnyAsync(plan => plan.BuildingId == buildingId);
+        // Time in which the tick skips a building or unit says nothing about the unit: the whole building while it is
+        // stopped, and otherwise only the units a pending plan is changing.
+        var stopped = building.IsSuspendedForFunds
+            || building.PowerStatus == PowerStatus.Offline
+            || building.StaffingFactor <= 0m
+            || building.StrikeUntilTick >= currentTick;
+        var rebuilding = (await db.BuildingConfigurationPlans
+                .AsNoTracking()
+                .Where(plan => plan.BuildingId == buildingId)
+                .SelectMany(plan => plan.Units)
+                .Where(planned => planned.IsChanged)
+                .Select(planned => new { planned.GridX, planned.GridY })
+                .ToListAsync())
+            .Select(planned => (planned.GridX, planned.GridY))
+            .ToHashSet();
 
         var result = new List<BuildingUnitOperationalStatus>();
 
@@ -154,10 +166,10 @@ public sealed partial class Query
                 unit, inventoryTotal, capacity, fillRatio, recentInflow,
                 recent.Sum(h => h.Consumed), recent.Sum(h => h.Produced),
                 recentSales.GetValueOrDefault(unit.Id),
-                GetIdleTicks(unit, inventoryTotal, history, currentTick));
+                GetIdleTicks(unit, inventoryTotal, history, currentTick, building.StrikeUntilTick));
 
             // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
-            if (halted || !IdleProblemCodes.Contains(status.BlockedCode))
+            if (stopped || rebuilding.Contains((unit.GridX, unit.GridY)) || !IdleProblemCodes.Contains(status.BlockedCode))
             {
                 status.IdleTicks = Math.Min(status.IdleTicks, HealthyUnitMaxIdleTicks);
             }

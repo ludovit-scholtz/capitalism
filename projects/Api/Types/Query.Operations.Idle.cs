@@ -19,14 +19,15 @@ public sealed partial class Query
 
     private static readonly HashSet<string?> IdleProblemCodes = ["NO_INVENTORY", "NO_INPUTS", "NO_DEMAND", "UNCONFIGURED"];
 
-    private static int GetIdleTicks(BuildingUnit unit, decimal stock, List<UnitMovement> history, long currentTick)
+    private static int GetIdleTicks(
+        BuildingUnit unit, decimal stock, List<UnitMovement> history, long currentTick, long? strikeUntilTick)
     {
         var lastActive = unit.UnitType != UnitType.PublicSales ? history.Select(h => (long?)h.Tick).Max()
             : IsSoldOut(stock) ? LastTickHoldingAUnit(stock, history)
             : LastSaleOrRestock(stock, history);
 
-        // A unit cannot have been idle for longer than it has existed in its present form.
-        var idleSince = Math.Max(lastActive ?? 0L, unit.ConfiguredAtTick);
+        // A unit cannot have been idle for longer than it has existed in its present form, or since a strike ended.
+        var idleSince = Math.Max(Math.Max(lastActive ?? 0L, unit.ConfiguredAtTick), strikeUntilTick ?? 0L);
         return (int)Math.Clamp(currentTick - idleSince, 0L, MaxReportedIdleTicks);
     }
 
