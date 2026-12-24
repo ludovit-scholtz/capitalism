@@ -60,6 +60,7 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         // Before any account is removed: EF refuses to delete an account that a tracked order still points at.
         await RemoveLimitOrdersAsync(player.Id, companyIds, cancellationToken);
         await RemoveCompanyScopedDataAsync(companyIds, cancellationToken);
+        await ReassignRateHistoryAsync(player.Id, cancellationToken);
 
         await RemovePersonalAccountsAsync(player.Id, cancellationToken);
 
@@ -120,6 +121,8 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         foreach (var order in orders.Where(o => o.ReservedCashRemaining > 0m && !deletedAccountIds.Contains(o.SettlementBankAccountId)))
         {
             order.SettlementBankAccount.Balance += order.ReservedCashRemaining;
+            // So that a tick holding the old balance cannot save over the refund.
+            order.SettlementBankAccount.ConcurrencyToken = Guid.NewGuid();
         }
 
         var orderIds = orders.Select(order => order.Id).ToList();
@@ -135,6 +138,27 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         foreach (var account in accounts.Where(a => a.DepositedAtTick != null && a.ClosedAtUtc == null && a.BankBuilding != null))
         {
             account.BankBuilding!.TotalDeposits = Math.Max(0m, account.BankBuilding.TotalDeposits - account.Balance);
+        }
+    }
+
+    /// <summary>A transferred bank keeps its rate history, which may not point at a removed player.</summary>
+    private async Task ReassignRateHistoryAsync(Guid playerId, CancellationToken cancellationToken)
+    {
+        var history = await db.BankDepositRateHistories
+            .Where(entry => entry.ChangedByPlayerId == playerId)
+            .ToListAsync(cancellationToken);
+        if (history.Count == 0)
+        {
+            return;
+        }
+
+        var governmentPlayerId = await db.Players
+            .Where(p => p.Email == GovernmentActorConstants.GovernmentEmail)
+            .Select(p => p.Id)
+            .SingleAsync(cancellationToken);
+        foreach (var entry in history)
+        {
+            entry.ChangedByPlayerId = governmentPlayerId;
         }
     }
 

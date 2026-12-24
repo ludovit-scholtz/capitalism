@@ -291,7 +291,7 @@ public sealed partial class Query
     /// <summary>
     /// Returns the player's available fiat for spending/swapping.
     /// Pool-committed fiat is already deducted from the player's tracked bank-account balances at deposit time,
-    /// so the wallet balance IS the available amount — no additional "blocked" subtraction needed.
+    /// so the only amount held back is the stock-sale tax reserve on the USD wallet.
     /// </summary>
     internal static async Task<decimal> GetAvailableFiatAsync(AppDbContext db, Guid playerId, string currencyCode)
     {

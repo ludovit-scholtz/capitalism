@@ -53,6 +53,18 @@ public sealed class PlayerAccountPurgePostgresTests
                 Id = Guid.NewGuid(), CompanyId = issuer.Id, BuyOrderId = buy.Id, SellOrderId = sell.Id,
                 Quantity = 1, Price = 1m, ExecutedAtTick = 1,
             });
+            // The victim owns a bank and once changed its deposit rate.
+            var city = await db.Cities.OrderBy(c => c.Name).FirstAsync();
+            var bank = new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = victimCompany.Id, CityId = city.Id, Type = BuildingType.Bank, Name = "Victim Bank",
+                Latitude = city.Latitude, Longitude = city.Longitude, BuiltAtUtc = DateTime.UtcNow,
+            };
+            db.Buildings.Add(bank);
+            db.BankDepositRateHistories.Add(new BankDepositRateHistory
+            {
+                Id = Guid.NewGuid(), BankBuildingId = bank.Id, ChangedByPlayerId = victim.Id, NewRatePercent = 3m,
+            });
             await db.SaveChangesAsync();
 
             var result = await new PlayerAccountPurgeService(db).PurgeAsync(victim.Email, CancellationToken.None);
