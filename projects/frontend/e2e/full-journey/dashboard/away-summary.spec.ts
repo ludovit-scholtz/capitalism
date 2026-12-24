@@ -70,7 +70,7 @@ test.describe('Dashboard — while you were away', () => {
 
     const dialog = page.getByRole('dialog', { name: 'While you were away' })
     await expect(dialog).toBeVisible({ timeout: COLD_START_TIMEOUT })
-    await expect(dialog.getByText('Shops that ran out of stock')).toBeVisible()
+    await expect(dialog.getByText('Shops that ran out of a product')).toBeVisible()
     await dialog.getByRole('link', { name: 'Corner Shop' }).click()
     await expect(page).toHaveURL(/\/building\/shop-empty/)
     await expect(dialog).toHaveCount(0)

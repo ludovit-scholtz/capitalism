@@ -55,8 +55,10 @@ public sealed partial class Query
     }
 
     /// <summary>
-    /// A sales unit that sold after <paramref name="fromTick"/> and holds nothing now ran empty during the absence; one that
-    /// was already empty when the player left sold nothing since, so it is not listed.
+    /// A sales unit that sold its current item after <paramref name="fromTick"/> and has less than one unit of it left ran
+    /// out during the absence; one that was already empty when the player left sold nothing since, so it is not listed.
+    /// Stock is compared against one unit because sales take a share of what is left and never reach exactly zero.
+    /// Sales made for a previous owner of the building do not count.
     /// </summary>
     private static async Task<List<AwayEmptyShop>> GetShopsEmptiedSinceAsync(AppDbContext db, Guid userId, long fromTick, CancellationToken ct)
     {
@@ -65,8 +67,13 @@ public sealed partial class Query
             .Where(unit => unit.UnitType == UnitType.PublicSales
                 && unit.Building.Company.PlayerId == userId
                 && unit.Building.DestroyedAtUtc == null
-                && db.PublicSalesRecords.Any(sale => sale.BuildingUnitId == unit.Id && sale.Tick > fromTick && sale.QuantitySold > 0m)
-                && !db.Inventories.Any(stock => stock.BuildingUnitId == unit.Id && stock.Quantity > 0m))
+                && db.PublicSalesRecords.Any(sale => sale.BuildingUnitId == unit.Id && sale.Tick > fromTick && sale.QuantitySold > 0m
+                    && sale.Company.PlayerId == userId
+                    && sale.ProductTypeId == unit.ProductTypeId && sale.ResourceTypeId == unit.ResourceTypeId)
+                && (db.Inventories
+                    .Where(stock => stock.BuildingUnitId == unit.Id
+                        && stock.ProductTypeId == unit.ProductTypeId && stock.ResourceTypeId == unit.ResourceTypeId)
+                    .Sum(stock => (decimal?)stock.Quantity) ?? 0m) < 1m)
             .Select(unit => new { unit.BuildingId, unit.Building.Name })
             .Distinct()
             .ToListAsync(ct);

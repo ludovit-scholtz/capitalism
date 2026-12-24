@@ -125,12 +125,13 @@ public sealed class AwaySummaryTests
     }
 
     /// <summary>A shop with one sales unit that last sold on <paramref name="soldTick"/> and holds <paramref name="stock"/>.</summary>
-    private static async Task<Guid> AddShopAsync(ApiWebApplicationFactory factory, Seeded p, string name, long soldTick, decimal stock)
+    private static async Task<Guid> AddShopAsync(ApiWebApplicationFactory factory, Seeded p, string name, long soldTick, decimal stock, Guid? soldByCompanyId = null, bool soldOtherProduct = false)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var city = await db.Cities.OrderBy(c => c.Name).FirstAsync();
-        var product = await db.ProductTypes.OrderBy(t => t.Name).FirstAsync();
+        var products = await db.ProductTypes.OrderBy(t => t.Name).Take(2).ToListAsync();
+        var product = products[0];
         var shop = new Building
         {
             Id = Guid.NewGuid(), CompanyId = p.CompanyId, CityId = city.Id, Type = BuildingType.SalesShop, Name = name, BuiltAtUtc = DateTime.UtcNow,
@@ -140,8 +141,8 @@ public sealed class AwaySummaryTests
         db.BuildingUnits.Add(unit);
         db.PublicSalesRecords.Add(new PublicSalesRecord
         {
-            Id = Guid.NewGuid(), BuildingUnitId = unit.Id, BuildingId = shop.Id, CompanyId = p.CompanyId, CityId = city.Id,
-            ProductTypeId = product.Id, Tick = soldTick, QuantitySold = 1m,
+            Id = Guid.NewGuid(), BuildingUnitId = unit.Id, BuildingId = shop.Id, CompanyId = soldByCompanyId ?? p.CompanyId, CityId = city.Id,
+            ProductTypeId = products[soldOtherProduct ? 1 : 0].Id, Tick = soldTick, QuantitySold = 1m,
         });
         db.Inventories.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Quantity = stock });
         await db.SaveChangesAsync();
@@ -156,7 +157,9 @@ public sealed class AwaySummaryTests
         var mine = await SeedPlayerAsync(factory, client);
         var theirs = await SeedPlayerAsync(factory, client);
         await SetTickAsync(factory, 100);
-        var emptied = await AddShopAsync(factory, mine, "Emptied", soldTick: 80, stock: 0m);
+        var emptied = await AddShopAsync(factory, mine, "Emptied", soldTick: 80, stock: 0.0003m); // what repeated sales leave behind
+        await AddShopAsync(factory, mine, "Switched product", soldTick: 80, stock: 0m, soldOtherProduct: true);
+        await AddShopAsync(factory, mine, "Sold by the previous owner", soldTick: 80, stock: 0m, soldByCompanyId: theirs.CompanyId);
         await AddShopAsync(factory, mine, "Still stocked", soldTick: 80, stock: 5m);
         await AddShopAsync(factory, mine, "Empty before leaving", soldTick: 50, stock: 0m);
         await AddShopAsync(factory, theirs, "Foreign", soldTick: 80, stock: 0m);

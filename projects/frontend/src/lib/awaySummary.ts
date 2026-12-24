@@ -12,7 +12,7 @@ export interface AwaySummary {
   costsUsd: number
   netUsd: number
   loanPaymentsCount: number
-  /** Shops that sold something during the absence and now have no stock. */
+  /** Shops where a product sold out during the absence. */
   emptyShops: Array<{ buildingId: string; buildingName: string }>
 }
 

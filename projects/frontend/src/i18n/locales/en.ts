@@ -3315,7 +3315,7 @@ export default {
     costs: 'Running costs',
     net: 'Net result',
     loanPayments: 'Loan payments made',
-    emptyShops: 'Shops that ran out of stock',
+    emptyShops: 'Shops that ran out of a product',
     continue: 'Continue',
   },
   advisor: {
