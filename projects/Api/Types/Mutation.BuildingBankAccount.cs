@@ -82,6 +82,7 @@ public sealed partial class Mutation
 
         if (sourceAccount.Id != bankAccount.Id)
         {
+            BankDepositGuard.ThrowIfDeposit(sourceAccount);
             sourceAccount.Balance -= input.Amount;
             bankAccount.Balance += input.Amount;
 

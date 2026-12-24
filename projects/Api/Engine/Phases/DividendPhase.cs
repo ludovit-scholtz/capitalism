@@ -95,10 +95,22 @@ public sealed class DividendPhase : ITickPhase
                 }
                 else if (holding.OwnerCompanyId is Guid ownerCompanyId && companiesById.TryGetValue(ownerCompanyId, out var ownerCompany))
                 {
-                    if (!CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(ownerCompanyId), payout, null, out _))
+                    if (!CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(ownerCompanyId), payout, null, out var creditedAccount))
                     {
                         continue;
                     }
+
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = ownerCompanyId,
+                        BankAccountId = creditedAccount?.Id,
+                        Category = LedgerCategory.Dividend,
+                        Description = $"Dividend received from {company.Name} for game year {settledGameYear}",
+                        Amount = payout,
+                        RecordedAtTick = endTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
                 }
                 else
                 {

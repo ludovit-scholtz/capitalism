@@ -59,6 +59,8 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         await DestroyNonBankBuildingsAsync(nonBankBuildingIds, cancellationToken);
         await RemoveCompanyScopedDataAsync(companyIds, cancellationToken);
 
+        await RemovePersonalAccountsAsync(player.Id, cancellationToken);
+
         db.Buildings.RemoveRange(nonBankBuildings);
         db.Companies.RemoveRange(companies);
         db.Players.Remove(player);
@@ -70,6 +72,24 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             CompaniesRemoved: companies.Count,
             BuildingsDestroyed: nonBankBuildings.Count,
             BanksTransferredToGovernment: bankBuildings.Count);
+    }
+
+    /// <summary>
+    /// Removes the player's wallets and deposits. Left behind they would have no owner once the player row is gone,
+    /// and a deposit would stay counted in its bank's total deposits.
+    /// </summary>
+    private async Task RemovePersonalAccountsAsync(Guid playerId, CancellationToken cancellationToken)
+    {
+        var accounts = await db.BankAccounts
+            .Include(account => account.BankBuilding)
+            .Where(account => account.PlayerId == playerId && account.CompanyId == null)
+            .ToListAsync(cancellationToken);
+        foreach (var account in accounts.Where(a => a.DepositedAtTick != null && a.ClosedAtUtc == null && a.BankBuilding != null))
+        {
+            account.BankBuilding!.TotalDeposits = Math.Max(0m, account.BankBuilding.TotalDeposits - account.Balance);
+        }
+
+        db.BankAccounts.RemoveRange(accounts);
     }
 
     private async Task<Guid?> ResolveGovernmentCompanyIdAsync(CancellationToken cancellationToken)

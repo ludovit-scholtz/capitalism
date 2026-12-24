@@ -16,6 +16,8 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Decide the tick performance target (#646).** Full scale takes about 16 s against a literal 1 s goal. Choose between a budget relative to the tick interval and a persistent in-memory world, and decide whether per-sale ledger rows may be aggregated.
 - [ ] **Make the tick benchmark catch regressions.** The CI budget is 12,000 ms while recent nightly averages were about 0.9 to 1.8 s, so a sevenfold slowdown can pass. Tighten it, and add media houses, bank loans and deposits, trade routes and contracts to the world.
 - [ ] **Invariant suite gaps.** Exercise a game-year boundary (dividends, personal tax), personal forex, gold swaps, founder contributions, stock limit orders, personal deposits with interest and government-account flows, teaching the checker to explain each one.
+- [ ] **Decide how deposit accounts work.** Forex can add money to a deposit without the bank receiving it, and automatic costs can still draw on a deposit. Both leave the bank's total deposits wrong.
+- [ ] **Personal bank accounts.** A unique index allows one account per player and currency, so opening a bank account probably fails for a currency already held. Filter the index and make wallet lookups skip deposits.
 - [ ] **Multi-account abuse detection.** The admin dashboard flags only cross-player loans and equity stakes of 20% or more. Add shared IP/device clusters, one-way money funnels and referral loops, with evidence links and an audit-logged "reviewed" state.
 
 ### First-week campaign

@@ -185,6 +185,16 @@ public static class PersonalBankAccountService
     public static decimal GetGrossCash(Player player, IReadOnlyDictionary<Guid, decimal> settlementBalancesByPlayerId)
         => settlementBalancesByPlayerId.TryGetValue(player.Id, out var balance) ? balance : 0m;
 
+    /// <summary>
+    /// What may be spent from <paramref name="account"/>: the balance, less the player's stock-sale tax reserve when the
+    /// account is their personal settlement account. The reserve is collected at year end.
+    /// </summary>
+    public static decimal GetSpendableBalance(Player player, BankAccount account)
+        => account.PlayerId == player.Id && account.CompanyId is null
+            && string.Equals(account.CurrencyCode, SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase)
+            ? account.Balance - player.PersonalTaxReserve
+            : account.Balance;
+
     public static async Task<decimal> GetAvailableCashAsync(
         AppDbContext db,
         Player player,

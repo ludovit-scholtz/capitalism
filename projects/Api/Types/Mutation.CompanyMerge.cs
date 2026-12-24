@@ -312,7 +312,8 @@ public sealed partial class Mutation
                     .Build());
 
         // Check personal USD balance ≥ $200 000.
-        var personalBalance = await PersonalBankAccountService.GetTrackedBalanceAsync(db, userId, "USD", ct);
+        var personalBalance = await PersonalBankAccountService.GetTrackedBalanceAsync(db, userId, "USD", ct)
+            - player.PersonalTaxReserve;
         if (personalBalance < StarterFounderContribution)
         {
             throw new GraphQLException(

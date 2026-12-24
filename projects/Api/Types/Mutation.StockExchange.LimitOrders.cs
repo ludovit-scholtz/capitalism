@@ -59,7 +59,7 @@ public sealed partial class Mutation
         if (side == LimitOrderSide.Buy)
         {
             var reserveRequired = StockLimitOrderMatchingService.ComputeReservedBuyCash(limitPrice, quantity);
-            if (settlementAccount.Balance < reserveRequired)
+            if (PersonalBankAccountService.GetSpendableBalance(player, settlementAccount) < reserveRequired)
             {
                 throw new GraphQLException(ErrorBuilder.New().SetMessage("Insufficient selected account balance to reserve this buy limit order.").SetCode("INSUFFICIENT_FUNDS").Build());
             }
@@ -162,6 +162,7 @@ public sealed partial class Mutation
                 .FirstOrDefaultAsync(candidate =>
                     candidate.PlayerId == player.Id
                     && candidate.ClosedAtUtc == null
+                    && candidate.DepositedAtTick == null
                     && candidate.CurrencyCode == "USD");
         }
         else
@@ -170,6 +171,7 @@ public sealed partial class Mutation
                 .FirstOrDefaultAsync(candidate =>
                     candidate.CompanyId == account.Company.Id
                     && candidate.ClosedAtUtc == null
+                    && candidate.DepositedAtTick == null
                     && candidate.CurrencyCode == "USD");
         }
 

@@ -100,7 +100,7 @@ public sealed partial class Mutation
 
         if (account.Company is null)
         {
-            if (settlementAccount.Balance < totalValue)
+            if (PersonalBankAccountService.GetSpendableBalance(player, settlementAccount) < totalValue)
             {
                 throw new GraphQLException(
                     ErrorBuilder.New()
