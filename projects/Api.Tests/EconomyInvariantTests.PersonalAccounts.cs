@@ -31,6 +31,7 @@ public sealed partial class EconomyInvariantTests
 
         // The full invariant run (not only the single check) reports all three.
         var all = await EconomyInvariantChecker.CheckAllAsync(db, baseline);
+        Assert.Contains(all, v => v.StartsWith("PERSONAL_ACCOUNT_REMOVED") && v.Contains(gone.Id.ToString()));
         foreach (var playerId in new[] { personal.PlayerId, gone.PlayerId, created.PlayerId })
         {
             Assert.Contains(all, v => v.StartsWith("PERSONAL_MONEY_NOT_CONSERVED") && v.Contains(playerId.ToString()!));

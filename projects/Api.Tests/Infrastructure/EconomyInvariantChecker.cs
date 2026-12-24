@@ -13,6 +13,7 @@ internal sealed record EconomySnapshot(
     IReadOnlyDictionary<Guid, decimal> CompanyBalances,
     HashSet<Guid> KnownLedgerEntryIds,
     IReadOnlyDictionary<(Guid PlayerId, string Currency), decimal> PersonalBalances,
+    HashSet<Guid> PersonalAccountIds,
     HashSet<Guid> KnownPersonTradeIds,
     HashSet<Guid> KnownDividendPaymentIds,
     IReadOnlyDictionary<Guid, decimal> GovernmentBalances);
@@ -25,27 +26,34 @@ internal static class EconomyInvariantChecker
 {
     public static async Task<EconomySnapshot> TakeSnapshotAsync(AppDbContext db)
     {
-        var balances = await db.BankAccounts.AsNoTracking()
-            .Where(a => a.CompanyId != null)
-            .GroupBy(a => a.CompanyId!.Value)
-            .Select(g => new { g.Key, Total = g.Sum(a => a.Balance) })
-            .ToListAsync();
+        var balances = await CompanyBalancesAsync(db);
         var ledgerIds = await db.LedgerEntries.AsNoTracking().Select(e => e.Id).ToListAsync();
         var personTradeIds = await db.PersonTradeRecords.AsNoTracking().Select(t => t.Id).ToListAsync();
         var dividendIds = await db.DividendPayments.AsNoTracking().Select(d => d.Id).ToListAsync();
         return new EconomySnapshot(
-            balances.ToDictionary(t => t.Key, t => t.Total),
+            balances,
             ledgerIds.ToHashSet(),
             await PersonalBalancesAsync(db),
+            (await PersonalAccounts(db).Select(a => a.Id).ToListAsync()).ToHashSet(),
             personTradeIds.ToHashSet(),
             dividendIds.ToHashSet(),
             await GovernmentBalancesAsync(db));
     }
 
+    private static async Task<Dictionary<Guid, decimal>> CompanyBalancesAsync(AppDbContext db)
+        => await db.BankAccounts.AsNoTracking()
+            .Where(a => a.CompanyId != null)
+            .GroupBy(a => a.CompanyId!.Value)
+            .Select(g => new { g.Key, Total = g.Sum(a => a.Balance) })
+            .ToDictionaryAsync(t => t.Key, t => t.Total);
+
+    private static IQueryable<BankAccount> PersonalAccounts(AppDbContext db)
+        => db.BankAccounts.AsNoTracking()
+            .Where(a => a.CompanyId == null && a.PlayerId != null && !a.IsGovernmentAccount);
+
     private static async Task<Dictionary<(Guid, string), decimal>> PersonalBalancesAsync(AppDbContext db)
     {
-        var accounts = await db.BankAccounts.AsNoTracking()
-            .Where(a => a.CompanyId == null && a.PlayerId != null && !a.IsGovernmentAccount)
+        var accounts = await PersonalAccounts(db)
             .Select(a => new { PlayerId = a.PlayerId!.Value, a.CurrencyCode, a.Balance })
             .ToListAsync();
         return accounts.GroupBy(a => (a.PlayerId, a.CurrencyCode)).ToDictionary(g => g.Key, g => g.Sum(a => a.Balance));
@@ -186,6 +194,17 @@ internal static class EconomyInvariantChecker
             }
         }
 
+        // The per-currency totals above cannot see an account that was deleted while empty, or money moved between
+        // two accounts of one player: no account may vanish, and a player has at most one account per currency.
+        var accounts = await PersonalAccounts(db)
+            .Select(a => new { a.Id, PlayerId = a.PlayerId!.Value, a.CurrencyCode })
+            .ToListAsync();
+        violations.AddRange(baseline.PersonalAccountIds.Except(accounts.Select(a => a.Id))
+            .Select(id => $"PERSONAL_ACCOUNT_REMOVED account={id}"));
+        violations.AddRange(accounts.GroupBy(a => (a.PlayerId, a.CurrencyCode))
+            .Where(g => g.Count() > 1)
+            .Select(g => $"PERSONAL_ACCOUNT_DUPLICATE player={g.Key.PlayerId} currency={g.Key.CurrencyCode}"));
+
         return violations;
     }
 
@@ -215,7 +234,7 @@ internal static class EconomyInvariantChecker
     /// </summary>
     public static async Task<List<string>> CheckMoneyConservationAsync(AppDbContext db, EconomySnapshot baseline)
     {
-        var current = await TakeSnapshotAsync(db);
+        var current = await CompanyBalancesAsync(db);
         var newEntries = await db.LedgerEntries.AsNoTracking()
             .Where(e => !baseline.KnownLedgerEntryIds.Contains(e.Id))
             .Select(e => new { e.CompanyId, e.Amount })
@@ -223,10 +242,10 @@ internal static class EconomyInvariantChecker
         var ledgerDelta = newEntries.GroupBy(e => e.CompanyId).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));
 
         var violations = new List<string>();
-        foreach (var companyId in current.CompanyBalances.Keys.Union(baseline.CompanyBalances.Keys))
+        foreach (var companyId in current.Keys.Union(baseline.CompanyBalances.Keys))
         {
             var before = baseline.CompanyBalances.GetValueOrDefault(companyId);
-            var after = current.CompanyBalances.GetValueOrDefault(companyId);
+            var after = current.GetValueOrDefault(companyId);
             var expected = ledgerDelta.GetValueOrDefault(companyId);
             if (after - before != expected)
             {
