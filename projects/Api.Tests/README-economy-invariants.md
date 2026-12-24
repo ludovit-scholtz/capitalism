@@ -1,7 +1,7 @@
 # Economy invariant suite
 
 `EconomyInvariantTests` drives the real `TickProcessor` plus seeded random player actions
-(`transferFunds`, supply-contract propose/accept/reject/cancel, `executeForexSwap` between a company's accounts in two currencies, the building sale flow `setBuildingForSale` -> `makeOfferOnBuilding` -> `acceptBuildingOffer`, direct bank loans `acceptLoan` with collateral, and `buyShares`/`sellShares` through a company's USD settlement account) over several players and asserts, every 10 steps
+(`transferFunds`, supply-contract propose/accept/reject/cancel, `executeForexSwap` between a company's accounts in two currencies, the building sale flow `setBuildingForSale` -> `makeOfferOnBuilding` -> `acceptBuildingOffer`, direct bank loans `acceptLoan` with collateral, and `buyShares`/`sellShares` through a company's USD settlement account or with a player's personal account) over several players and asserts, every 10 steps
 and at the end (`EconomyInvariantChecker`):
 
 1. **No negative balances** on non-government bank accounts.
@@ -12,9 +12,15 @@ and at the end (`EconomyInvariantChecker`):
 
 Run: `dotnet test projects/Api.Tests --filter FullyQualifiedName~EconomyInvariantTests`.
 Add a seed to the `[InlineData]` list to widen coverage. A failure prints `seed`, `step`, `tick` and the offending
-entity ids; re-run that single seed to reproduce. The action sequence is fully determined by `new Random(seed)`; tick-phase internals (NPC phases, `Random.Shared` account numbers, wall-clock timestamps) are not seeded, so a rare failure may need a few re-runs. A scripted propose/accept/buyer-cancel, one forex swap, one building sale, one loan and one stock buy+sell run first in every seed (each asserts success), so those money paths are always covered. After the random steps 14 more ticks run so the short (6-tick) loans reach their payments, due dates and repayment, with the invariants re-checked after every tick. The seeded NPC companies run in every tick and are covered by the per-company conservation check, but they take no part in the random actions.
+entity ids; re-run that single seed to reproduce. The action sequence is fully determined by `new Random(seed)`; tick-phase internals (NPC phases, `Random.Shared` account numbers, wall-clock timestamps) are not seeded, so a rare failure may need a few re-runs. A scripted propose/accept/buyer-cancel, one forex swap, one building sale, one loan and a company and a personal stock buy+sell run first in every seed (each asserts success), so those money paths are always covered. After the random steps 14 more ticks run so the short (6-tick) loans reach their payments, due dates and repayment, with the invariants re-checked after every tick. The seeded NPC companies run in every tick and are covered by the per-company conservation check, but they take no part in the random actions.
 The `Checker_Detects*` tests prove each invariant fails on a deliberately corrupted state.
 
 `SellingADefaultedLoansCollateral_SettlesTheLienAndKeepsInvariants` covers the collateral-sale interaction (#607): a borrower sells the pledged building of a defaulted loan, the lien is settled from the proceeds and the invariants are checked. An Active or Overdue lien blocks the sale with `BUILDING_LOCKED_AS_COLLATERAL` before settlement runs, so only a defaulted lien reaches the settlement code.
 
-`CheckPersonalAccountsUntouchedAsync` is the global leak detector (#607): the generated actions only move company money, so no personal (player-owned, non-government) account may change or disappear during a run. Company and government money are covered by the per-company ledger conservation check; a full cross-currency mint/burn ledger is not defined, because forex swaps and the public stock market legitimately change totals per currency.
+Money outside company accounts is covered too (#607):
+
+5. **Personal conservation** - per player and currency, the change in open-wallet balances equals share sales minus purchases plus dividends from the records (the generator trades shares with personal accounts). Deposit and closed accounts must keep their balance, no personal account may vanish, and a player has at most one open wallet per currency. Founder contributions, personal forex, gold swaps, stock limit orders, personal bank deposits and their interest, and the year-end personal tax are not explained yet, so add them to the check before adding one of those actions. A run never reaches a game-year boundary, so dividends and personal tax are not exercised by it; the dividend term is tested with hand-made records only.
+6. **Government accounts** - no generated action pays or charges one, so none may change.
+7. **Owned accounts** - every account belongs to a company, a player or the government.
+
+There is deliberately no single minted-minus-burned total: sales, share trades with the public float and forex create and destroy money by design and have no mint register, so conservation is checked per owner against that owner's records.

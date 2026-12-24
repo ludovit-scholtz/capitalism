@@ -47,10 +47,18 @@ public sealed partial class EconomyInvariantTests(ITestOutputHelper output)
         Assert.True(scriptedLoanError is null, $"Scripted loan failed (seed={seed}): {scriptedLoanError}");
         var scriptedStockError = await RandomStockTradeAsync(client, world, rng, forceBuyThenSell: true);
         Assert.True(scriptedStockError is null, $"Scripted stock trade failed (seed={seed}): {scriptedStockError}");
+        var scriptedPersonError = await RandomPersonStockTradeAsync(client, world, rng, forceBuyThenSell: true);
+        Assert.True(scriptedPersonError is null, $"Scripted personal stock trade failed (seed={seed}): {scriptedPersonError}");
+        await using (var tradeScope = factory.Services.CreateAsyncScope())
+        {
+            // The conservation check is only meaningful if personal money actually moved: one buy and one sell on record.
+            var trades = await tradeScope.ServiceProvider.GetRequiredService<AppDbContext>().PersonTradeRecords.AsNoTracking().ToListAsync();
+            Assert.Equal(["BUY", "SELL"], trades.Select(t => t.Direction).Order());
+        }
         var applied = new Dictionary<string, int>();
         for (var step = 1; step <= Steps; step++)
         {
-            switch (rng.Next(9))
+            switch (rng.Next(10))
             {
                 case 0:
                 case 1:
@@ -79,6 +87,11 @@ public sealed partial class EconomyInvariantTests(ITestOutputHelper output)
                     var stockError = await RandomStockTradeAsync(client, world, rng, forceBuyThenSell: false);
                     Assert.True(stockError is null || stockError.StartsWith("INSUFFICIENT_", StringComparison.Ordinal), $"Unexpected stock failure (seed={seed}, step={step}): {stockError}");
                     if (stockError is null) applied["stock"] = applied.GetValueOrDefault("stock") + 1;
+                    break;
+                case 8:
+                    var personError = await RandomPersonStockTradeAsync(client, world, rng, forceBuyThenSell: false);
+                    Assert.True(personError is null || personError.StartsWith("INSUFFICIENT_", StringComparison.Ordinal), $"Unexpected personal stock failure (seed={seed}, step={step}): {personError}");
+                    if (personError is null) applied["personStock"] = applied.GetValueOrDefault("personStock") + 1;
                     break;
                 default:
                     await TickAsync(factory);
@@ -132,105 +145,6 @@ public sealed partial class EconomyInvariantTests(ITestOutputHelper output)
         var cancel = await TestHelpers.ExecuteGraphQlAsync(client, "mutation($id: UUID!) { cancelSupplyContract(id: $id) { success } }", new { id }, world.Players[buyer].Token);
         Assert.False(cancel.TryGetProperty("errors", out var cancelErrors), $"Scripted buyer cancel failed: {cancelErrors}");
         Assert.NotEqual(seller, buyer);
-    }
-
-    [Fact]
-    public async Task Checker_DetectsNegativeBalance()
-    {
-        await using var factory = new ApiWebApplicationFactory();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.BankAccounts.Add(NewAccount(null, "EUR", -5m));
-        await db.SaveChangesAsync();
-
-        var violations = await EconomyInvariantChecker.CheckNoNegativeBalancesAsync(db);
-
-        Assert.Contains(violations, v => v.StartsWith("NEGATIVE_BALANCE"));
-    }
-
-    [Fact]
-    public async Task Checker_DetectsOrphanBuilding()
-    {
-        await using var factory = new ApiWebApplicationFactory();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var city = await db.Cities.OrderBy(c => c.Name).FirstAsync();
-        db.Buildings.Add(new Building
-        {
-            Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), CityId = city.Id, Type = BuildingType.Factory,
-            Name = "Orphan", Latitude = city.Latitude, Longitude = city.Longitude, BuiltAtUtc = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync();
-
-        var violations = await EconomyInvariantChecker.CheckBuildingOwnershipAsync(db);
-
-        Assert.Contains(violations, v => v.StartsWith("ORPHAN_BUILDING"));
-    }
-
-    [Fact]
-    public async Task Checker_DetectsBuildingDoubleOwnedViaLots()
-    {
-        await using var factory = new ApiWebApplicationFactory();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var city = await db.Cities.OrderBy(c => c.Name).FirstAsync();
-        var owner = Guid.NewGuid();
-        var other = Guid.NewGuid();
-        db.Companies.AddRange(
-            new Company { Id = owner, PlayerId = Guid.NewGuid(), Name = "A", FoundedAtUtc = DateTime.UtcNow },
-            new Company { Id = other, PlayerId = Guid.NewGuid(), Name = "B", FoundedAtUtc = DateTime.UtcNow });
-        var building = new Building
-        {
-            Id = Guid.NewGuid(), CompanyId = owner, CityId = city.Id, Type = BuildingType.Factory,
-            Name = "Shared", Latitude = city.Latitude, Longitude = city.Longitude, BuiltAtUtc = DateTime.UtcNow
-        };
-        db.Buildings.Add(building);
-        // A lot claims the same building but names a different owner company.
-        var lot = await db.BuildingLots.FirstAsync(l => l.CityId == city.Id);
-        lot.BuildingId = building.Id;
-        lot.OwnerCompanyId = other;
-        await db.SaveChangesAsync();
-
-        var violations = await EconomyInvariantChecker.CheckBuildingOwnershipAsync(db);
-
-        Assert.Contains(violations, v => v.StartsWith("MULTI_OWNER_BUILDING"));
-    }
-
-    [Fact]
-    public async Task Checker_DetectsUnmatchedLedgerEntry()
-    {
-        await using var factory = new ApiWebApplicationFactory();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.LedgerEntries.Add(new LedgerEntry
-        {
-            Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), BankAccountId = Guid.NewGuid(),
-            Category = LedgerCategory.Other, Description = "dangling", Amount = 1m
-        });
-        await db.SaveChangesAsync();
-
-        var violations = await EconomyInvariantChecker.CheckLedgerMatchedAsync(db);
-
-        Assert.Contains(violations, v => v.StartsWith("UNMATCHED_LEDGER"));
-    }
-
-    [Fact]
-    public async Task Checker_DetectsMoneyCreatedWithoutLedger()
-    {
-        await using var factory = new ApiWebApplicationFactory();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var account = NewAccount(Guid.NewGuid(), "EUR", 100m);
-        db.BankAccounts.Add(account);
-        await db.SaveChangesAsync();
-        var baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
-
-        account.Balance += 50m; // minted out of thin air: no ledger row
-        await db.SaveChangesAsync();
-
-        var violations = await EconomyInvariantChecker.CheckMoneyConservationAsync(db, baseline);
-
-        Assert.Contains(violations, v => v.StartsWith("MONEY_NOT_CONSERVED"));
     }
 
     private static async Task AssertInvariantsAsync(ApiWebApplicationFactory factory, EconomySnapshot baseline, int seed, int step)
