@@ -77,16 +77,14 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
     }
 
     /// <summary>
-    /// Removes the player's wallets and deposits. Left behind they would have no owner once the player row is gone,
-    /// and a deposit would stay counted in its bank's total deposits.
+    /// Removes the player's wallets and deposits, which would have no owner once the player row is gone. Personal
+    /// accounts open empty and nothing that fills them raises a bank's total deposits, so nothing is subtracted.
     /// </summary>
     private async Task RemovePersonalAccountsAsync(Guid playerId, CancellationToken cancellationToken)
     {
         var accounts = await db.BankAccounts
-            .Include(account => account.BankBuilding)
             .Where(account => account.PlayerId == playerId && account.CompanyId == null)
             .ToListAsync(cancellationToken);
-        ReleaseFromBankTotals(accounts);
         db.BankAccounts.RemoveRange(accounts);
     }
 

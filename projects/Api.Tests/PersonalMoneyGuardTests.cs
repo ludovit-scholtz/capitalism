@@ -118,7 +118,7 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Purge_RemovesThePlayersOwnAccountsAndTheirShareOfBankDeposits()
+    public async Task Purge_RemovesThePlayersAccountsAndReleasesOnlyCountedDeposits()
     {
         var owner = await SeedAsync();
         var victim = await SeedAsync();
@@ -135,7 +135,7 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
         await db.SaveChangesAsync();
         var email = await db.Players.Where(p => p.Id == victim.PlayerId).Select(p => p.Email).SingleAsync();
 
-        // The victim also has a company deposit at the same bank.
+        // Only the company deposit was counted when it was opened; money in the personal account never was.
         var companyDeposit = NewAccount("USD", 100m);
         companyDeposit.CompanyId = victim.CompanyId;
         companyDeposit.BankBuildingId = bank.Id;
@@ -146,7 +146,7 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
         await new PlayerAccountPurgeService(db).PurgeAsync(email, CancellationToken.None);
 
         Assert.False(await db.BankAccounts.AsNoTracking().AnyAsync(a => a.PlayerId == victim.PlayerId));
-        Assert.Equal(4_650m, (await db.Buildings.AsNoTracking().FirstAsync(b => b.Id == bank.Id)).TotalDeposits);
+        Assert.Equal(4_900m, (await db.Buildings.AsNoTracking().FirstAsync(b => b.Id == bank.Id)).TotalDeposits);
     }
 
     private sealed record Seeded(string Token, Guid PlayerId, Guid CompanyId, Guid TreasuryId, Guid BankId);
