@@ -125,7 +125,8 @@ public sealed class AwaySummaryTests
     }
 
     /// <summary>A shop with one sales unit that last sold on <paramref name="soldTick"/> and holds <paramref name="stock"/>.</summary>
-    private static async Task<Guid> AddShopAsync(ApiWebApplicationFactory factory, Seeded p, string name, long soldTick, decimal stock, Guid? soldByCompanyId = null, bool soldOtherProduct = false)
+    private static async Task<Guid> AddShopAsync(ApiWebApplicationFactory factory, Seeded p, string name, long soldTick, decimal stock, Guid? soldByCompanyId = null, bool soldOtherProduct = false,
+        decimal sold = 5m, long? suppliedTick = null, bool unconfigured = false)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -136,15 +137,23 @@ public sealed class AwaySummaryTests
         {
             Id = Guid.NewGuid(), CompanyId = p.CompanyId, CityId = city.Id, Type = BuildingType.SalesShop, Name = name, BuiltAtUtc = DateTime.UtcNow,
         };
-        var unit = new BuildingUnit { Id = Guid.NewGuid(), BuildingId = shop.Id, UnitType = UnitType.PublicSales, ProductTypeId = product.Id };
+        var unit = new BuildingUnit { Id = Guid.NewGuid(), BuildingId = shop.Id, UnitType = UnitType.PublicSales, ProductTypeId = unconfigured ? null : product.Id };
         db.Buildings.Add(shop);
         db.BuildingUnits.Add(unit);
         db.PublicSalesRecords.Add(new PublicSalesRecord
         {
             Id = Guid.NewGuid(), BuildingUnitId = unit.Id, BuildingId = shop.Id, CompanyId = soldByCompanyId ?? p.CompanyId, CityId = city.Id,
-            ProductTypeId = products[soldOtherProduct ? 1 : 0].Id, Tick = soldTick, QuantitySold = 1m,
+            ProductTypeId = products[soldOtherProduct ? 1 : 0].Id, Tick = soldTick, QuantitySold = sold,
         });
         db.Inventories.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Quantity = stock });
+        if (suppliedTick is long tick)
+        {
+            db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+            {
+                Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Tick = tick, InflowQuantity = 0.6m,
+            });
+        }
+
         await db.SaveChangesAsync();
         return shop.Id;
     }
@@ -160,15 +169,18 @@ public sealed class AwaySummaryTests
         var emptied = await AddShopAsync(factory, mine, "Emptied", soldTick: 80, stock: 0.0003m); // what repeated sales leave behind
         await AddShopAsync(factory, mine, "Switched product", soldTick: 80, stock: 0m, soldOtherProduct: true);
         await AddShopAsync(factory, mine, "Sold by the previous owner", soldTick: 80, stock: 0m, soldByCompanyId: theirs.CompanyId);
+        await AddShopAsync(factory, mine, "Selling leftovers", soldTick: 80, stock: 0.4m, sold: 0.2m); // was empty at departure
+        await AddShopAsync(factory, mine, "Thinly supplied", soldTick: 100, stock: 0.6m, suppliedTick: 99);
+        var unconfigured = await AddShopAsync(factory, mine, "Unconfigured", soldTick: 80, stock: 0m, unconfigured: true);
         await AddShopAsync(factory, mine, "Still stocked", soldTick: 80, stock: 5m);
         await AddShopAsync(factory, mine, "Empty before leaving", soldTick: 50, stock: 0m);
         await AddShopAsync(factory, theirs, "Foreign", soldTick: 80, stock: 0m);
 
         var result = await TestHelpers.ExecuteGraphQlAsync(client, AwayQuery, new { sinceTick = 60 }, mine.Token);
 
-        var shop = Assert.Single(result.GetProperty("data").GetProperty("awaySummary").GetProperty("emptyShops").EnumerateArray());
-        Assert.Equal(emptied, shop.GetProperty("buildingId").GetGuid());
-        Assert.Equal("Emptied", shop.GetProperty("buildingName").GetString());
+        var shops = result.GetProperty("data").GetProperty("awaySummary").GetProperty("emptyShops").EnumerateArray().ToList();
+        Assert.Equal(["Emptied", "Unconfigured"], shops.Select(shop => shop.GetProperty("buildingName").GetString()));
+        Assert.Equal([emptied, unconfigured], shops.Select(shop => shop.GetProperty("buildingId").GetGuid()));
     }
 
     [Fact]

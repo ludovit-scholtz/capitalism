@@ -50,30 +50,38 @@ public sealed partial class Query
             CostsUsd = decimal.Round(totals.CostsUsd, 2),
             NetUsd = decimal.Round(totals.NetUsd, 2),
             LoanPaymentsCount = totals.LoanPaymentsCount,
-            EmptyShops = await GetShopsEmptiedSinceAsync(db, userId, fromTick, ct),
+            EmptyShops = await GetShopsEmptiedSinceAsync(db, userId, fromTick, currentTick, ct),
         };
     }
 
     /// <summary>
-    /// A sales unit that sold its current item after <paramref name="fromTick"/> and has less than one unit of it left ran
-    /// out during the absence; one that was already empty when the player left sold nothing since, so it is not listed.
-    /// Stock is compared against one unit because sales take a share of what is left and never reach exactly zero.
-    /// Sales made for a previous owner of the building do not count.
+    /// A sales unit ran out during the absence when it sold at least one unit after <paramref name="fromTick"/>, has less
+    /// than one unit left and nothing has arrived lately. One unit is the line because sales take a share of what is left
+    /// and never reach exactly zero; a unit that was already empty at departure cannot have sold that much since, and a
+    /// thinly but steadily supplied one still receives stock. Sales made for a previous owner do not count, and a unit
+    /// configured for an item is judged on that item only.
     /// </summary>
-    private static async Task<List<AwayEmptyShop>> GetShopsEmptiedSinceAsync(AppDbContext db, Guid userId, long fromTick, CancellationToken ct)
+    private static async Task<List<AwayEmptyShop>> GetShopsEmptiedSinceAsync(
+        AppDbContext db, Guid userId, long fromTick, long currentTick, CancellationToken ct)
     {
+        const int supplyLookbackTicks = 3;
         var shops = await db.BuildingUnits
             .AsNoTracking()
             .Where(unit => unit.UnitType == UnitType.PublicSales
                 && unit.Building.Company.PlayerId == userId
                 && unit.Building.DestroyedAtUtc == null
-                && db.PublicSalesRecords.Any(sale => sale.BuildingUnitId == unit.Id && sale.Tick > fromTick && sale.QuantitySold > 0m
-                    && sale.Company.PlayerId == userId
-                    && sale.ProductTypeId == unit.ProductTypeId && sale.ResourceTypeId == unit.ResourceTypeId)
+                && db.PublicSalesRecords
+                    .Where(sale => sale.BuildingUnitId == unit.Id && sale.Tick > fromTick && sale.Company.PlayerId == userId
+                        && (unit.ProductTypeId == null || sale.ProductTypeId == unit.ProductTypeId)
+                        && (unit.ResourceTypeId == null || sale.ResourceTypeId == unit.ResourceTypeId))
+                    .Sum(sale => (decimal?)sale.QuantitySold) >= 1m
                 && (db.Inventories
                     .Where(stock => stock.BuildingUnitId == unit.Id
-                        && stock.ProductTypeId == unit.ProductTypeId && stock.ResourceTypeId == unit.ResourceTypeId)
-                    .Sum(stock => (decimal?)stock.Quantity) ?? 0m) < 1m)
+                        && (unit.ProductTypeId == null || stock.ProductTypeId == unit.ProductTypeId)
+                        && (unit.ResourceTypeId == null || stock.ResourceTypeId == unit.ResourceTypeId))
+                    .Sum(stock => (decimal?)stock.Quantity) ?? 0m) < 1m
+                && !db.BuildingUnitResourceHistories.Any(history => history.BuildingUnitId == unit.Id
+                    && history.Tick > currentTick - supplyLookbackTicks && history.InflowQuantity > 0m))
             .Select(unit => new { unit.BuildingId, unit.Building.Name })
             .Distinct()
             .ToListAsync(ct);
