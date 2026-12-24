@@ -140,3 +140,38 @@ describe('createLastSeenRecorder', () => {
     expect(writes).toEqual([])
   })
 })
+
+describe('summary lifetime', () => {
+  it('is offered again shortly after, not later, and never after sign-out', async () => {
+    const { createAwaySummaryController, SUMMARY_RESUME_MS } = await import('../useAwaySummary')
+    let now = 1_000
+    let deliver: (summary: AwaySummary) => void = () => {}
+    const create = () =>
+      createAwaySummaryController({
+        now: () => now,
+        readLastSeenTick: () => 100,
+        readShown: () => false,
+        markShown: () => {},
+        fetchSummary: () => new Promise<AwaySummary>((resolve) => (deliver = resolve)),
+      })
+
+    const controller = create()
+    const pending = controller.onTick(140)
+    deliver(notable())
+    await pending
+    now += SUMMARY_RESUME_MS
+    controller.resume()
+    expect(controller.open.value).toBe(true)
+    now += 1
+    controller.resume()
+    expect(controller.open.value).toBe(false)
+
+    const signedOut = create()
+    const inFlight = signedOut.onTick(140)
+    signedOut.reset()
+    deliver(notable())
+    await inFlight
+    expect(signedOut.open.value).toBe(false)
+    expect(signedOut.summary.value).toBeNull()
+  })
+})

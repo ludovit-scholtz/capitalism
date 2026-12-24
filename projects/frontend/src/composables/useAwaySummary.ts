@@ -10,7 +10,11 @@ import {
   type AwaySummary,
 } from '@/lib/awaySummary'
 
+/** An unclosed summary is offered again on return to the dashboard only this long; later its figures are old news. */
+export const SUMMARY_RESUME_MS = 5 * 60_000
+
 export interface AwaySummaryDependencies {
+  now?: () => number
   readLastSeenTick: () => number | null
   readShown: () => boolean
   markShown: () => void
@@ -21,6 +25,9 @@ export interface AwaySummaryDependencies {
 export function createAwaySummaryController(deps: AwaySummaryDependencies) {
   const summary = ref<AwaySummary | null>(null)
   const open = ref(false)
+  const now = deps.now ?? Date.now
+  let openedAt = 0
+  let generation = 0
 
   /** Call with every tick the dashboard sees; the first qualifying call of a session may open the summary. */
   async function onTick(tick: number): Promise<void> {
@@ -30,10 +37,13 @@ export function createAwaySummaryController(deps: AwaySummaryDependencies) {
 
     // Marked before the request so ticks arriving meanwhile cannot ask again.
     deps.markShown()
+    const startedIn = generation
     try {
       const result = await deps.fetchSummary(lastSeenTick)
+      if (startedIn !== generation) return // signed out meanwhile
       summary.value = result
       open.value = hasNotableChange(result)
+      openedAt = now()
     } catch {
       // The summary is a convenience; a failed read just means no modal this session.
     }
@@ -45,11 +55,17 @@ export function createAwaySummaryController(deps: AwaySummaryDependencies) {
 
   /** Drops the figures too: a view still holding this controller must show nothing. */
   function reset() {
+    generation++
     open.value = false
     summary.value = null
   }
 
-  return { summary, open, onTick, close, reset }
+  /** Call when the dashboard appears again. */
+  function resume() {
+    if (open.value && now() - openedAt > SUMMARY_RESUME_MS) close()
+  }
+
+  return { summary, open, onTick, close, reset, resume }
 }
 
 /**
@@ -159,6 +175,7 @@ export function forgetAwaySummary() {
 /** Opens the summary once per session when the player comes back after a while. */
 export function useAwaySummary(currentTick: Ref<number | null | undefined>, playerId: () => string | undefined) {
   const controller = controllerFor(playerId())
+  controller.resume()
   watch(playerId, (id) => void controllerFor(id))
 
   watch(

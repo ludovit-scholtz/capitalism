@@ -58,7 +58,7 @@ public sealed partial class Query
     /// A sales unit ran out of an item during the absence when it sold at least one unit of it after
     /// <paramref name="fromTick"/>, has less than one unit left and none has arrived lately. One unit is the line because
     /// sales take a share of what is left and never reach exactly zero; a unit that was already empty at departure cannot
-    /// have sold that much since, and a thinly but steadily supplied one still receives stock. Sales made for a previous
+    /// have sold that much since, and one that received a unit or more in the last few ticks is still supplied. Sales made for a previous
     /// owner do not count, and a unit configured for an item is judged on that item only.
     /// </summary>
     internal static async Task<List<AwayEmptyShop>> GetShopsEmptiedSinceAsync(
@@ -99,9 +99,11 @@ public sealed partial class Query
                 .AsNoTracking()
                 .Where(history => unitIds.Contains(history.BuildingUnitId)
                     && history.Tick > currentTick - supplyLookbackTicks && history.InflowQuantity > 0m)
-                .Select(history => new { history.BuildingUnitId, history.ProductTypeId, history.ResourceTypeId })
+                .Select(history => new { history.BuildingUnitId, history.ProductTypeId, history.ResourceTypeId, history.InflowQuantity })
                 .ToListAsync(ct))
-            .Select(history => (history.BuildingUnitId, history.ProductTypeId, history.ResourceTypeId))
+            .GroupBy(history => (history.BuildingUnitId, history.ProductTypeId, history.ResourceTypeId))
+            .Where(group => group.Sum(history => history.InflowQuantity) >= 1m) // a trickle does not keep a shelf filled
+            .Select(group => group.Key)
             .ToHashSet();
         var left = stocks
             .GroupBy(stock => (stock.UnitId, stock.ProductTypeId, stock.ResourceTypeId))

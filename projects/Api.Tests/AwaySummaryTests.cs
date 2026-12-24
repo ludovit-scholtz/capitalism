@@ -158,7 +158,7 @@ public sealed class AwaySummaryTests
         {
             db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
             {
-                Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Tick = tick, InflowQuantity = 0.6m,
+                Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Tick = tick, InflowQuantity = 1.2m,
             });
         }
 

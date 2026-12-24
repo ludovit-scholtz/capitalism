@@ -57,7 +57,10 @@ const buildingFinancials = ref<Record<string, { totalSales: number; totalCosts: 
 const buildingFinancialsLoading = ref(false)
 
 const { tickCountdown, startTickCountdown, stopTickCountdown } = useTickCountdown(gameState)
-const awaySummary = useAwaySummary(computed(() => gameState.value?.currentTick ?? null), () => auth.player?.id)
+const awaySummary = useAwaySummary(
+  computed(() => gameState.value?.currentTick ?? null),
+  () => auth.player?.id,
+)
 const { saveScrollPosition, restoreScrollPosition } = useScrollPreservation()
 
 // ── First-time user tutorial tooltip ────────────────────────────────────────
