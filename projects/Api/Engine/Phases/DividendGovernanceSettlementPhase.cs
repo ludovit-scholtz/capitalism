@@ -153,7 +153,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             .ToList();
         foreach (var holding in holdings)
         {
-            var payout = decimal.Round(holding.ShareCount * proposal.DividendPerShare, 4, MidpointRounding.AwayFromZero);
+            var payout = decimal.Round(holding.ShareCount * proposal.DividendPerShare, 4, MidpointRounding.ToZero);
             if (payout <= 0m)
             {
                 continue;

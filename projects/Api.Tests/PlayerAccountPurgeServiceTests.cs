@@ -100,11 +100,31 @@ public sealed class PlayerAccountPurgeServiceTests
             BankBuildingId = bankId,
             Balance = 500m,
         });
+        // Another player's loan from the victim's bank, and a rate change the victim only scheduled.
+        var loanId = Guid.NewGuid();
+        db.Loans.Add(new Loan
+        {
+            Id = loanId, BankBuildingId = bankId, LenderCompanyId = companyId, BorrowerCompanyId = govCompanyId,
+            LoanOfferId = Guid.NewGuid(), RemainingPrincipal = 100m,
+        });
+        db.BankDepositRateHistories.Add(new BankDepositRateHistory
+        {
+            Id = Guid.NewGuid(), BankBuildingId = bankId, ChangedByPlayerId = playerId, NewRatePercent = 10m, EffectiveTick = 100,
+        });
+        var appliedChangeId = Guid.NewGuid();
+        db.BankDepositRateHistories.Add(new BankDepositRateHistory
+        {
+            Id = appliedChangeId, BankBuildingId = bankId, ChangedByPlayerId = playerId, NewRatePercent = 8m, IsApplied = true,
+        });
         await db.SaveChangesAsync();
 
         var service = new PlayerAccountPurgeService(db);
         var result = await service.PurgeAsync("victim@test.com", CancellationToken.None);
 
+        Assert.Equal(govCompanyId, (await db.Loans.AsNoTracking().SingleAsync(l => l.Id == loanId)).LenderCompanyId);
+        var kept = await db.BankDepositRateHistories.AsNoTracking().SingleAsync();
+        Assert.Equal(appliedChangeId, kept.Id);
+        Assert.NotEqual(playerId, kept.ChangedByPlayerId);
         Assert.True(result.PlayerFound);
         Assert.Equal(1, result.CompaniesRemoved);
         Assert.Equal(1, result.BuildingsDestroyed);

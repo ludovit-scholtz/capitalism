@@ -67,7 +67,7 @@ const removeSuccess = ref<string | null>(null)
 const swapInputBalance = computed(() => {
   if (swapDirection.value === 'FIAT_TO_GOLD') {
     const b = props.balances.find((b) => b.currencyCode === swapCurrency.value)
-    return b?.balance ?? 0
+    return b?.spendableBalance ?? b?.balance ?? 0
   }
   return goldBalance.value?.availableBalance ?? 0
 })

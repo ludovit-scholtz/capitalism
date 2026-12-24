@@ -456,7 +456,9 @@ public sealed partial class Query
             profitabilityRequirementMet = netIncomeInWindow > 0m;
         }
 
-        var personalBalance = await PersonalBankAccountService.GetTrackedBalanceAsync(db, userId, "USD", ct);
+        var taxReserve = await db.Players.AsNoTracking().Where(p => p.Id == userId).Select(p => p.PersonalTaxReserve).FirstOrDefaultAsync(ct);
+        // Spendable money only, matching what startAdditionalCompany accepts.
+        var personalBalance = Math.Max(0m, await PersonalBankAccountService.GetTrackedBalanceAsync(db, userId, "USD", ct) - taxReserve);
         const decimal founderContributionRequired = 200_000m;
         var balanceRequirementMet = personalBalance >= founderContributionRequired;
 

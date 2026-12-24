@@ -291,10 +291,20 @@ public sealed partial class Query
     /// <summary>
     /// Returns the player's available fiat for spending/swapping.
     /// Pool-committed fiat is already deducted from the player's tracked bank-account balances at deposit time,
-    /// so the wallet balance IS the available amount — no additional "blocked" subtraction needed.
+    /// so the only amount held back is the stock-sale tax reserve on the USD wallet.
     /// </summary>
-    internal static Task<decimal> GetAvailableFiatAsync(AppDbContext db, Guid playerId, string currencyCode)
-        => GetPersonalBalanceAsync(db, playerId, currencyCode);
+    internal static async Task<decimal> GetAvailableFiatAsync(AppDbContext db, Guid playerId, string currencyCode)
+    {
+        var balance = await GetPersonalBalanceAsync(db, playerId, currencyCode);
+        if (!string.Equals(currencyCode, PersonalBankAccountService.SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase))
+        {
+            return balance;
+        }
+
+        // The stock-sale tax reserve is collected at year end and cannot be spent before that.
+        var reserve = await db.Players.AsNoTracking().Where(p => p.Id == playerId).Select(p => p.PersonalTaxReserve).FirstOrDefaultAsync();
+        return Math.Max(0m, balance - reserve);
+    }
 
     // ── Position claims helper ──────────────────────────────────────────────────
 

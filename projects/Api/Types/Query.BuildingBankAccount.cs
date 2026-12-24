@@ -200,6 +200,7 @@ public sealed partial class Query
             AccountNumber = a.AccountNumber,
             CurrencyCode = a.CurrencyCode,
             Balance = a.Balance,
+            SpendableBalance = a.Player is null ? a.Balance : PersonalBankAccountService.GetSpendableBalance(a.Player, a),
             AlertMinBalanceThreshold = a.AlertMinBalanceThreshold,
             CompanyId = a.CompanyId,
             CompanyName = a.Company?.Name,

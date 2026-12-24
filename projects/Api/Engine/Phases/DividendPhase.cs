@@ -73,7 +73,7 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            var amountPerShare = decimal.Round(dividendPool / company.TotalSharesIssued, 4, MidpointRounding.AwayFromZero);
+            var amountPerShare = decimal.Round(dividendPool / company.TotalSharesIssued, 4, MidpointRounding.ToZero); // never pay out more than the pool
             if (amountPerShare <= 0m)
             {
                 continue;
@@ -83,7 +83,7 @@ public sealed class DividendPhase : ITickPhase
 
             foreach (var holding in holdings)
             {
-                var payout = decimal.Round(amountPerShare * holding.ShareCount, 4, MidpointRounding.AwayFromZero);
+                var payout = decimal.Round(amountPerShare * holding.ShareCount, 4, MidpointRounding.ToZero);
                 if (payout <= 0m)
                 {
                     continue;
@@ -95,10 +95,22 @@ public sealed class DividendPhase : ITickPhase
                 }
                 else if (holding.OwnerCompanyId is Guid ownerCompanyId && companiesById.TryGetValue(ownerCompanyId, out var ownerCompany))
                 {
-                    if (!CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(ownerCompanyId), payout, null, out _))
+                    if (!CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(ownerCompanyId), payout, null, out var creditedAccount))
                     {
                         continue;
                     }
+
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = ownerCompanyId,
+                        BankAccountId = creditedAccount?.Id,
+                        Category = LedgerCategory.Dividend,
+                        Description = $"Dividend received from {company.Name} for game year {settledGameYear}",
+                        Amount = payout,
+                        RecordedAtTick = endTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
                 }
                 else
                 {
@@ -134,18 +146,34 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(company.Id), totalPaid);
+            var payerAccounts = context.GetCompanyBankAccounts(company.Id);
+            var balancesBefore = payerAccounts.Select(account => (Account: account, account.Balance)).ToList();
+            CompanyBankingService.TryDebit(payerAccounts, totalPaid);
 
-            context.Db.LedgerEntries.Add(new LedgerEntry
+            // One row per debited account: the statement view filters by account.
+            var debits = balancesBefore
+                .Where(before => before.Balance != before.Account.Balance)
+                .Select(before => (AccountId: (Guid?)before.Account.Id, Amount: before.Balance - before.Account.Balance))
+                .ToList();
+            if (debits.Count == 0)
             {
-                Id = Guid.NewGuid(),
-                CompanyId = company.Id,
-                Category = LedgerCategory.Dividend,
-                Description = $"Dividend payout for game year {settledGameYear}",
-                Amount = -totalPaid,
-                RecordedAtTick = endTick,
-                RecordedAtUtc = DateTime.UtcNow,
-            });
+                debits.Add((null, totalPaid));
+            }
+
+            foreach (var (accountId, amount) in debits)
+            {
+                context.Db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = company.Id,
+                    BankAccountId = accountId,
+                    Category = LedgerCategory.Dividend,
+                    Description = $"Dividend payout for game year {settledGameYear}",
+                    Amount = -amount,
+                    RecordedAtTick = endTick,
+                    RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
         }
     }
 }

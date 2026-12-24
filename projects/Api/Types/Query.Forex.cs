@@ -59,7 +59,7 @@ public sealed partial class Query
                     await BankAccountDenialClassifier.ClassifyAsync(db, input.FromBankAccountId.Value, playerId));
             if (!string.Equals(account.CurrencyCode, fromCode, StringComparison.OrdinalIgnoreCase))
                 throw new GraphQLException(ErrorBuilder.New().SetMessage($"Source bank account currency ({account.CurrencyCode}) does not match the requested from-currency ({fromCode}).").SetCode("CURRENCY_MISMATCH").Build());
-            availableBalance = account.Balance;
+            availableBalance = PersonalBankAccountService.GetSpendableBalance(player, account);
         }
         else
         {
@@ -68,7 +68,7 @@ public sealed partial class Query
                 throw new GraphQLException(ErrorBuilder.New().SetMessage("In company context, quotes must use selected company bank accounts.").SetCode("ACCOUNT_CONTEXT_REQUIRED").Build());
             }
 
-            availableBalance = await GetPersonalBalanceAsync(db, playerId, fromCode);
+            availableBalance = await GetAvailableFiatAsync(db, playerId, fromCode);
         }
 
         // Validate destination account currency when provided.
@@ -144,13 +144,14 @@ public sealed partial class Query
 
         var result = new List<CurrencyBalanceResult>
         {
-            new() { CurrencyCode = EurCurrencyCode, Balance = eurBalance }
+            new() { CurrencyCode = EurCurrencyCode, Balance = eurBalance, SpendableBalance = Math.Max(0m, eurBalance - player.PersonalTaxReserve) }
         };
 
         result.AddRange(nonEurBalances.Select(b => new CurrencyBalanceResult
         {
             CurrencyCode = b.CurrencyCode,
-            Balance = b.Balance
+            Balance = b.Balance,
+            SpendableBalance = PersonalBankAccountService.GetSpendableBalance(player, b)
         }));
 
         return result;

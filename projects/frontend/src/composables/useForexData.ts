@@ -124,7 +124,7 @@ export function useForexData() {
 
       if (auth.isAuthenticated) {
         const [balancesResult, historyResult, bankAccountsResult] = await Promise.all([
-          gqlRequest<{ playerCurrencyBalances: CurrencyBalance[] }>(`query { playerCurrencyBalances { currencyCode currencySymbol balance } }`),
+          gqlRequest<{ playerCurrencyBalances: CurrencyBalance[] }>(`query { playerCurrencyBalances { currencyCode currencySymbol balance spendableBalance } }`),
           gqlRequest<{ forexTradeHistory: ForexTradeHistoryEntry[] }>(`
             query {
               forexTradeHistory {
@@ -136,7 +136,7 @@ export function useForexData() {
           gqlRequest<{ myBankAccounts: PlayerBankAccountSummary[] }>(`
             query {
               myBankAccounts {
-                id accountNumber currencyCode currencySymbol balance
+                id accountNumber currencyCode currencySymbol balance spendableBalance
                 companyId companyName ownerType ownerDisplayName
               }
             }
@@ -180,7 +180,7 @@ export function useForexData() {
     if (!auth.isAuthenticated) return
     try {
       const result = await gqlRequest<{ myBankAccounts: PlayerBankAccountSummary[] }>(`
-        query { myBankAccounts { id accountNumber currencyCode currencySymbol balance companyId companyName ownerType ownerDisplayName } }
+        query { myBankAccounts { id accountNumber currencyCode currencySymbol balance spendableBalance companyId companyName ownerType ownerDisplayName } }
       `)
       myBankAccounts.value = result.myBankAccounts ?? []
     } catch { /* best-effort */ }
@@ -191,7 +191,7 @@ export function useForexData() {
     if (!auth.isAuthenticated) return
     try {
       const [balancesResult, historyResult, bankAccountsResult] = await Promise.all([
-        gqlRequest<{ playerCurrencyBalances: CurrencyBalance[] }>(`query { playerCurrencyBalances { currencyCode currencySymbol balance } }`),
+        gqlRequest<{ playerCurrencyBalances: CurrencyBalance[] }>(`query { playerCurrencyBalances { currencyCode currencySymbol balance spendableBalance } }`),
         gqlRequest<{ forexTradeHistory: ForexTradeHistoryEntry[] }>(`
           query {
             forexTradeHistory {
@@ -203,7 +203,7 @@ export function useForexData() {
         gqlRequest<{ myBankAccounts: PlayerBankAccountSummary[] }>(`
           query {
             myBankAccounts {
-              id accountNumber currencyCode currencySymbol balance
+              id accountNumber currencyCode currencySymbol balance spendableBalance
               companyId companyName ownerType ownerDisplayName
             }
           }

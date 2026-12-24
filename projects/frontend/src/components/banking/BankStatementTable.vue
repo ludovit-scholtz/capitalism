@@ -72,7 +72,11 @@ function isInterestCategory(cat: string): boolean {
   return cat === 'DEPOSIT_INTEREST_RECEIVED' || cat === 'DEPOSIT_INTEREST_PAID'
 }
 
-function categoryIcon(cat: string): string {
+function categoryIcon(cat: string, amount: number): string {
+  // Dividends are paid or received under the same category, so the sign decides.
+  if (cat === 'DIVIDEND') {
+    return amount >= 0 ? '+' : '−'
+  }
   if (isInterestCategory(cat)) {
     return '💰'
   }
@@ -91,7 +95,6 @@ function categoryIcon(cat: string): string {
       'MARKETING',
       'SHIPPING_COST',
       'TAX',
-      'DIVIDEND',
       'LOAN_ORIGINATION',
       'LOAN_INTEREST_EXPENSE',
       'LOAN_PENALTY',
@@ -175,7 +178,7 @@ function categoryIcon(cat: string): string {
           </td>
           <td class="border-b border-divider px-3 py-2.5 text-right whitespace-nowrap font-bold tabular-nums align-middle" :class="row.runningBalance >= 0 ? 'text-good' : 'text-bad'">
             <CurrencyAmount :amount="row.runningBalance" :currency="currencyCode" />
-            <span class="text-xs text-muted ml-0.5">{{ categoryIcon(row.category) }}</span>
+            <span class="text-xs text-muted ml-0.5">{{ categoryIcon(row.category, row.amount) }}</span>
           </td>
         </tr>
       </tbody>
