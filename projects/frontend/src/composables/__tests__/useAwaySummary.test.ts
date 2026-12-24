@@ -4,7 +4,7 @@ import type { AwaySummary } from '@/lib/awaySummary'
 vi.mock('@/lib/graphql', () => ({ gqlRequest: vi.fn() }))
 
 function notable(): AwaySummary {
-  return { sinceTick: 100, currentTick: 140, ticksAway: 40, revenueUsd: 18_000, costsUsd: -3_000, netUsd: 15_000, loanPaymentsCount: 2 }
+  return { sinceTick: 100, currentTick: 140, ticksAway: 40, revenueUsd: 18_000, costsUsd: -3_000, netUsd: 15_000, loanPaymentsCount: 2, emptyShops: [] }
 }
 
 async function setup(options: { lastSeen: number | null; shown?: boolean; summary?: AwaySummary | Error }) {
@@ -26,6 +26,27 @@ async function setup(options: { lastSeen: number | null; shown?: boolean; summar
   })
   return { controller, store, fetchSummary }
 }
+
+describe('createControllerCache', () => {
+  it('keeps the controller for the same player and replaces it for another', async () => {
+    const { createControllerCache } = await import('../useAwaySummary')
+    const controllerFor = createControllerCache(() => ({}))
+
+    const first = controllerFor('player-1')
+    expect(controllerFor('player-1')).toBe(first)
+    expect(controllerFor('player-2')).not.toBe(first)
+  })
+
+  it('lets the first known player claim a value made before the profile loaded', async () => {
+    const { createControllerCache } = await import('../useAwaySummary')
+    const controllerFor = createControllerCache(() => ({}))
+
+    const early = controllerFor(undefined)
+    expect(controllerFor('player-1')).toBe(early)
+    expect(controllerFor(undefined)).toBe(early)
+    expect(controllerFor('player-2')).not.toBe(early)
+  })
+})
 
 describe('createAwaySummaryController', () => {
   it('fetches from the remembered tick and opens the summary when something happened', async () => {
@@ -117,5 +138,40 @@ describe('createLastSeenRecorder', () => {
     recorder.onLeave()
 
     expect(writes).toEqual([])
+  })
+})
+
+describe('summary lifetime', () => {
+  it('is offered again shortly after, not later, and never after sign-out', async () => {
+    const { createAwaySummaryController, SUMMARY_RESUME_MS } = await import('../useAwaySummary')
+    let now = 1_000
+    let deliver: (summary: AwaySummary) => void = () => {}
+    const create = () =>
+      createAwaySummaryController({
+        now: () => now,
+        readLastSeenTick: () => 100,
+        readShown: () => false,
+        markShown: () => {},
+        fetchSummary: () => new Promise<AwaySummary>((resolve) => (deliver = resolve)),
+      })
+
+    const controller = create()
+    const pending = controller.onTick(140)
+    deliver(notable())
+    await pending
+    now += SUMMARY_RESUME_MS
+    controller.resume()
+    expect(controller.open.value).toBe(true)
+    now += 1
+    controller.resume()
+    expect(controller.open.value).toBe(false)
+
+    const signedOut = create()
+    const inFlight = signedOut.onTick(140)
+    signedOut.reset()
+    deliver(notable())
+    await inFlight
+    expect(signedOut.open.value).toBe(false)
+    expect(signedOut.summary.value).toBeNull()
   })
 })

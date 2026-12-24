@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { AWAY_MIN_TICKS, AWAY_SUMMARY_QUERY, hasNotableChange, parseLastSeenTick, shouldFetchAwaySummary, type AwaySummary } from '../awaySummary'
 
 function summary(overrides: Partial<AwaySummary> = {}): AwaySummary {
-  return { sinceTick: 100, currentTick: 140, ticksAway: 40, revenueUsd: 0, costsUsd: 0, netUsd: 0, loanPaymentsCount: 0, ...overrides }
+  return { sinceTick: 100, currentTick: 140, ticksAway: 40, revenueUsd: 0, costsUsd: 0, netUsd: 0, loanPaymentsCount: 0, emptyShops: [], ...overrides }
 }
 
 describe('AWAY_SUMMARY_QUERY', () => {
   it('asks the server for the window and every figure the modal shows', () => {
     expect(AWAY_SUMMARY_QUERY).toContain('awaySummary(sinceTick: $sinceTick)')
     expect(AWAY_SUMMARY_QUERY).toContain('$sinceTick: Long!')
-    for (const field of ['sinceTick', 'currentTick', 'ticksAway', 'revenueUsd', 'costsUsd', 'netUsd', 'loanPaymentsCount']) {
+    for (const field of ['sinceTick', 'currentTick', 'ticksAway', 'revenueUsd', 'costsUsd', 'netUsd', 'loanPaymentsCount', 'emptyShops', 'buildingId', 'buildingName']) {
       expect(AWAY_SUMMARY_QUERY).toContain(field)
     }
   })
@@ -63,5 +63,6 @@ describe('hasNotableChange', () => {
     expect(hasNotableChange(summary({ revenueUsd: 10 }))).toBe(true)
     expect(hasNotableChange(summary({ costsUsd: -10 }))).toBe(true)
     expect(hasNotableChange(summary({ loanPaymentsCount: 1 }))).toBe(true)
+    expect(hasNotableChange(summary({ emptyShops: [{ buildingId: 'shop-1', buildingName: 'Corner Shop' }] }))).toBe(true)
   })
 })

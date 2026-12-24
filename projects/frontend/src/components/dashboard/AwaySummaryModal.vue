@@ -20,8 +20,11 @@ watch(
   async (isOpen) => {
     if (!isOpen) return
     await nextTick()
-    continueButton.value?.focus()
+    // Without scrolling: on a short screen the figures at the top must stay in view.
+    continueButton.value?.focus({ preventScroll: true })
   },
+  // The dashboard can mount with the summary already open (coming back from a shop link); Escape needs the focus then too.
+  { immediate: true },
 )
 
 function money(amount: number): string {
@@ -42,7 +45,7 @@ function signedMoney(amount: number): string {
       @keydown.esc="emit('close')"
     >
       <div
-        class="away-summary-modal bg-card border border-divider rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden"
+        class="away-summary-modal bg-card border border-divider rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-labelledby="away-summary-title"
@@ -72,6 +75,17 @@ function signedMoney(amount: number): string {
             <dd class="m-0 text-sm font-semibold">{{ summary.loanPaymentsCount }}</dd>
           </div>
         </dl>
+
+        <div v-if="summary.emptyShops.length > 0" class="border-t border-divider px-6 py-4">
+          <h3 class="text-sm font-semibold">{{ t('awaySummary.emptyShops') }}</h3>
+          <ul class="mt-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+            <li v-for="shop in summary.emptyShops" :key="shop.buildingId">
+              <RouterLink :to="`/building/${shop.buildingId}`" class="text-sm text-brand hover:underline">
+                {{ shop.buildingName }}
+              </RouterLink>
+            </li>
+          </ul>
+        </div>
 
         <div class="flex justify-end px-6 pb-5">
           <button ref="continueButton" type="button" class="btn btn-primary" @click="emit('close')">{{ t('awaySummary.continue') }}</button>

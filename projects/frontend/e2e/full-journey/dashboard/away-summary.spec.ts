@@ -62,6 +62,25 @@ test.describe('Dashboard — while you were away', () => {
     expect(away.requests).toEqual([100])
   })
 
+  test('lists shops that ran out of stock and links to them', async ({ page }) => {
+    await openDashboard(page, {
+      lastSeenTick: 100,
+      summary: { ...SUMMARY, emptyShops: [{ buildingId: 'shop-empty', buildingName: 'Corner Shop' }] },
+    })
+
+    const dialog = page.getByRole('dialog', { name: 'While you were away' })
+    await expect(dialog).toBeVisible({ timeout: COLD_START_TIMEOUT })
+    await expect(dialog.getByText('Shops that ran out of a product')).toBeVisible()
+    await dialog.getByRole('link', { name: 'Corner Shop' }).click()
+    await expect(page).toHaveURL(/\/building\/shop-empty/)
+
+    // Still there on return, so the other shops are not lost; Continue dismisses it for good.
+    await page.goBack()
+    await expect(dialog.getByRole('button', { name: 'Continue' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+
   test('closes with Escape', async ({ page }) => {
     await openDashboard(page, { lastSeenTick: 100 })
 

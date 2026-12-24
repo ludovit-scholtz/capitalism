@@ -8,6 +8,7 @@ export interface MockAwaySummary {
   costsUsd: number
   netUsd: number
   loanPaymentsCount: number
+  emptyShops?: Array<{ buildingId: string; buildingName: string }>
 }
 
 export interface AwaySummaryMock {
@@ -30,7 +31,7 @@ export async function mockAwaySummary(page: Page, summary: MockAwaySummary): Pro
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ data: { awaySummary: summary } }),
+      body: JSON.stringify({ data: { awaySummary: { emptyShops: [], ...summary } } }),
     })
   })
   return mock

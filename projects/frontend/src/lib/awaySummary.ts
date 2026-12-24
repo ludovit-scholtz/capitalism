@@ -12,6 +12,8 @@ export interface AwaySummary {
   costsUsd: number
   netUsd: number
   loanPaymentsCount: number
+  /** Shops where a product sold out during the absence. */
+  emptyShops: Array<{ buildingId: string; buildingName: string }>
 }
 
 export const AWAY_SUMMARY_QUERY = `
@@ -24,6 +26,10 @@ export const AWAY_SUMMARY_QUERY = `
       costsUsd
       netUsd
       loanPaymentsCount
+      emptyShops {
+        buildingId
+        buildingName
+      }
     }
   }
 `
@@ -49,5 +55,5 @@ export function shouldFetchAwaySummary(options: { lastSeenTick: number | null; c
 
 /** A summary where nothing happened is not shown: an empty modal is noise. */
 export function hasNotableChange(summary: AwaySummary): boolean {
-  return summary.revenueUsd !== 0 || summary.costsUsd !== 0 || summary.loanPaymentsCount > 0
+  return summary.revenueUsd !== 0 || summary.costsUsd !== 0 || summary.loanPaymentsCount > 0 || summary.emptyShops.length > 0
 }

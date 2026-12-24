@@ -10,7 +10,11 @@ import {
   type AwaySummary,
 } from '@/lib/awaySummary'
 
+/** An unclosed summary is offered again on return to the dashboard only this long; later its figures are old news. */
+export const SUMMARY_RESUME_MS = 5 * 60_000
+
 export interface AwaySummaryDependencies {
+  now?: () => number
   readLastSeenTick: () => number | null
   readShown: () => boolean
   markShown: () => void
@@ -21,6 +25,9 @@ export interface AwaySummaryDependencies {
 export function createAwaySummaryController(deps: AwaySummaryDependencies) {
   const summary = ref<AwaySummary | null>(null)
   const open = ref(false)
+  const now = deps.now ?? Date.now
+  let openedAt = 0
+  let generation = 0
 
   /** Call with every tick the dashboard sees; the first qualifying call of a session may open the summary. */
   async function onTick(tick: number): Promise<void> {
@@ -30,10 +37,13 @@ export function createAwaySummaryController(deps: AwaySummaryDependencies) {
 
     // Marked before the request so ticks arriving meanwhile cannot ask again.
     deps.markShown()
+    const startedIn = generation
     try {
       const result = await deps.fetchSummary(lastSeenTick)
+      if (startedIn !== generation) return // signed out meanwhile
       summary.value = result
       open.value = hasNotableChange(result)
+      openedAt = now()
     } catch {
       // The summary is a convenience; a failed read just means no modal this session.
     }
@@ -43,7 +53,19 @@ export function createAwaySummaryController(deps: AwaySummaryDependencies) {
     open.value = false
   }
 
-  return { summary, open, onTick, close }
+  /** Drops the figures too: a view still holding this controller must show nothing. */
+  function reset() {
+    generation++
+    open.value = false
+    summary.value = null
+  }
+
+  /** Call when the dashboard appears again. */
+  function resume() {
+    if (open.value && now() - openedAt > SUMMARY_RESUME_MS) close()
+  }
+
+  return { summary, open, onTick, close, reset, resume }
 }
 
 /**
@@ -113,14 +135,48 @@ export function useLastSeenTickRecorder(currentTick: Ref<number | null | undefin
   })
 }
 
-/** Opens the summary once per session when the player comes back after a while. */
-export function useAwaySummary(currentTick: Ref<number | null | undefined>) {
-  const controller = createAwaySummaryController({
+/**
+ * Keeps one controller alive while the dashboard comes and goes, so a summary the player has not closed (they followed one of
+ * its shop links) is still there on return. Another player signing in on the same tab starts with a fresh one.
+ */
+export function createControllerCache<T>(create: () => T) {
+  let cached: { owner: string | undefined; value: T } | null = null
+
+  // An owner that is not loaded yet is nobody in particular: the first known id claims the value.
+  const get = (owner: string | undefined): T => {
+    if (!cached || (owner && cached.owner && cached.owner !== owner)) cached = { owner, value: create() }
+    cached.owner ??= owner
+    return cached.value
+  }
+  const clear = () => {
+    cached = null
+  }
+
+  const peek = () => cached?.value
+
+  return Object.assign(get, { clear, peek })
+}
+
+const controllerFor = createControllerCache(() =>
+  createAwaySummaryController({
     readLastSeenTick: visitStartLastSeenTick,
     readShown: () => readStorage(() => sessionStorage, SHOWN_THIS_SESSION_KEY) === '1',
     markShown: () => writeStorage(() => sessionStorage, SHOWN_THIS_SESSION_KEY, '1'),
     fetchSummary: async (sinceTick) => (await gqlRequest<{ awaySummary: AwaySummary }>(AWAY_SUMMARY_QUERY, { sinceTick })).awaySummary,
-  })
+  }),
+)
+
+/** Call on sign-out, so the next player on this tab cannot be shown the previous one's summary. */
+export function forgetAwaySummary() {
+  controllerFor.peek()?.reset()
+  controllerFor.clear()
+}
+
+/** Opens the summary once per session when the player comes back after a while. */
+export function useAwaySummary(currentTick: Ref<number | null | undefined>, playerId: () => string | undefined) {
+  const controller = controllerFor(playerId())
+  controller.resume()
+  watch(playerId, (id) => void controllerFor(id))
 
   watch(
     currentTick,

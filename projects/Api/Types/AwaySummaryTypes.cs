@@ -15,4 +15,14 @@ public sealed class AwaySummaryResult
 
     public decimal NetUsd { get; set; }
     public int LoanPaymentsCount { get; set; }
+
+    /// <summary>The caller's shops where a sales unit sold in the window and has since run out of its product.</summary>
+    public List<AwayEmptyShop> EmptyShops { get; set; } = [];
+}
+
+/// <summary>A shop that ran out of a product while the player was away.</summary>
+public sealed class AwayEmptyShop
+{
+    public Guid BuildingId { get; set; }
+    public string BuildingName { get; set; } = string.Empty;
 }
