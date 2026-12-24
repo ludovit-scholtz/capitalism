@@ -303,7 +303,7 @@ public sealed partial class Query
 
         // The stock-sale tax reserve is collected at year end and cannot be spent before that.
         var reserve = await db.Players.AsNoTracking().Where(p => p.Id == playerId).Select(p => p.PersonalTaxReserve).FirstOrDefaultAsync();
-        return balance - reserve;
+        return Math.Max(0m, balance - reserve);
     }
 
     // ── Position claims helper ──────────────────────────────────────────────────

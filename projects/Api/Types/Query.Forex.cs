@@ -144,13 +144,14 @@ public sealed partial class Query
 
         var result = new List<CurrencyBalanceResult>
         {
-            new() { CurrencyCode = EurCurrencyCode, Balance = eurBalance }
+            new() { CurrencyCode = EurCurrencyCode, Balance = eurBalance, SpendableBalance = eurBalance }
         };
 
         result.AddRange(nonEurBalances.Select(b => new CurrencyBalanceResult
         {
             CurrencyCode = b.CurrencyCode,
-            Balance = b.Balance
+            Balance = b.Balance,
+            SpendableBalance = PersonalBankAccountService.GetSpendableBalance(player, b)
         }));
 
         return result;

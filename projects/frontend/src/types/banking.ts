@@ -214,6 +214,8 @@ export interface CurrencyBalance {
   currencyCode: string
   currencySymbol: string
   balance: number
+  /** Balance less any reserved tax. */
+  spendableBalance?: number
 }
 
 // ── Gold AMM types ────────────────────────────────────────────────────────────
@@ -393,6 +395,8 @@ export interface PlayerBankAccountSummary {
   currencyCode: string
   currencySymbol: string
   balance: number
+  /** Balance less any reserved tax. */
+  spendableBalance?: number
   alertMinBalanceThreshold: number | null
   companyId: string | null
   companyName: string | null

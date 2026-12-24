@@ -92,6 +92,29 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
             .SingleAsync(e => e.CompanyId == holder.CompanyId && e.Category == LedgerCategory.Dividend);
         Assert.Equal(received, row.Amount);
         Assert.NotNull(row.BankAccountId);
+        var paid = await db.LedgerEntries.AsNoTracking()
+            .SingleAsync(e => e.CompanyId == issuer.CompanyId && e.Category == LedgerCategory.Dividend);
+        Assert.True(paid.Amount < 0m);
+        Assert.Equal(issuer.TreasuryId, paid.BankAccountId);
+    }
+
+    [Fact]
+    public async Task ForexAccountLists_ReportSpendableBalanceWithoutTheTaxReserve()
+    {
+        var player = await SeedAsync();
+        await SetReserveAsync(player.PlayerId, 30_000m);
+
+        var result = await ExecuteAsync(player.Token,
+            "{ myBankAccounts { ownerType currencyCode balance spendableBalance } playerCurrencyBalances { currencyCode balance spendableBalance } }",
+            new { });
+
+        var data = result.GetProperty("data");
+        foreach (var list in new[] { "myBankAccounts", "playerCurrencyBalances" })
+        {
+            var wallet = data.GetProperty(list).EnumerateArray().Single(a => a.GetProperty("currencyCode").GetString() == "USD"
+                && (!a.TryGetProperty("ownerType", out var owner) || owner.GetString() == "PERSON"));
+            Assert.Equal(wallet.GetProperty("balance").GetDecimal() - 30_000m, wallet.GetProperty("spendableBalance").GetDecimal());
+        }
     }
 
     [Fact]

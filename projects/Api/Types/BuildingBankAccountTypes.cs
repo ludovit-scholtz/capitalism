@@ -153,6 +153,9 @@ public sealed class PlayerBankAccountSummary
     /// <summary>Current balance of the account.</summary>
     public decimal Balance { get; set; }
 
+    /// <summary>Balance that may be spent now: the personal tax reserve cannot. Filled by myBankAccounts only.</summary>
+    public decimal? SpendableBalance { get; set; }
+
     /// <summary>Optional low-balance notification threshold in account currency.</summary>
     public decimal? AlertMinBalanceThreshold { get; set; }
 

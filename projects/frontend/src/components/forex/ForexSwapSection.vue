@@ -138,9 +138,10 @@ const resolvedToCurrency = computed(() => {
 })
 
 const fromBalance = computed(() => {
-  if (props.hasBankAccounts && fromBankAccountId.value) return findAccountById(fromBankAccountId.value)?.balance ?? 0
-  const b = props.balances.find((b) => b.currencyCode === fromCurrency.value)
-  return b?.balance ?? 0
+  const source = props.hasBankAccounts && fromBankAccountId.value
+    ? findAccountById(fromBankAccountId.value)
+    : props.balances.find((b) => b.currencyCode === fromCurrency.value)
+  return source?.spendableBalance ?? source?.balance ?? 0
 })
 
 const fromSymbol = computed(() => {

@@ -146,18 +146,34 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(company.Id), totalPaid);
+            var payerAccounts = context.GetCompanyBankAccounts(company.Id);
+            var balancesBefore = payerAccounts.Select(account => (Account: account, account.Balance)).ToList();
+            CompanyBankingService.TryDebit(payerAccounts, totalPaid);
 
-            context.Db.LedgerEntries.Add(new LedgerEntry
+            // One row per debited account: the statement view filters by account.
+            var debits = balancesBefore
+                .Where(before => before.Balance != before.Account.Balance)
+                .Select(before => (AccountId: (Guid?)before.Account.Id, Amount: before.Balance - before.Account.Balance))
+                .ToList();
+            if (debits.Count == 0)
             {
-                Id = Guid.NewGuid(),
-                CompanyId = company.Id,
-                Category = LedgerCategory.Dividend,
-                Description = $"Dividend payout for game year {settledGameYear}",
-                Amount = -totalPaid,
-                RecordedAtTick = endTick,
-                RecordedAtUtc = DateTime.UtcNow,
-            });
+                debits.Add((null, totalPaid));
+            }
+
+            foreach (var (accountId, amount) in debits)
+            {
+                context.Db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = company.Id,
+                    BankAccountId = accountId,
+                    Category = LedgerCategory.Dividend,
+                    Description = $"Dividend payout for game year {settledGameYear}",
+                    Amount = -amount,
+                    RecordedAtTick = endTick,
+                    RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
         }
     }
 }

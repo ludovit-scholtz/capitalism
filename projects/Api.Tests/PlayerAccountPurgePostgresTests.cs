@@ -43,7 +43,11 @@ public sealed class PlayerAccountPurgePostgresTests
             // Another player's open buy order for the victim company's shares, with cash reserved.
             var onVictimStock = Order(victimCompany.Id, LimitOrderSide.Buy, other.Id, otherWallet.Id);
             onVictimStock.ReservedCashRemaining = 25m;
-            db.AddRange(victim, other, issuer, victimCompany, wallet, otherWallet, buy, sell, onVictimStock);
+            // An order the victim's company placed that settles on an account which survives the purge.
+            var byVictimCompany = Order(issuer.Id, LimitOrderSide.Sell, other.Id, otherWallet.Id);
+            byVictimCompany.OwnerPlayerId = null;
+            byVictimCompany.OwnerCompanyId = victimCompany.Id;
+            db.AddRange(victim, other, issuer, victimCompany, wallet, otherWallet, buy, sell, onVictimStock, byVictimCompany);
             db.LimitOrderExecutions.Add(new LimitOrderExecution
             {
                 Id = Guid.NewGuid(), CompanyId = issuer.Id, BuyOrderId = buy.Id, SellOrderId = sell.Id,

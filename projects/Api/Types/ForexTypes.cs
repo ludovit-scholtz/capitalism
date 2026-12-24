@@ -100,6 +100,9 @@ public sealed class CurrencyBalanceResult
 
     /// <summary>Current balance in this currency.</summary>
     public decimal Balance { get; set; }
+
+    /// <summary>Balance that may be spent now: the personal tax reserve cannot.</summary>
+    public decimal SpendableBalance { get; set; }
 }
 
 /// <summary>A single recorded forex trade shown in the player's trade history.</summary>

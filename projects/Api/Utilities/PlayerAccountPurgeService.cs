@@ -57,6 +57,8 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
 
         await TransferBanksToGovernmentAsync(bankBuildings, companyIds, governmentCompanyId, cancellationToken);
         await DestroyNonBankBuildingsAsync(nonBankBuildingIds, cancellationToken);
+        // Before any account is removed: EF refuses to delete an account that a tracked order still points at.
+        await RemoveLimitOrdersAsync(player.Id, companyIds, cancellationToken);
         await RemoveCompanyScopedDataAsync(companyIds, cancellationToken);
 
         await RemovePersonalAccountsAsync(player.Id, cancellationToken);
@@ -85,44 +87,41 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             .Where(account => account.PlayerId == playerId && account.CompanyId == null)
             .ToListAsync(cancellationToken);
         ReleaseFromBankTotals(accounts);
-        await RemoveLimitOrdersSettledOnAsync(accounts, cancellationToken);
         db.BankAccounts.RemoveRange(accounts);
     }
 
     /// <summary>
-    /// Limit orders (and their executions) restrict deleting the account they settle on, so they go first.
+    /// Removes every limit order (and its executions) the purge would leave broken: placed by the player or their
+    /// companies, for a purged company's shares, or settled on a deleted account. Orders restrict deleting that account.
+    /// Cash still reserved returns to the settlement account unless the account is deleted too.
     /// </summary>
-    private async Task RemoveLimitOrdersSettledOnAsync(IReadOnlyCollection<BankAccount> accounts, CancellationToken cancellationToken)
+    private async Task RemoveLimitOrdersAsync(Guid playerId, IReadOnlySet<Guid> companyIds, CancellationToken cancellationToken)
     {
-        var accountIds = accounts.Select(account => account.Id).ToList();
-        var orders = await db.LimitOrders
-            .Where(order => accountIds.Contains(order.SettlementBankAccountId))
+        // Every account of the player or their companies is deleted, except those just handed to the government
+        // (their tracked owner has already changed, so the check happens in memory).
+        var ownedAccounts = await db.BankAccounts
+            .Where(account => account.PlayerId == playerId
+                || (account.CompanyId != null && companyIds.Contains(account.CompanyId.Value)))
             .ToListAsync(cancellationToken);
-        await RemoveLimitOrdersAsync(orders, cancellationToken);
-    }
-
-    /// <summary>
-    /// Other players' orders for the purged companies' shares go too; cash still reserved on them returns to its account.
-    /// </summary>
-    private async Task RemoveLimitOrdersOnStockOfAsync(IReadOnlySet<Guid> companyIds, CancellationToken cancellationToken)
-    {
+        var deletedAccountIds = ownedAccounts
+            .Where(account => account.CompanyId is { } owner ? companyIds.Contains(owner) : account.PlayerId == playerId)
+            .Select(account => account.Id)
+            .ToList();
         var orders = await db.LimitOrders
             .Include(order => order.SettlementBankAccount)
-            .Where(order => companyIds.Contains(order.CompanyId))
+            .Where(order => order.OwnerPlayerId == playerId
+                || (order.OwnerCompanyId != null && companyIds.Contains(order.OwnerCompanyId.Value))
+                || companyIds.Contains(order.CompanyId)
+                || deletedAccountIds.Contains(order.SettlementBankAccountId))
             .ToListAsync(cancellationToken);
-        foreach (var order in orders.Where(o => o.ReservedCashRemaining > 0m))
-        {
-            order.SettlementBankAccount.Balance += order.ReservedCashRemaining;
-        }
-
-        await RemoveLimitOrdersAsync(orders, cancellationToken);
-    }
-
-    private async Task RemoveLimitOrdersAsync(IReadOnlyCollection<LimitOrder> orders, CancellationToken cancellationToken)
-    {
         if (orders.Count == 0)
         {
             return;
+        }
+
+        foreach (var order in orders.Where(o => o.ReservedCashRemaining > 0m && !deletedAccountIds.Contains(o.SettlementBankAccountId)))
+        {
+            order.SettlementBankAccount.Balance += order.ReservedCashRemaining;
         }
 
         var orderIds = orders.Select(order => order.Id).ToList();
@@ -316,8 +315,6 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         // but their tracked owner has changed, so filter again in memory to keep them.
         var companyAccounts = loadedAccounts.Where(account => companyIds.Contains(account.CompanyId!.Value)).ToList();
         ReleaseFromBankTotals(companyAccounts);
-        await RemoveLimitOrdersOnStockOfAsync(companyIds, cancellationToken);
-        await RemoveLimitOrdersSettledOnAsync(companyAccounts, cancellationToken);
         db.BankAccounts.RemoveRange(companyAccounts);
     }
 }
