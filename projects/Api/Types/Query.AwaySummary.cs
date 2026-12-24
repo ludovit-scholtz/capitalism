@@ -1,4 +1,5 @@
 using Api.Data;
+using Api.Data.Entities;
 using Api.Engine.Campaign;
 using Api.Security;
 using Api.Utilities;
@@ -10,8 +11,8 @@ namespace Api.Types;
 public sealed partial class Query
 {
     /// <summary>
-    /// Revenue, running costs and loan payments of the signed-in player's own companies since <paramref name="sinceTick"/> (#602).
-    /// Auth decision: [Authorize], always the caller's own ledger (no company or player argument, so there is no foreign-owner case).
+    /// Revenue, running costs, loan payments and emptied shops of the signed-in player's own companies since <paramref name="sinceTick"/> (#602).
+    /// Auth decision: [Authorize], always the caller's own ledger and shops (no company or player argument, so there is no foreign-owner case).
     /// The tick is only a window start supplied by the client; it is clamped to [now - 30 days, now] and cannot reach other
     /// players' data. Read-only.
     /// </summary>
@@ -49,6 +50,31 @@ public sealed partial class Query
             CostsUsd = decimal.Round(totals.CostsUsd, 2),
             NetUsd = decimal.Round(totals.NetUsd, 2),
             LoanPaymentsCount = totals.LoanPaymentsCount,
+            EmptyShops = await GetShopsEmptiedSinceAsync(db, userId, fromTick, ct),
         };
+    }
+
+    /// <summary>
+    /// A sales unit that sold after <paramref name="fromTick"/> and holds nothing now ran empty during the absence; one that
+    /// was already empty when the player left sold nothing since, so it is not listed.
+    /// </summary>
+    private static async Task<List<AwayEmptyShop>> GetShopsEmptiedSinceAsync(AppDbContext db, Guid userId, long fromTick, CancellationToken ct)
+    {
+        var shops = await db.BuildingUnits
+            .AsNoTracking()
+            .Where(unit => unit.UnitType == UnitType.PublicSales
+                && unit.Building.Company.PlayerId == userId
+                && unit.Building.DestroyedAtUtc == null
+                && db.PublicSalesRecords.Any(sale => sale.BuildingUnitId == unit.Id && sale.Tick > fromTick && sale.QuantitySold > 0m)
+                && !db.Inventories.Any(stock => stock.BuildingUnitId == unit.Id && stock.Quantity > 0m))
+            .Select(unit => new { unit.BuildingId, unit.Building.Name })
+            .Distinct()
+            .ToListAsync(ct);
+
+        return shops
+            .OrderBy(shop => shop.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(shop => shop.BuildingId)
+            .Select(shop => new AwayEmptyShop { BuildingId = shop.BuildingId, BuildingName = shop.Name })
+            .ToList();
     }
 }

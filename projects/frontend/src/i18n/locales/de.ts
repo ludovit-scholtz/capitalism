@@ -3321,6 +3321,7 @@ export default {
     costs: 'Laufende Kosten',
     net: 'Nettoergebnis',
     loanPayments: 'Geleistete Kreditraten',
+    emptyShops: 'Geschäfte ohne Warenbestand',
     continue: 'Weiter',
   },
   advisor: {

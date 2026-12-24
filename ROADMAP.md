@@ -23,7 +23,6 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 ### First-week campaign
 
 - [ ] **Announce the campaign (#666).** A master-server admin publishes the news entry (en/sk/de) for the goal strip, the advisor card and the away summary.
-- [ ] **Out-of-stock shops in the away summary.** Show which shops ran empty while the player was away, with a link to each building; today only the advisor card covers this.
 
 ### Flutter app
 

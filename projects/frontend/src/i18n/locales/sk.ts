@@ -3309,6 +3309,7 @@ export default {
     costs: 'Prevádzkové náklady',
     net: 'Čistý výsledok',
     loanPayments: 'Uhradené splátky pôžičiek',
+    emptyShops: 'Obchody, ktorým došiel tovar',
     continue: 'Pokračovať',
   },
   advisor: {

@@ -4,7 +4,7 @@ import type { AwaySummary } from '@/lib/awaySummary'
 vi.mock('@/lib/graphql', () => ({ gqlRequest: vi.fn() }))
 
 function notable(): AwaySummary {
-  return { sinceTick: 100, currentTick: 140, ticksAway: 40, revenueUsd: 18_000, costsUsd: -3_000, netUsd: 15_000, loanPaymentsCount: 2 }
+  return { sinceTick: 100, currentTick: 140, ticksAway: 40, revenueUsd: 18_000, costsUsd: -3_000, netUsd: 15_000, loanPaymentsCount: 2, emptyShops: [] }
 }
 
 async function setup(options: { lastSeen: number | null; shown?: boolean; summary?: AwaySummary | Error }) {

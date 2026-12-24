@@ -13,7 +13,7 @@ public sealed class AwaySummaryTests
     private const string AwayQuery = """
         query($sinceTick: Long!) {
           awaySummary(sinceTick: $sinceTick) {
-            sinceTick currentTick ticksAway revenueUsd costsUsd netUsd loanPaymentsCount
+            sinceTick currentTick ticksAway revenueUsd costsUsd netUsd loanPaymentsCount emptyShops { buildingId buildingName }
           }
         }
         """;
@@ -122,6 +122,50 @@ public sealed class AwaySummaryTests
             Description = "away test", Amount = amount, RecordedAtTick = tick, RecordedAtUtc = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>A shop with one sales unit that last sold on <paramref name="soldTick"/> and holds <paramref name="stock"/>.</summary>
+    private static async Task<Guid> AddShopAsync(ApiWebApplicationFactory factory, Seeded p, string name, long soldTick, decimal stock)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var city = await db.Cities.OrderBy(c => c.Name).FirstAsync();
+        var product = await db.ProductTypes.OrderBy(t => t.Name).FirstAsync();
+        var shop = new Building
+        {
+            Id = Guid.NewGuid(), CompanyId = p.CompanyId, CityId = city.Id, Type = BuildingType.SalesShop, Name = name, BuiltAtUtc = DateTime.UtcNow,
+        };
+        var unit = new BuildingUnit { Id = Guid.NewGuid(), BuildingId = shop.Id, UnitType = UnitType.PublicSales, ProductTypeId = product.Id };
+        db.Buildings.Add(shop);
+        db.BuildingUnits.Add(unit);
+        db.PublicSalesRecords.Add(new PublicSalesRecord
+        {
+            Id = Guid.NewGuid(), BuildingUnitId = unit.Id, BuildingId = shop.Id, CompanyId = p.CompanyId, CityId = city.Id,
+            ProductTypeId = product.Id, Tick = soldTick, QuantitySold = 1m,
+        });
+        db.Inventories.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Quantity = stock });
+        await db.SaveChangesAsync();
+        return shop.Id;
+    }
+
+    [Fact]
+    public async Task AwaySummary_ListsOnlyOwnShopsThatRanEmptyDuringTheAbsence()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var mine = await SeedPlayerAsync(factory, client);
+        var theirs = await SeedPlayerAsync(factory, client);
+        await SetTickAsync(factory, 100);
+        var emptied = await AddShopAsync(factory, mine, "Emptied", soldTick: 80, stock: 0m);
+        await AddShopAsync(factory, mine, "Still stocked", soldTick: 80, stock: 5m);
+        await AddShopAsync(factory, mine, "Empty before leaving", soldTick: 50, stock: 0m);
+        await AddShopAsync(factory, theirs, "Foreign", soldTick: 80, stock: 0m);
+
+        var result = await TestHelpers.ExecuteGraphQlAsync(client, AwayQuery, new { sinceTick = 60 }, mine.Token);
+
+        var shop = Assert.Single(result.GetProperty("data").GetProperty("awaySummary").GetProperty("emptyShops").EnumerateArray());
+        Assert.Equal(emptied, shop.GetProperty("buildingId").GetGuid());
+        Assert.Equal("Emptied", shop.GetProperty("buildingName").GetString());
     }
 
     [Fact]

@@ -73,6 +73,17 @@ function signedMoney(amount: number): string {
           </div>
         </dl>
 
+        <div v-if="summary.emptyShops.length > 0" class="border-t border-divider px-6 py-4">
+          <h3 class="text-sm font-semibold">{{ t('awaySummary.emptyShops') }}</h3>
+          <ul class="mt-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+            <li v-for="shop in summary.emptyShops" :key="shop.buildingId">
+              <RouterLink :to="`/building/${shop.buildingId}`" class="text-sm text-brand hover:underline" @click="emit('close')">
+                {{ shop.buildingName }}
+              </RouterLink>
+            </li>
+          </ul>
+        </div>
+
         <div class="flex justify-end px-6 pb-5">
           <button ref="continueButton" type="button" class="btn btn-primary" @click="emit('close')">{{ t('awaySummary.continue') }}</button>
         </div>
