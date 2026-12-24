@@ -58,6 +58,35 @@ public sealed partial class EconomyInvariantTests
         await db.SaveChangesAsync();
 
         Assert.Empty(await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline));
+
+        // A record with no matching money: a dividend for a player who has no account and was never credited.
+        var unpaid = Guid.NewGuid();
+        db.DividendPayments.Add(new DividendPayment { Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), RecipientPlayerId = unpaid, TotalAmount = 5m });
+        await db.SaveChangesAsync();
+
+        var violations = await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline);
+
+        Assert.Contains(violations, v => v.StartsWith("PERSONAL_MONEY_NOT_CONSERVED") && v.Contains(unpaid.ToString()));
+    }
+
+    [Fact]
+    public async Task Checker_AllowsDepositAndClosedAccountsBesideTheWallet()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var playerId = Guid.NewGuid();
+        var wallet = NewAccount(null, "EUR", 0m);
+        var deposit = NewAccount(null, "EUR", 0m);
+        deposit.BankBuildingId = Guid.NewGuid();
+        var closed = NewAccount(null, "EUR", 0m);
+        closed.ClosedAtUtc = DateTime.UtcNow;
+        wallet.PlayerId = deposit.PlayerId = closed.PlayerId = playerId;
+        db.BankAccounts.AddRange(wallet, deposit, closed);
+        await db.SaveChangesAsync();
+        var baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
+
+        Assert.Empty(await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline));
     }
 
     [Fact]

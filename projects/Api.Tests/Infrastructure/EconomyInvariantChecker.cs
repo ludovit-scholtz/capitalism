@@ -157,8 +157,8 @@ internal static class EconomyInvariantChecker
     /// <summary>
     /// For every player and currency, the change in personal money since <paramref name="baseline"/> equals what the
     /// records explain: personal share sales minus purchases, plus dividends received (all in USD).
-    /// Founder contributions, personal forex, gold swaps, stock limit-order reservations and refunds, and the year-end
-    /// personal tax leave no record that separates them here, so a run that performs one of them must extend this check first.
+    /// Founder contributions, personal forex, gold swaps, stock limit-order reservations and refunds, personal bank
+    /// deposits and their interest, and the year-end personal tax leave no record that separates them here, so a run that performs one of them must extend this check first.
     /// </summary>
     public static async Task<List<string>> CheckPersonalConservationAsync(AppDbContext db, EconomySnapshot baseline)
     {
@@ -195,13 +195,18 @@ internal static class EconomyInvariantChecker
         }
 
         // The per-currency totals above cannot see an account that was deleted while empty, or money moved between
-        // two accounts of one player: no account may vanish, and a player has at most one account per currency.
+        // two accounts of one player: no account may vanish, and a player has at most one open wallet account per currency
+        // (bank deposits and closed accounts may legitimately share it).
         var accounts = await PersonalAccounts(db)
-            .Select(a => new { a.Id, PlayerId = a.PlayerId!.Value, a.CurrencyCode })
+            .Select(a => new { a.Id })
             .ToListAsync();
         violations.AddRange(baseline.PersonalAccountIds.Except(accounts.Select(a => a.Id))
             .Select(id => $"PERSONAL_ACCOUNT_REMOVED account={id}"));
-        violations.AddRange(accounts.GroupBy(a => (a.PlayerId, a.CurrencyCode))
+        violations.AddRange((await PersonalAccounts(db)
+                .Where(a => a.BankBuildingId == null && a.ClosedAtUtc == null)
+                .Select(a => new { PlayerId = a.PlayerId!.Value, a.CurrencyCode })
+                .ToListAsync())
+            .GroupBy(a => (a.PlayerId, a.CurrencyCode))
             .Where(g => g.Count() > 1)
             .Select(g => $"PERSONAL_ACCOUNT_DUPLICATE player={g.Key.PlayerId} currency={g.Key.CurrencyCode}"));
 
