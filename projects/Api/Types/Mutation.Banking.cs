@@ -167,7 +167,9 @@ public sealed partial class Mutation
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage("You already have an active bank account in this bank. Use forex transfer to fund it.")
+                    .SetMessage(isCompanyDepositor
+                        ? "You already have an active bank account in this bank. Use forex transfer to fund it."
+                        : "You already have an active bank account in this bank.")
                     .SetCode("ACCOUNT_ALREADY_EXISTS")
                     .Build());
         }
@@ -261,6 +263,12 @@ public sealed partial class Mutation
         };
 
         db.BankAccounts.Add(deposit);
+
+        // Money only moves out of a personal deposit, so the player also gets a wallet that can receive this currency.
+        if (depositorPlayer is not null)
+        {
+            await PersonalBankAccountService.EnsureTrackedAccountAsync(db, depositorPlayer.Id, cityCurrencyCode);
+        }
 
         if (input.Amount > 0m && depositorCompany is not null)
         {

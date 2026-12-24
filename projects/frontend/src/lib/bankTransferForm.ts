@@ -22,9 +22,13 @@ export function resetBankTransferDraftAfterSuccess(): BankTransferDraftState {
   }
 }
 
+/** A deposit the player holds personally. Money can be moved out of it, never into it. */
+export function isPersonalDeposit(account: PlayerBankAccountSummary): boolean {
+  return account.ownerType === 'PERSON' && account.isDepositAccount
+}
+
 /**
- * Accounts money can be moved to: another account in the same currency. The server rejects
- * transfers into a personal deposit, so those are not offered.
+ * Accounts money can be moved to: another account in the same currency.
  */
 export function getTransferDestinations(
   accounts: PlayerBankAccountSummary[],
@@ -35,6 +39,6 @@ export function getTransferDestinations(
     (account) =>
       account.id !== from.id &&
       account.currencyCode === from.currencyCode &&
-      !(account.ownerType === 'PERSON' && account.isDepositAccount),
+      !isPersonalDeposit(account),
   )
 }

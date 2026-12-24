@@ -26,42 +26,46 @@ public sealed class PersonalDepositTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WalletCanBeCreatedBesideADeposit_WhichStaysOutOfTheBalanceList()
+    public async Task OpeningADeposit_AlsoCreatesAWallet_AndOnlyTheWalletIsListed()
     {
-        var (token, _, depositId) = await OpenDepositAsync();
+        var (token, playerId, depositId) = await OpenDepositAsync();
+        var walletId = await WalletIdAsync(playerId);
         await SetBalanceAsync(depositId, 500m);
+        await SetBalanceAsync(walletId, 20m);
 
-        var created = await ExecuteAsync(token,
-            "mutation($input: CreatePersonalBankAccountInput!) { createPersonalBankAccount(input: $input) { account { id balance } } }",
-            new { input = new { currencyCode = "EUR" } });
-
-        var wallet = created.GetProperty("data").GetProperty("createPersonalBankAccount").GetProperty("account");
-        Assert.NotEqual(depositId, wallet.GetProperty("id").GetGuid());
         var list = await ExecuteAsync(token, "{ playerCurrencyBalances { currencyCode balance } }", new { });
-        var row = Assert.Single(list.GetProperty("data").GetProperty("playerCurrencyBalances").EnumerateArray());
-        Assert.Equal("USD", row.GetProperty("currencyCode").GetString());
+
+        var rows = list.GetProperty("data").GetProperty("playerCurrencyBalances").EnumerateArray().ToList();
+        Assert.Equal(["USD", "EUR"], rows.Select(r => r.GetProperty("currencyCode").GetString()));
+        Assert.Equal(20m, rows[1].GetProperty("balance").GetDecimal());
     }
 
     [Fact]
-    public async Task Transfer_OutOfADepositIsAllowed_IntoOneIsRejected()
+    public async Task Money_MovesOutOfADeposit_NeverIntoIt()
     {
         var (token, playerId, depositId) = await OpenDepositAsync();
+        var walletId = await WalletIdAsync(playerId);
         await SetBalanceAsync(depositId, 500m);
-        await ExecuteAsync(token,
-            "mutation($input: CreatePersonalBankAccountInput!) { createPersonalBankAccount(input: $input) { account { id } } }",
-            new { input = new { currencyCode = "EUR" } });
-        Guid walletId;
-        await using (var scope = _factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            walletId = (await db.BankAccounts.SingleAsync(a => a.PlayerId == playerId && a.CurrencyCode == "EUR" && a.BankBuildingId == null)).Id;
-        }
 
         var outOf = await TransferAsync(token, depositId, walletId, 200m);
         var into = await TransferAsync(token, walletId, depositId, 50m);
+        var swapped = await ExecuteAsync(token,
+            "mutation($input: ExecuteForexSwapInput!) { executeForexSwap(input: $input) { toAmount } }",
+            new { input = new { fromCurrencyCode = "USD", toCurrencyCode = "EUR", amount = 10m, toBankAccountId = depositId } });
 
         Assert.False(outOf.TryGetProperty("errors", out var errors), $"Unexpected: {errors}");
-        Assert.Equal("DEPOSIT_TRANSFER_NOT_SUPPORTED", into.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString());
+        Assert.Equal("DEPOSIT_TRANSFER_NOT_SUPPORTED", ErrorCode(into));
+        Assert.Equal("DEPOSIT_TRANSFER_NOT_SUPPORTED", ErrorCode(swapped));
+    }
+
+    private static string? ErrorCode(JsonElement result)
+        => result.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString();
+
+    private async Task<Guid> WalletIdAsync(Guid playerId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return (await db.BankAccounts.SingleAsync(a => a.PlayerId == playerId && a.CurrencyCode == "EUR" && a.BankBuildingId == null)).Id;
     }
 
     [Fact]

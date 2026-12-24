@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { gqlRequest } from '@/lib/graphql'
 import BankAccountSelector from '@/components/banking/BankAccountSelector.vue'
 import ForexBankAccountSelector from '@/components/forex/ForexBankAccountSelector.vue'
+import { isPersonalDeposit } from '@/lib/bankTransferForm'
 import type { City, FxRate, ForexQuote, ForexTradeResult, CurrencyBalance, PlayerBankAccountSummary } from '@/types'
 
 const props = defineProps<{
@@ -106,15 +107,18 @@ function findAccountById(id: string): PlayerBankAccountSummary | undefined {
   return props.contextScopedBankAccounts.find((a) => a.id === id)
 }
 
+const destinationAccounts = computed(() => props.contextScopedBankAccounts.filter((account) => !isPersonalDeposit(account)))
+
 function ensureScopedAccountSelections() {
   const accounts = props.contextScopedBankAccounts
   if (!accounts.some((account) => account.id === fromBankAccountId.value)) {
     const firstEur = accounts.find((account) => account.currencyCode === 'EUR')
     fromBankAccountId.value = firstEur?.id ?? accounts[0]?.id ?? ''
   }
-  if (!accounts.some((account) => account.id === toBankAccountId.value) || toBankAccountId.value === fromBankAccountId.value) {
-    const firstCzk = accounts.find((account) => account.currencyCode === 'CZK' && account.id !== fromBankAccountId.value)
-    const firstDifferent = accounts.find((account) => account.id !== fromBankAccountId.value)
+  const destinations = destinationAccounts.value
+  if (!destinations.some((account) => account.id === toBankAccountId.value) || toBankAccountId.value === fromBankAccountId.value) {
+    const firstCzk = destinations.find((account) => account.currencyCode === 'CZK' && account.id !== fromBankAccountId.value)
+    const firstDifferent = destinations.find((account) => account.id !== fromBankAccountId.value)
     toBankAccountId.value = firstCzk?.id ?? firstDifferent?.id ?? ''
   }
 }
@@ -324,7 +328,7 @@ function swapCurrencies() {
       <div class="grid grid-cols-[1fr_2fr] gap-4 items-start">
         <div class="flex flex-col gap-1">
           <template v-if="hasBankAccounts">
-            <ForexBankAccountSelector v-model="toBankAccountId" :accounts="contextScopedBankAccounts" :label="t('forex.destAccount')" id="to-bank-account" @update:model-value="() => { quote = null; showConfirm = false }" />
+            <ForexBankAccountSelector v-model="toBankAccountId" :accounts="destinationAccounts" :label="t('forex.destAccount')" id="to-bank-account" @update:model-value="() => { quote = null; showConfirm = false }" />
           </template>
           <template v-else>
             <BankAccountSelector v-model="toCurrency" :balances="toBalances" :label="t('forex.targetCurrency')" id="to-currency" @update:model-value="() => { quote = null; showConfirm = false }" />

@@ -253,8 +253,9 @@ public sealed partial class Query
             });
         }
 
-        // These movements belong to the wallet. None of them ever touched a deposit at a bank.
-        if (personalAccount.BankBuildingId is not null)
+        // These movements are all in the USD wallet. None touched a deposit or a wallet in another currency.
+        if (personalAccount.BankBuildingId is not null
+            || !string.Equals(personalAccount.CurrencyCode, PersonalBankAccountService.SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase))
         {
             movementEntries.Clear();
         }

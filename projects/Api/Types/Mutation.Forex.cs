@@ -158,6 +158,9 @@ public sealed partial class Mutation
                 if (!string.Equals(toAccount.CurrencyCode, toCode, StringComparison.OrdinalIgnoreCase))
                     throw new GraphQLException(ErrorBuilder.New().SetMessage($"Destination bank account currency ({toAccount.CurrencyCode}) does not match the requested to-currency ({toCode}).").SetCode("CURRENCY_MISMATCH").Build());
 
+                if (toAccount.CompanyId is null && toAccount.BankBuildingId is not null)
+                    throw new GraphQLException(ErrorBuilder.New().SetMessage("Money cannot be swapped into a personal deposit account.").SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED").Build());
+
                 toAccount.Balance += toAmount;
                 toCompanyAccount = toAccount.CompanyId.HasValue ? toAccount : null;
             }

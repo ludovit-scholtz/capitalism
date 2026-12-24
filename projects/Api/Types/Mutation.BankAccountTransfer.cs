@@ -108,8 +108,8 @@ public sealed partial class Mutation
                         .Build());
             }
 
-            // Money moved into a personal deposit would skip the tax reserve and earn interest from a bank that never
-            // receives it. Deposits can only be transferred out of.
+            // Money moved into a personal deposit would skip the tax reserve, and the bank would never receive it.
+            // Personal deposits can only be transferred out of.
             if (toAccount.BankBuildingId is not null)
             {
                 throw new GraphQLException(
