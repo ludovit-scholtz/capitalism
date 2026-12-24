@@ -55,40 +55,63 @@ public sealed partial class Query
     }
 
     /// <summary>
-    /// A sales unit ran out during the absence when it sold at least one unit after <paramref name="fromTick"/>, has less
-    /// than one unit left and nothing has arrived lately. One unit is the line because sales take a share of what is left
-    /// and never reach exactly zero; a unit that was already empty at departure cannot have sold that much since, and a
-    /// thinly but steadily supplied one still receives stock. Sales made for a previous owner do not count, and a unit
-    /// configured for an item is judged on that item only.
+    /// A sales unit ran out of an item during the absence when it sold at least one unit of it after
+    /// <paramref name="fromTick"/>, has less than one unit left and none has arrived lately. One unit is the line because
+    /// sales take a share of what is left and never reach exactly zero; a unit that was already empty at departure cannot
+    /// have sold that much since, and a thinly but steadily supplied one still receives stock. Sales made for a previous
+    /// owner do not count, and a unit configured for an item is judged on that item only.
     /// </summary>
-    private static async Task<List<AwayEmptyShop>> GetShopsEmptiedSinceAsync(
+    internal static async Task<List<AwayEmptyShop>> GetShopsEmptiedSinceAsync(
         AppDbContext db, Guid userId, long fromTick, long currentTick, CancellationToken ct)
     {
         const int supplyLookbackTicks = 3;
-        var shops = await db.BuildingUnits
+        var ownUnits = db.BuildingUnits.Where(unit => unit.UnitType == UnitType.PublicSales
+            && unit.Building.Company.PlayerId == userId
+            && unit.Building.DestroyedAtUtc == null);
+
+        // What each unit sold, item by item: an unconfigured unit can carry several.
+        var sold = await db.PublicSalesRecords
             .AsNoTracking()
-            .Where(unit => unit.UnitType == UnitType.PublicSales
-                && unit.Building.Company.PlayerId == userId
-                && unit.Building.DestroyedAtUtc == null
-                && db.PublicSalesRecords
-                    .Where(sale => sale.BuildingUnitId == unit.Id && sale.Tick > fromTick && sale.Company.PlayerId == userId
-                        && (unit.ProductTypeId == null || sale.ProductTypeId == unit.ProductTypeId)
-                        && (unit.ResourceTypeId == null || sale.ResourceTypeId == unit.ResourceTypeId))
-                    .Sum(sale => (decimal?)sale.QuantitySold) >= 1m
-                && (db.Inventories
-                    .Where(stock => stock.BuildingUnitId == unit.Id
-                        && (unit.ProductTypeId == null || stock.ProductTypeId == unit.ProductTypeId)
-                        && (unit.ResourceTypeId == null || stock.ResourceTypeId == unit.ResourceTypeId))
-                    .Sum(stock => (decimal?)stock.Quantity) ?? 0m) < 1m
-                && !db.BuildingUnitResourceHistories.Any(history => history.BuildingUnitId == unit.Id
-                    && history.Tick > currentTick - supplyLookbackTicks && history.InflowQuantity > 0m
-                    && (unit.ProductTypeId == null || history.ProductTypeId == unit.ProductTypeId)
-                    && (unit.ResourceTypeId == null || history.ResourceTypeId == unit.ResourceTypeId)))
-            .Select(unit => new { unit.BuildingId, unit.Building.Name })
-            .Distinct()
+            .Where(sale => sale.Tick > fromTick && sale.Company.PlayerId == userId)
+            .Join(ownUnits, sale => sale.BuildingUnitId, unit => unit.Id, (sale, unit) => new { sale, unit })
+            .Where(row => (row.unit.ProductTypeId == null || row.sale.ProductTypeId == row.unit.ProductTypeId)
+                && (row.unit.ResourceTypeId == null || row.sale.ResourceTypeId == row.unit.ResourceTypeId))
+            .GroupBy(row => new
+            {
+                row.unit.Id, row.unit.BuildingId, row.unit.Building.Name, row.sale.ProductTypeId, row.sale.ResourceTypeId,
+            })
+            .Select(group => new { group.Key, Quantity = group.Sum(row => row.sale.QuantitySold) })
             .ToListAsync(ct);
 
-        return shops
+        var sellers = sold.Where(item => item.Quantity >= 1m).Select(item => item.Key).ToList();
+        if (sellers.Count == 0)
+        {
+            return [];
+        }
+
+        var unitIds = sellers.Select(seller => seller.Id).Distinct().ToList();
+        var stocks = await db.Inventories
+            .AsNoTracking()
+            .Where(stock => stock.BuildingUnitId != null && unitIds.Contains(stock.BuildingUnitId.Value))
+            .Select(stock => new { UnitId = stock.BuildingUnitId!.Value, stock.ProductTypeId, stock.ResourceTypeId, stock.Quantity })
+            .ToListAsync(ct);
+        var supplied = (await db.BuildingUnitResourceHistories
+                .AsNoTracking()
+                .Where(history => unitIds.Contains(history.BuildingUnitId)
+                    && history.Tick > currentTick - supplyLookbackTicks && history.InflowQuantity > 0m)
+                .Select(history => new { history.BuildingUnitId, history.ProductTypeId, history.ResourceTypeId })
+                .ToListAsync(ct))
+            .Select(history => (history.BuildingUnitId, history.ProductTypeId, history.ResourceTypeId))
+            .ToHashSet();
+        var left = stocks
+            .GroupBy(stock => (stock.UnitId, stock.ProductTypeId, stock.ResourceTypeId))
+            .ToDictionary(group => group.Key, group => group.Sum(stock => stock.Quantity));
+
+        return sellers
+            .Where(seller => left.GetValueOrDefault((seller.Id, seller.ProductTypeId, seller.ResourceTypeId)) < 1m
+                && !supplied.Contains((seller.Id, seller.ProductTypeId, seller.ResourceTypeId)))
+            .Select(seller => (seller.BuildingId, seller.Name))
+            .Distinct()
             .OrderBy(shop => shop.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(shop => shop.BuildingId)
             .Select(shop => new AwayEmptyShop { BuildingId = shop.BuildingId, BuildingName = shop.Name })

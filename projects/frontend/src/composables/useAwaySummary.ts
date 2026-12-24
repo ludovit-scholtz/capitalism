@@ -43,7 +43,13 @@ export function createAwaySummaryController(deps: AwaySummaryDependencies) {
     open.value = false
   }
 
-  return { summary, open, onTick, close }
+  /** Drops the figures too: a view still holding this controller must show nothing. */
+  function reset() {
+    open.value = false
+    summary.value = null
+  }
+
+  return { summary, open, onTick, close, reset }
 }
 
 /**
@@ -130,7 +136,9 @@ export function createControllerCache<T>(create: () => T) {
     cached = null
   }
 
-  return Object.assign(get, { clear })
+  const peek = () => cached?.value
+
+  return Object.assign(get, { clear, peek })
 }
 
 const controllerFor = createControllerCache(() =>
@@ -144,6 +152,7 @@ const controllerFor = createControllerCache(() =>
 
 /** Call on sign-out, so the next player on this tab cannot be shown the previous one's summary. */
 export function forgetAwaySummary() {
+  controllerFor.peek()?.reset()
   controllerFor.clear()
 }
 

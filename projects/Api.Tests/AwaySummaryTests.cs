@@ -126,7 +126,7 @@ public sealed class AwaySummaryTests
 
     /// <summary>A shop with one sales unit that last sold on <paramref name="soldTick"/> and holds <paramref name="stock"/>.</summary>
     private static async Task<Guid> AddShopAsync(ApiWebApplicationFactory factory, Seeded p, string name, long soldTick, decimal stock, Guid? soldByCompanyId = null, bool soldOtherProduct = false,
-        decimal sold = 5m, long? suppliedTick = null, bool unconfigured = false)
+        decimal sold = 5m, long? suppliedTick = null, bool unconfigured = false, decimal otherItemStock = 0m)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -146,6 +146,14 @@ public sealed class AwaySummaryTests
             ProductTypeId = products[soldOtherProduct ? 1 : 0].Id, Tick = soldTick, QuantitySold = sold,
         });
         db.Inventories.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Quantity = stock });
+        if (otherItemStock > 0m)
+        {
+            db.Inventories.Add(new Inventory
+            {
+                Id = Guid.NewGuid(), BuildingId = shop.Id, BuildingUnitId = unit.Id, ProductTypeId = products[1].Id, Quantity = otherItemStock,
+            });
+        }
+
         if (suppliedTick is long tick)
         {
             db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
@@ -171,7 +179,7 @@ public sealed class AwaySummaryTests
         await AddShopAsync(factory, mine, "Sold by the previous owner", soldTick: 80, stock: 0m, soldByCompanyId: theirs.CompanyId);
         await AddShopAsync(factory, mine, "Selling leftovers", soldTick: 80, stock: 0.4m, sold: 0.2m); // was empty at departure
         await AddShopAsync(factory, mine, "Thinly supplied", soldTick: 100, stock: 0.6m, suppliedTick: 99);
-        var unconfigured = await AddShopAsync(factory, mine, "Unconfigured", soldTick: 80, stock: 0m, unconfigured: true);
+        var unconfigured = await AddShopAsync(factory, mine, "Unconfigured", soldTick: 80, stock: 0m, unconfigured: true, otherItemStock: 5m);
         await AddShopAsync(factory, mine, "Still stocked", soldTick: 80, stock: 5m);
         await AddShopAsync(factory, mine, "Empty before leaving", soldTick: 50, stock: 0m);
         await AddShopAsync(factory, theirs, "Foreign", soldTick: 80, stock: 0m);
