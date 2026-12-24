@@ -17,4 +17,10 @@ The `Checker_Detects*` tests prove each invariant fails on a deliberately corrup
 
 `SellingADefaultedLoansCollateral_SettlesTheLienAndKeepsInvariants` covers the collateral-sale interaction (#607): a borrower sells the pledged building of a defaulted loan, the lien is settled from the proceeds and the invariants are checked. An Active or Overdue lien blocks the sale with `BUILDING_LOCKED_AS_COLLATERAL` before settlement runs, so only a defaulted lien reaches the settlement code.
 
-`CheckPersonalAccountsUntouchedAsync` is the global leak detector (#607): the generated actions only move company money, so no personal (player-owned, non-government) account may change or disappear during a run. Company and government money are covered by the per-company ledger conservation check; a full cross-currency mint/burn ledger is not defined, because forex swaps and the public stock market legitimately change totals per currency.
+Money outside company accounts is covered too (#607):
+
+5. **Personal conservation** - per player and currency, the change in personal balances equals share sales minus purchases plus dividends from the records (the generator trades shares with personal accounts). Founder contributions, personal forex, gold swaps and the year-end personal tax are not explained yet, so add them to the check before adding one of those actions.
+6. **Government accounts** - no generated action pays or charges one, so none may change.
+7. **Owned accounts** - every account belongs to a company, a player or the government.
+
+There is deliberately no single minted-minus-burned total: sales, share trades with the public float and forex create and destroy money by design and have no mint register, so conservation is checked per owner against that owner's records.

@@ -44,4 +44,33 @@ public sealed partial class EconomyInvariantTests
 
         return await TradeAsync("sellShares", "SellSharesInput", forceBuyThenSell ? shares : 1m);
     }
+
+    /// <summary>
+    /// A player buys shares with their personal USD account and sells them back, so money moves through a personal account
+    /// and <see cref="Infrastructure.EconomyInvariantChecker.CheckPersonalConservationAsync"/> has something to explain.
+    /// </summary>
+    private static async Task<string?> RandomPersonStockTradeAsync(HttpClient client, World world, Random rng, bool forceBuyThenSell)
+    {
+        var buyerIdx = rng.Next(world.Players.Count);
+        var issuer = world.Players[(buyerIdx + 1 + rng.Next(world.Players.Count - 1)) % world.Players.Count];
+        var buyer = world.Players[buyerIdx];
+        var shares = 1m + rng.Next(0, 5);
+
+        async Task<string?> TradeAsync(string mutation, string input, decimal count) => DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            $"mutation($input: {input}!) {{ {mutation}(input: $input) {{ __typename }} }}",
+            new { input = new { companyId = issuer.CompanyId, shareCount = count, tradeAccountType = "PERSON" } },
+            buyer.Token));
+
+        if (forceBuyThenSell || rng.Next(2) == 0)
+        {
+            var bought = await TradeAsync("buyShares", "BuySharesInput", shares);
+            if (bought is not null || !forceBuyThenSell)
+            {
+                return bought;
+            }
+        }
+
+        return await TradeAsync("sellShares", "SellSharesInput", forceBuyThenSell ? shares : 1m);
+    }
 }

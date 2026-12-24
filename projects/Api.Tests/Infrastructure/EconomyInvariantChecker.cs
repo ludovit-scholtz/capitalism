@@ -4,13 +4,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Api.Tests.Infrastructure;
 
 /// <summary>
-/// Point-in-time view of each company's total bank balance and the ledger rows that already existed,
+/// Point-in-time view of every owner's money and of the records that already existed,
 /// used to check conservation between checkpoints.
 /// </summary>
 internal sealed record EconomySnapshot(
     IReadOnlyDictionary<Guid, decimal> CompanyBalances,
     HashSet<Guid> KnownLedgerEntryIds,
-    IReadOnlyDictionary<Guid, decimal> PersonalAccountBalances);
+    IReadOnlyDictionary<(Guid PlayerId, string Currency), decimal> PersonalBalances,
+    HashSet<Guid> KnownPersonTradeIds,
+    HashSet<Guid> KnownDividendPaymentIds,
+    IReadOnlyDictionary<Guid, decimal> GovernmentBalances);
 
 /// <summary>
 /// Economy-wide invariants asserted by <see cref="EconomyInvariantTests"/>. Each check returns
@@ -26,12 +29,30 @@ internal static class EconomyInvariantChecker
             .Select(g => new { g.Key, Total = g.Sum(a => a.Balance) })
             .ToListAsync();
         var ledgerIds = await db.LedgerEntries.AsNoTracking().Select(e => e.Id).ToListAsync();
-        var personal = await db.BankAccounts.AsNoTracking()
-            .Where(a => a.CompanyId == null && a.PlayerId != null && !a.IsGovernmentAccount)
-            .Select(a => new { a.Id, a.Balance })
-            .ToListAsync();
-        return new EconomySnapshot(balances.ToDictionary(t => t.Key, t => t.Total), ledgerIds.ToHashSet(), personal.ToDictionary(a => a.Id, a => a.Balance));
+        var personTradeIds = await db.PersonTradeRecords.AsNoTracking().Select(t => t.Id).ToListAsync();
+        var dividendIds = await db.DividendPayments.AsNoTracking().Select(d => d.Id).ToListAsync();
+        return new EconomySnapshot(
+            balances.ToDictionary(t => t.Key, t => t.Total),
+            ledgerIds.ToHashSet(),
+            await PersonalBalancesAsync(db),
+            personTradeIds.ToHashSet(),
+            dividendIds.ToHashSet(),
+            await GovernmentBalancesAsync(db));
     }
+
+    private static async Task<Dictionary<(Guid, string), decimal>> PersonalBalancesAsync(AppDbContext db)
+    {
+        var accounts = await db.BankAccounts.AsNoTracking()
+            .Where(a => a.CompanyId == null && a.PlayerId != null && !a.IsGovernmentAccount)
+            .Select(a => new { PlayerId = a.PlayerId!.Value, a.CurrencyCode, a.Balance })
+            .ToListAsync();
+        return accounts.GroupBy(a => (a.PlayerId, a.CurrencyCode)).ToDictionary(g => g.Key, g => g.Sum(a => a.Balance));
+    }
+
+    private static Task<Dictionary<Guid, decimal>> GovernmentBalancesAsync(AppDbContext db)
+        => db.BankAccounts.AsNoTracking()
+            .Where(a => a.IsGovernmentAccount)
+            .ToDictionaryAsync(a => a.Id, a => a.Balance);
 
     /// <summary>Runs every invariant; <paramref name="baseline"/> enables the conservation check.</summary>
     public static async Task<List<string>> CheckAllAsync(AppDbContext db, EconomySnapshot? baseline = null)
@@ -40,10 +61,12 @@ internal static class EconomyInvariantChecker
         violations.AddRange(await CheckNoNegativeBalancesAsync(db));
         violations.AddRange(await CheckBuildingOwnershipAsync(db));
         violations.AddRange(await CheckLedgerMatchedAsync(db));
+        violations.AddRange(await CheckEveryAccountHasAnOwnerAsync(db));
         if (baseline is not null)
         {
             violations.AddRange(await CheckMoneyConservationAsync(db, baseline));
-            violations.AddRange(await CheckPersonalAccountsUntouchedAsync(db, baseline));
+            violations.AddRange(await CheckPersonalConservationAsync(db, baseline));
+            violations.AddRange(await CheckGovernmentAccountsUntouchedAsync(db, baseline));
         }
 
         return violations;
@@ -110,39 +133,71 @@ internal static class EconomyInvariantChecker
     }
 
     /// <summary>
-    /// Global leak detector for the money the per-company ledger check cannot see: personal (player-owned, non-government) accounts. A personal account that changes, disappears or appears during a run is a violation.
-    /// The generated actions only move company money, so no personal account may change; a change means a company flow minted or
-    /// burned money into a player's pocket, or an account was created or removed behind the ledger.
+    /// Money in an account with no company, player or government owner would escape every conservation check.
     /// </summary>
-    public static async Task<List<string>> CheckPersonalAccountsUntouchedAsync(AppDbContext db, EconomySnapshot baseline)
+    public static async Task<List<string>> CheckEveryAccountHasAnOwnerAsync(AppDbContext db)
     {
-        var current = await db.BankAccounts.AsNoTracking()
-            .Where(a => a.CompanyId == null && a.PlayerId != null && !a.IsGovernmentAccount)
+        var ownerless = await db.BankAccounts.AsNoTracking()
+            .Where(a => a.CompanyId == null && a.PlayerId == null && !a.IsGovernmentAccount)
             .Select(a => new { a.Id, a.Balance })
-            .ToDictionaryAsync(a => a.Id, a => a.Balance);
+            .ToListAsync();
+        return ownerless.Select(a => $"OWNERLESS_ACCOUNT account={a.Id} balance={a.Balance}").ToList();
+    }
+
+    /// <summary>
+    /// For every player and currency, the change in personal money since <paramref name="baseline"/> equals what the
+    /// records explain: personal share sales minus purchases, plus dividends received (all in USD).
+    /// Founder contributions, personal forex, gold swaps and the year-end personal tax leave no record that separates
+    /// them here, so a run that performs one of them must extend this check first.
+    /// </summary>
+    public static async Task<List<string>> CheckPersonalConservationAsync(AppDbContext db, EconomySnapshot baseline)
+    {
+        var trades = (await db.PersonTradeRecords.AsNoTracking()
+                .Select(t => new { t.Id, t.PlayerId, t.Direction, t.TotalValue })
+                .ToListAsync())
+            .Where(t => !baseline.KnownPersonTradeIds.Contains(t.Id));
+        var dividends = (await db.DividendPayments.AsNoTracking()
+                .Where(d => d.RecipientPlayerId != null)
+                .Select(d => new { d.Id, PlayerId = d.RecipientPlayerId!.Value, d.TotalAmount })
+                .ToListAsync())
+            .Where(d => !baseline.KnownDividendPaymentIds.Contains(d.Id));
+        var explained = trades
+            .Select(t => (t.PlayerId, Amount: t.Direction == "SELL" ? t.TotalValue : -t.TotalValue))
+            .Concat(dividends.Select(d => (d.PlayerId, Amount: d.TotalAmount)))
+            .GroupBy(x => x.PlayerId)
+            .ToDictionary(g => (g.Key, "USD"), g => g.Sum(x => x.Amount));
+
+        var current = await PersonalBalancesAsync(db);
         var violations = new List<string>();
-        violations.AddRange(current.Keys
-            .Where(id => !baseline.PersonalAccountBalances.ContainsKey(id))
-            .Select(id => $"PERSONAL_ACCOUNT_CREATED account={id} balance={current[id]}"));
-        foreach (var (accountId, balanceBefore) in baseline.PersonalAccountBalances)
+        foreach (var key in current.Keys.Union(baseline.PersonalBalances.Keys).Union(explained.Keys))
         {
-            if (!current.TryGetValue(accountId, out var balanceNow))
+            var actual = current.GetValueOrDefault(key) - baseline.PersonalBalances.GetValueOrDefault(key);
+            var expected = explained.GetValueOrDefault(key);
+            if (actual != expected)
             {
-                violations.Add($"PERSONAL_ACCOUNT_REMOVED account={accountId} balanceBefore={balanceBefore}");
-            }
-            else if (balanceNow != balanceBefore)
-            {
-                violations.Add($"PERSONAL_ACCOUNT_CHANGED account={accountId} before={balanceBefore} after={balanceNow}");
+                violations.Add($"PERSONAL_MONEY_NOT_CONSERVED player={key.Item1} currency={key.Item2} balanceDelta={actual} recordDelta={expected}");
             }
         }
 
         return violations;
     }
 
+    /// <summary>No action in the generator pays or charges a government account, so none may change, appear or disappear.</summary>
+    public static async Task<List<string>> CheckGovernmentAccountsUntouchedAsync(AppDbContext db, EconomySnapshot baseline)
+    {
+        var current = await GovernmentBalancesAsync(db);
+        return current.Keys.Union(baseline.GovernmentBalances.Keys)
+            .Where(id => !current.TryGetValue(id, out var now)
+                || !baseline.GovernmentBalances.TryGetValue(id, out var before)
+                || now != before)
+            .Select(id => $"GOVERNMENT_ACCOUNT_CHANGED account={id} before={baseline.GovernmentBalances.GetValueOrDefault(id)} after={current.GetValueOrDefault(id)}")
+            .ToList();
+    }
+
     /// <summary>
     /// For every company, the change in the total of its bank balances since <paramref name="baseline"/>
     /// equals the sum of its ledger entries recorded since then: no company gains or loses money
-    /// without a visible bank-statement row. Only company-owned accounts are covered: player-owned and government accounts have no ledger and are not part of this check.
+    /// without a visible bank-statement row. Only company-owned accounts are covered: player-owned and government accounts have no ledger and are covered by the two checks above.
     /// </summary>
     public static async Task<List<string>> CheckMoneyConservationAsync(AppDbContext db, EconomySnapshot baseline)
     {

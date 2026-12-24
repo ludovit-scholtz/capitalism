@@ -1,6 +1,6 @@
 using Api.Data;
+using Api.Data.Entities;
 using Api.Tests.Infrastructure;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Api.Tests;
@@ -20,22 +20,65 @@ public sealed partial class EconomyInvariantTests
         db.BankAccounts.AddRange(personal, gone);
         await db.SaveChangesAsync();
         var baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
-        Assert.Empty(await EconomyInvariantChecker.CheckPersonalAccountsUntouchedAsync(db, baseline));
+        Assert.Empty(await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline));
 
-        personal.Balance += 1m; // money appears in a player's pocket without any company ledger row
+        personal.Balance += 1m; // money appears in a player's pocket without any record
         db.BankAccounts.Remove(gone);
-        await db.SaveChangesAsync();
-
-        var violations = await EconomyInvariantChecker.CheckPersonalAccountsUntouchedAsync(db, baseline);
-        Assert.Contains(violations, v => v.StartsWith("PERSONAL_ACCOUNT_CHANGED") && v.Contains(personal.Id.ToString()));
-        Assert.Contains(violations, v => v.StartsWith("PERSONAL_ACCOUNT_REMOVED") && v.Contains(gone.Id.ToString()));
-
         var created = NewAccount(null, "EUR", 5m);
         created.PlayerId = Guid.NewGuid();
         db.BankAccounts.Add(created);
         await db.SaveChangesAsync();
-        // The full invariant run (not only the single check) reports it.
+
+        // The full invariant run (not only the single check) reports all three.
         var all = await EconomyInvariantChecker.CheckAllAsync(db, baseline);
-        Assert.Contains(all, v => v.StartsWith("PERSONAL_ACCOUNT_CREATED") && v.Contains(created.Id.ToString()));
+        foreach (var playerId in new[] { personal.PlayerId, gone.PlayerId, created.PlayerId })
+        {
+            Assert.Contains(all, v => v.StartsWith("PERSONAL_MONEY_NOT_CONSERVED") && v.Contains(playerId.ToString()!));
+        }
+    }
+
+    [Fact]
+    public async Task Checker_ExplainsPersonalMoneyByTradeAndDividendRecords()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = NewAccount(null, "USD", 1_000m);
+        account.PlayerId = Guid.NewGuid();
+        db.BankAccounts.Add(account);
+        await db.SaveChangesAsync();
+        var baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
+
+        account.Balance += -100m + 40m + 7m;
+        db.PersonTradeRecords.AddRange(
+            new PersonTradeRecord { Id = Guid.NewGuid(), PlayerId = account.PlayerId.Value, CompanyId = Guid.NewGuid(), Direction = "BUY", TotalValue = 100m },
+            new PersonTradeRecord { Id = Guid.NewGuid(), PlayerId = account.PlayerId.Value, CompanyId = Guid.NewGuid(), Direction = "SELL", TotalValue = 40m });
+        db.DividendPayments.Add(new DividendPayment { Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), RecipientPlayerId = account.PlayerId, TotalAmount = 7m });
+        await db.SaveChangesAsync();
+
+        Assert.Empty(await EconomyInvariantChecker.CheckPersonalConservationAsync(db, baseline));
+    }
+
+    [Fact]
+    public async Task Checker_DetectsChangedGovernmentAndOwnerlessAccounts()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var government = NewAccount(null, "EUR", 0m);
+        government.IsGovernmentAccount = true;
+        db.BankAccounts.Add(government);
+        await db.SaveChangesAsync();
+        var baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
+
+        government.Balance += 3m;
+        var ownerless = NewAccount(null, "EUR", 9m);
+        db.BankAccounts.Add(ownerless);
+        await db.SaveChangesAsync();
+
+        var all = await EconomyInvariantChecker.CheckAllAsync(db, baseline);
+
+        Assert.Contains(all, v => v.StartsWith("GOVERNMENT_ACCOUNT_CHANGED") && v.Contains(government.Id.ToString()));
+        Assert.Contains(all, v => v.StartsWith("OWNERLESS_ACCOUNT") && v.Contains(ownerless.Id.ToString()));
     }
 }
