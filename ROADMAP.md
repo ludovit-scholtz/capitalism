@@ -15,6 +15,7 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **500-line limit, tests (#596).** 86 test files are on the allow-list. Split `GraphQlIntegrationTests.cs` (39,089 lines), `building-detail.spec.ts` (24,516) and `mock-api.ts` (12,287) by feature, so shards balance better and parallel work conflicts less.
 - [ ] **Decide the tick performance target (#646).** Full scale takes about 16 s against a literal 1 s goal. Choose between a budget relative to the tick interval and a persistent in-memory world, and decide whether per-sale ledger rows may be aggregated.
 - [ ] **Make the tick benchmark catch regressions.** The CI budget is 12,000 ms while recent nightly averages were about 0.9 to 1.8 s, so a sevenfold slowdown can pass. Tighten it, and add media houses, bank loans and deposits, trade routes and contracts to the world.
+- [ ] **Invariant suite gaps.** Exercise a game-year boundary (dividends, personal tax), personal forex, gold swaps, founder contributions, stock limit orders and government-account flows, teaching the checker to explain each one.
 - [ ] **Multi-account abuse detection.** The admin dashboard flags only cross-player loans and equity stakes of 20% or more. Add shared IP/device clusters, one-way money funnels and referral loops, with evidence links and an audit-logged "reviewed" state.
 
 ### First-week campaign

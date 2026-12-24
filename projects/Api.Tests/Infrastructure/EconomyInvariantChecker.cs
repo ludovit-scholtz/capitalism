@@ -1,4 +1,6 @@
 using Api.Data;
+using Api.Data.Entities;
+using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Tests.Infrastructure;
@@ -51,7 +53,7 @@ internal static class EconomyInvariantChecker
 
     private static Task<Dictionary<Guid, decimal>> GovernmentBalancesAsync(AppDbContext db)
         => db.BankAccounts.AsNoTracking()
-            .Where(a => a.IsGovernmentAccount)
+            .Where(a => a.IsGovernmentAccount && a.CompanyId == null)
             .ToDictionaryAsync(a => a.Id, a => a.Balance);
 
     /// <summary>Runs every invariant; <paramref name="baseline"/> enables the conservation check.</summary>
@@ -147,8 +149,8 @@ internal static class EconomyInvariantChecker
     /// <summary>
     /// For every player and currency, the change in personal money since <paramref name="baseline"/> equals what the
     /// records explain: personal share sales minus purchases, plus dividends received (all in USD).
-    /// Founder contributions, personal forex, gold swaps and the year-end personal tax leave no record that separates
-    /// them here, so a run that performs one of them must extend this check first.
+    /// Founder contributions, personal forex, gold swaps, stock limit-order reservations and refunds, and the year-end
+    /// personal tax leave no record that separates them here, so a run that performs one of them must extend this check first.
     /// </summary>
     public static async Task<List<string>> CheckPersonalConservationAsync(AppDbContext db, EconomySnapshot baseline)
     {
@@ -162,10 +164,15 @@ internal static class EconomyInvariantChecker
                 .ToListAsync())
             .Where(d => !baseline.KnownDividendPaymentIds.Contains(d.Id));
         var explained = trades
-            .Select(t => (t.PlayerId, Amount: t.Direction == "SELL" ? t.TotalValue : -t.TotalValue))
+            .Select(t => (t.PlayerId, Amount: t.Direction switch
+            {
+                TradeDirection.Sell => t.TotalValue,
+                TradeDirection.Buy => -t.TotalValue,
+                _ => throw new InvalidOperationException($"Unknown trade direction '{t.Direction}' on trade {t.Id}."),
+            }))
             .Concat(dividends.Select(d => (d.PlayerId, Amount: d.TotalAmount)))
             .GroupBy(x => x.PlayerId)
-            .ToDictionary(g => (g.Key, "USD"), g => g.Sum(x => x.Amount));
+            .ToDictionary(g => (g.Key, PersonalBankAccountService.SettlementCurrencyCode), g => g.Sum(x => x.Amount));
 
         var current = await PersonalBalancesAsync(db);
         var violations = new List<string>();
@@ -182,16 +189,23 @@ internal static class EconomyInvariantChecker
         return violations;
     }
 
-    /// <summary>No action in the generator pays or charges a government account, so none may change, appear or disappear.</summary>
+    /// <summary>
+    /// No action in the generator pays or charges a government account, so none may change, appear or disappear.
+    /// Company-owned accounts that are also flagged as government (left by an account purge) are covered by the company check.
+    /// </summary>
     public static async Task<List<string>> CheckGovernmentAccountsUntouchedAsync(AppDbContext db, EconomySnapshot baseline)
     {
         var current = await GovernmentBalancesAsync(db);
-        return current.Keys.Union(baseline.GovernmentBalances.Keys)
-            .Where(id => !current.TryGetValue(id, out var now)
-                || !baseline.GovernmentBalances.TryGetValue(id, out var before)
-                || now != before)
-            .Select(id => $"GOVERNMENT_ACCOUNT_CHANGED account={id} before={baseline.GovernmentBalances.GetValueOrDefault(id)} after={current.GetValueOrDefault(id)}")
-            .ToList();
+        var before = baseline.GovernmentBalances;
+        var violations = new List<string>();
+        violations.AddRange(current.Keys.Except(before.Keys)
+            .Select(id => $"GOVERNMENT_ACCOUNT_CREATED account={id} balance={current[id]}"));
+        violations.AddRange(before.Keys.Except(current.Keys)
+            .Select(id => $"GOVERNMENT_ACCOUNT_REMOVED account={id} balanceBefore={before[id]}"));
+        violations.AddRange(current.Keys.Intersect(before.Keys)
+            .Where(id => current[id] != before[id])
+            .Select(id => $"GOVERNMENT_ACCOUNT_CHANGED account={id} before={before[id]} after={current[id]}"));
+        return violations;
     }
 
     /// <summary>
