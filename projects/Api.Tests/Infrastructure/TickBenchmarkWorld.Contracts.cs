@@ -21,7 +21,8 @@ internal static partial class TickBenchmarkWorld
         AppDbContext db, TickBenchmarkScale scale, int seed, IReadOnlyList<City> cities, ProductType product)
     {
         Guid Company(int p) => DeterministicGuid(seed, "company", p);
-        Guid Depot(int p) => DeterministicGuid(seed, "depot", p);
+        // Numbered after the generated buildings, so "the first factory by id" stays a production factory.
+        Guid Depot(int p) => DeterministicGuid(seed, "depot", scale.Buildings + p);
         Guid DepotUnit(int p, int u) => DeterministicGuid(seed, "depotun", p * 3 + u);
 
         // Contract and trade goods are a product no factory or shop handles, so the receiving units never fill up.
@@ -145,7 +146,7 @@ internal static partial class TickBenchmarkWorld
     /// </summary>
     public static async Task AssertContractsDidWorkAsync(AppDbContext db)
     {
-        var lastTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultAsync();
+        var lastTick = await db.GameStates.AsNoTracking().OrderBy(state => state.Id).Select(state => state.CurrentTick).FirstOrDefaultAsync();
         var rows = await db.LedgerEntries.AsNoTracking().Select(entry => new { entry.RecordedAtTick, entry.Category }).Distinct().ToListAsync();
         string[] expected =
         [

@@ -78,14 +78,13 @@ public sealed class TickPerformancePostgresBenchmarkTests(ITestOutputHelper outp
                 output.WriteLine($"Measured tick {i + 1}: {tick.LastTotalMs} ms ({slowest})");
             }
 
-            await using (var checkScope = factory.Services.CreateAsyncScope())
-            {
-                await TickBenchmarkWorld.AssertContractsDidWorkAsync(checkScope.ServiceProvider.GetRequiredService<AppDbContext>());
-            }
-
             var summary = recorder.Summarize();
             var medianMs = totals.Order().ElementAt(totals.Count / 2);
-            output.WriteLine($"PostgreSQL scale: {scale.Players} players, {scale.Buildings} buildings, {scale.Units} units");
+            await using (var sizeScope = factory.Services.CreateAsyncScope())
+            {
+                var sizeDb = sizeScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                output.WriteLine($"PostgreSQL scale: {scale.Players} players, {await sizeDb.Buildings.CountAsync()} buildings, {await sizeDb.BuildingUnits.CountAsync()} units");
+            }
             output.WriteLine($"Measured {summary.SampledTicks} ticks: avg {summary.AverageTotalMs:F0} ms, median {medianMs} ms, max {summary.MaxTotalMs} ms");
             foreach (var phase in summary.Phases.Take(20))
             {
@@ -101,12 +100,17 @@ public sealed class TickPerformancePostgresBenchmarkTests(ITestOutputHelper outp
                 output.WriteLine($"Ledger rows written in tick {lastTick}: {rows.Sum(r => r.Count)} ({string.Join(", ", rows.OrderByDescending(r => r.Count).Take(8).Select(r => $"{r.Category}={r.Count}"))})");
             }
 
+            await using (var checkScope = factory.Services.CreateAsyncScope())
+            {
+                await TickBenchmarkWorld.AssertContractsDidWorkAsync(checkScope.ServiceProvider.GetRequiredService<AppDbContext>());
+            }
+
             if (long.TryParse(Environment.GetEnvironmentVariable("TICK_BENCH_BUDGET_MS"), out var budgetMs))
             {
                 Assert.True(medianMs <= budgetMs, $"Median tick {medianMs} ms exceeds {budgetMs} ms on PostgreSQL.");
-                // The median alone would pass a phase that is very slow only on some ticks. The slowest is left out: it follows seeding.
-                var secondSlowestMs = totals.Order().ElementAt(totals.Count - 2);
-                Assert.True(secondSlowestMs <= 2 * budgetMs, $"Second slowest tick {secondSlowestMs} ms exceeds {2 * budgetMs} ms on PostgreSQL.");
+                // The median alone would pass a phase that is very slow only on some ticks. The first is left out: it follows seeding.
+                var slowestMs = totals.Skip(1).Max();
+                Assert.True(slowestMs <= 2 * budgetMs, $"A tick took {slowestMs} ms, over {2 * budgetMs} ms on PostgreSQL.");
             }
             else
             {
