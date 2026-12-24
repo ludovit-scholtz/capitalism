@@ -106,7 +106,8 @@ class _BankTransferSectionState extends State<BankTransferSection> {
     if (_error != null) {
       return Column(children: [Text(_error!), const SizedBox(height: 8), OutlinedButton(onPressed: _load, child: const Text('Try again'))]);
     }
-    if (_accounts.length < 2) {
+    final hasDestination = _accounts.any((to) => !to.isPersonalDeposit && _accounts.any((from) => from.id != to.id && from.currencyCode == to.currencyCode));
+    if (!hasDestination) {
       return const Text('You need at least two bank accounts to transfer funds.');
     }
 

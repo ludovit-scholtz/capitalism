@@ -58,6 +58,24 @@ public sealed class PersonalDepositTests : IAsyncLifetime
         Assert.Equal("DEPOSIT_TRANSFER_NOT_SUPPORTED", ErrorCode(swapped));
     }
 
+    [Fact]
+    public async Task ADepositOpenedWithoutAWallet_GetsOneHoldingItsMoneyAtStartup()
+    {
+        var (_, playerId, depositId) = await OpenDepositAsync();
+        await SetBalanceAsync(depositId, 500m);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.BankAccounts.Remove(await db.BankAccounts.SingleAsync(a => a.PlayerId == playerId && a.CurrencyCode == "EUR" && a.BankBuildingId == null));
+        await db.SaveChangesAsync();
+
+        await AppDbInitializer.EnsureWalletsForPersonalDepositsAsync(db);
+        await AppDbInitializer.EnsureWalletsForPersonalDepositsAsync(db);
+
+        var accounts = await db.BankAccounts.AsNoTracking().Where(a => a.PlayerId == playerId && a.CurrencyCode == "EUR").ToListAsync();
+        Assert.Equal(500m, accounts.Single(a => a.BankBuildingId == null).Balance);
+        Assert.Equal(0m, accounts.Single(a => a.Id == depositId).Balance);
+    }
+
     private static string? ErrorCode(JsonElement result)
         => result.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString();
 

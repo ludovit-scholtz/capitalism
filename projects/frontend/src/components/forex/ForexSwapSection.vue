@@ -250,7 +250,7 @@ async function executeSwap() {
 function cancelQuote() { stopCountdown(); showConfirm.value = false; quote.value = null }
 
 function swapCurrencies() {
-  if (props.hasBankAccounts) { const tmp = fromBankAccountId.value; fromBankAccountId.value = toBankAccountId.value; toBankAccountId.value = tmp }
+  if (props.hasBankAccounts) { const tmp = fromBankAccountId.value; fromBankAccountId.value = toBankAccountId.value; toBankAccountId.value = tmp; ensureScopedAccountSelections() }
   else { const tmp = fromCurrency.value; fromCurrency.value = toCurrency.value; toCurrency.value = tmp }
   quote.value = null; showConfirm.value = false; stopCountdown()
 }
