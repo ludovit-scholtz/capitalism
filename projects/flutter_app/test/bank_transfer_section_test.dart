@@ -23,7 +23,7 @@ void main() {
 
       await _pump(tester, service: service);
 
-      expect(find.text('You need at least two bank accounts to transfer funds.'), findsOneWidget);
+      expect(find.text('You need two bank accounts in the same currency to transfer funds.'), findsOneWidget);
     });
 
     testWidgets('shows an error state with Try again on load failure', (tester) async {

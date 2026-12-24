@@ -54,7 +54,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
       setState(() {
         _accounts = accounts;
         _fromAccountId ??= accounts.isNotEmpty ? accounts.first.id : null;
-        _toAccountId ??= accounts.length > 1 ? accounts[1].id : null;
+        _toAccountId ??= _destinationsFor(_fromAccountId).firstOrNull?.id;
         _loading = false;
       });
     } catch (_) {
@@ -64,6 +64,13 @@ class _BankTransferSectionState extends State<BankTransferSection> {
         _loading = false;
       });
     }
+  }
+
+  /// Other accounts in the source's currency that money can be moved into.
+  Iterable<BankAccountOption> _destinationsFor(String? fromId) {
+    final from = _accounts.where((a) => a.id == fromId).firstOrNull;
+    if (from == null) return const [];
+    return _accounts.where((a) => a.id != from.id && !a.isPersonalDeposit && a.currencyCode == from.currencyCode);
   }
 
   Future<void> _submitTransfer() async {
@@ -106,8 +113,9 @@ class _BankTransferSectionState extends State<BankTransferSection> {
     if (_error != null) {
       return Column(children: [Text(_error!), const SizedBox(height: 8), OutlinedButton(onPressed: _load, child: const Text('Try again'))]);
     }
-    if (_accounts.length < 2) {
-      return const Text('You need at least two bank accounts to transfer funds.');
+    final hasDestination = _accounts.any((from) => _destinationsFor(from.id).isNotEmpty);
+    if (!hasDestination) {
+      return const Text('You need two bank accounts in the same currency to transfer funds.');
     }
 
     return Column(
@@ -118,15 +126,22 @@ class _BankTransferSectionState extends State<BankTransferSection> {
           initialValue: _fromAccountId,
           decoration: const InputDecoration(labelText: 'From account'),
           items: [for (final account in _accounts) DropdownMenuItem(value: account.id, child: Text('${account.accountNumber} (${account.currencyCode}) · ${account.balance.toStringAsFixed(2)}'))],
-          onChanged: (value) => setState(() => _fromAccountId = value),
+          onChanged: (value) => setState(() {
+            _fromAccountId = value;
+            _toAccountId = _destinationsFor(value).firstOrNull?.id;
+          }),
         ),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          key: const Key('transfer-to-account'),
-          initialValue: _toAccountId,
-          decoration: const InputDecoration(labelText: 'To account'),
-          items: [for (final account in _accounts) DropdownMenuItem(value: account.id, child: Text('${account.accountNumber} (${account.currencyCode})'))],
-          onChanged: (value) => setState(() => _toAccountId = value),
+        // A new source rebuilds the field, which otherwise keeps a selection its items no longer offer.
+        KeyedSubtree(
+          key: ValueKey('to-of-$_fromAccountId'),
+          child: DropdownButtonFormField<String>(
+            key: const Key('transfer-to-account'),
+            initialValue: _toAccountId,
+            decoration: const InputDecoration(labelText: 'To account'),
+            items: [for (final account in _destinationsFor(_fromAccountId)) DropdownMenuItem(value: account.id, child: Text('${account.accountNumber} (${account.currencyCode})'))],
+            onChanged: (value) => setState(() => _toAccountId = value),
+          ),
         ),
         const SizedBox(height: 8),
         TextField(

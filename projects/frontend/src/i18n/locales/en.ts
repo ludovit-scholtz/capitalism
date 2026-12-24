@@ -3598,6 +3598,7 @@ export default {
     closeAccountBlockedActiveLoan: 'This account is still the scheduled repayment account for an active loan. Reassign the repayment account or fully repay the loan before closing.',
     accountReadyToClose: 'Ready to close — zero balance',
     openAccountHint: 'Earn {rate} annual interest by opening your account here.  currency accounts can start with 0 balance and be funded later from Forex.',
+    personalDepositHint: 'Opening an account here also gives you a personal wallet in this currency. A personal bank account cannot be funded yet: exchange money into your wallet instead.',
     zeroBalanceFundingHint: 'Open the account with 0 balance for a new currency, then fund it from the Forex page.',
     addFunds: 'Add Funds',
     addFundsViaForex: 'Add Funds via Forex Transfer',

@@ -253,6 +253,13 @@ public sealed partial class Query
             });
         }
 
+        // These movements are all in the USD wallet. None touched a deposit or a wallet in another currency.
+        if (personalAccount.BankBuildingId is not null
+            || !string.Equals(personalAccount.CurrencyCode, PersonalBankAccountService.SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase))
+        {
+            movementEntries.Clear();
+        }
+
         var filteredEntries = movementEntries
             .Where(entry => !fromTick.HasValue || entry.RecordedAtTick >= fromTick.Value)
             .Where(entry => !toTick.HasValue || entry.RecordedAtTick <= toTick.Value)

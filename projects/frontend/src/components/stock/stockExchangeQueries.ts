@@ -158,6 +158,7 @@ export const MY_BANK_ACCOUNTS_QUERY = `
       companyName
       ownerType
       ownerDisplayName
+      isDepositAccount
     }
   }
 `

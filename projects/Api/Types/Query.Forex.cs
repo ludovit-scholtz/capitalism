@@ -83,6 +83,8 @@ public sealed partial class Query
                     await BankAccountDenialClassifier.ClassifyAsync(db, input.ToBankAccountId.Value, playerId));
             if (!string.Equals(toAccount.CurrencyCode, toCode, StringComparison.OrdinalIgnoreCase))
                 throw new GraphQLException(ErrorBuilder.New().SetMessage($"Destination bank account currency ({toAccount.CurrencyCode}) does not match the requested to-currency ({toCode}).").SetCode("CURRENCY_MISMATCH").Build());
+            if (toAccount.CompanyId is null && toAccount.BankBuildingId is not null)
+                throw new GraphQLException(ErrorBuilder.New().SetMessage("Money cannot be swapped into a personal deposit account.").SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED").Build());
         }
 
         // Issue a single-use quote nonce and persist it for execution-time validation.
@@ -132,26 +134,34 @@ public sealed partial class Query
             .FirstOrDefaultAsync(p => p.Id == playerId)
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("Player not found.").SetCode("PLAYER_NOT_FOUND").Build());
 
-        var nonEurBalances = await db.BankAccounts
+        // The settlement wallet is always listed; other wallets once they hold money. Deposits are not wallets.
+        var otherWallets = await db.BankAccounts
             .AsNoTracking()
             .Where(account => account.PlayerId == playerId
-                && account.CurrencyCode != EurCurrencyCode
+                && account.CompanyId == null
+                && account.BankBuildingId == null
+                && account.CurrencyCode != PersonalBankAccountService.SettlementCurrencyCode
                 && account.Balance > 0)
             .OrderBy(account => account.CurrencyCode)
             .ToListAsync();
 
-        var eurBalance = await PersonalBankAccountService.GetGrossCashAsync(db, player.Id);
+        var settlementBalance = await PersonalBankAccountService.GetGrossCashAsync(db, player.Id);
 
         var result = new List<CurrencyBalanceResult>
         {
-            new() { CurrencyCode = EurCurrencyCode, Balance = eurBalance, SpendableBalance = Math.Max(0m, eurBalance - player.PersonalTaxReserve) }
+            new()
+            {
+                CurrencyCode = PersonalBankAccountService.SettlementCurrencyCode,
+                Balance = settlementBalance,
+                SpendableBalance = Math.Max(0m, settlementBalance - player.PersonalTaxReserve),
+            },
         };
 
-        result.AddRange(nonEurBalances.Select(b => new CurrencyBalanceResult
+        result.AddRange(otherWallets.Select(b => new CurrencyBalanceResult
         {
             CurrencyCode = b.CurrencyCode,
             Balance = b.Balance,
-            SpendableBalance = PersonalBankAccountService.GetSpendableBalance(player, b)
+            SpendableBalance = b.Balance,
         }));
 
         return result;

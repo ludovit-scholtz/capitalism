@@ -380,9 +380,9 @@ function navigateToForexTransfer() {
       <!-- First deposit (no account yet) -->
       <div v-if="!hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
         <p class="account-empty-hint text-sm text-muted sm:text-base">
-          {{ t('bank.openAccountHint', { rate: formatPercent(bankInfo?.depositInterestRatePercent ?? 0) }) }}
+          {{ isPersonalAccountActive ? t('bank.personalDepositHint') : t('bank.openAccountHint', { rate: formatPercent(bankInfo?.depositInterestRatePercent ?? 0) }) }}
         </p>
-        <p class="rounded-2xl border border-divider bg-card px-4 py-3 text-sm text-muted">{{ t('bank.zeroBalanceFundingHint') }}</p>
+        <p v-if="!isPersonalAccountActive" class="rounded-2xl border border-divider bg-card px-4 py-3 text-sm text-muted">{{ t('bank.zeroBalanceFundingHint') }}</p>
         <div v-if="bankInfo" class="repayment-preview rounded-2xl border border-divider bg-card px-4 py-4">
           <div class="preview-row flex items-center justify-between gap-4 text-sm">
             <span>{{ t('bank.depositInterestRate') }}</span>

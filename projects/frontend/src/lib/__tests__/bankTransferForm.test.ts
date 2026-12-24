@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { PlayerBankAccountSummary } from '@/types'
 import {
+  getTransferDestinations,
   getVisibleBankTransferValidationMessage,
   resetBankTransferDraftAfterSuccess,
 } from '@/lib/bankTransferForm'
@@ -22,5 +24,28 @@ describe('bankTransferForm', () => {
       description: '',
       submitAttempted: false,
     })
+  })
+})
+
+describe('getTransferDestinations', () => {
+  const account = (id: string, extra: Partial<PlayerBankAccountSummary> = {}) =>
+    ({ id, currencyCode: 'EUR', ownerType: 'PERSON', isDepositAccount: false, ...extra }) as PlayerBankAccountSummary
+
+  it('offers other wallets and company deposits in the same currency, not personal deposits', () => {
+    const accounts = [
+      account('from', { isDepositAccount: true }),
+      account('wallet'),
+      account('deposit', { isDepositAccount: true }),
+      account('company-deposit', { ownerType: 'COMPANY', isDepositAccount: true }),
+      account('usd', { currencyCode: 'USD' }),
+    ]
+
+    const ids = getTransferDestinations(accounts, accounts[0]).map((a) => a.id)
+
+    expect(ids).toEqual(['wallet', 'company-deposit'])
+  })
+
+  it('offers nothing before a source is chosen', () => {
+    expect(getTransferDestinations([account('a')], undefined)).toEqual([])
   })
 })
