@@ -18,7 +18,7 @@ public sealed class TickPerformanceBenchmarkTests(ITestOutputHelper output)
     private const int Seed = 600;
     private const int MeasuredTicks = 3;
 
-    /// <summary>Budget for the CI slice. Roughly 4x the measured ~0.8 s baseline so shared CI runners do not flake; it catches large regressions only. Tighten alongside the optimisation work in #608.</summary>
+    /// <summary>Budget for the CI slice on EF InMemory. Several times the measured tick so shared runners do not flake; it catches large regressions only.</summary>
     private const long CiBudgetMs = 3_000;
 
     /// <summary>Budget for the opt-in 2,000-building scale on EF InMemory (~16 s measured; not representative of PostgreSQL).</summary>

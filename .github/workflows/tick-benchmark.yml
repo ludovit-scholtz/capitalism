@@ -51,7 +51,7 @@ jobs:
       CAPITALISM_TEST_POSTGRES_REQUIRED: 'true'
       TICK_BENCH_SCALE: ${{ github.event.inputs.scale || 'medium' }}
       # Scheduled runs get a regression budget (a multiple of the measured medium-scale median); manual runs may pass their own or none.
-      TICK_BENCH_BUDGET_MS: ${{ github.event_name == 'schedule' && '12000' || github.event.inputs.budget_ms || '' }}
+      TICK_BENCH_BUDGET_MS: ${{ github.event_name == 'schedule' && '2500' || github.event.inputs.budget_ms || '' }}
     steps:
       - uses: actions/checkout@v7
 

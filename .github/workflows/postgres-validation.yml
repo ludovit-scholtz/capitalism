@@ -60,7 +60,7 @@ jobs:
       - name: Tick benchmark on PostgreSQL (CI scale, report plus a generous regression budget)
         env:
           TICK_BENCH_SCALE: ci
-          TICK_BENCH_BUDGET_MS: '10000'
+          TICK_BENCH_BUDGET_MS: '3000'
         run: |
           dotnet test projects/Api.Tests/Api.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TickPerformancePostgresBenchmarkTests" --logger "console;verbosity=detailed" | tee tick-benchmark.log
           grep -Eq "^\s*Passed:\s+[1-9]" tick-benchmark.log
