@@ -15,7 +15,7 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **500-line limit, tests (#596).** 86 test files are on the allow-list. Split `GraphQlIntegrationTests.cs` (39,089 lines), `building-detail.spec.ts` (24,516) and `mock-api.ts` (12,287) by feature, so shards balance better and parallel work conflicts less.
 - [ ] **Decide the tick performance target (#646).** Full scale takes about 16 s against a literal 1 s goal. Choose between a budget relative to the tick interval and a persistent in-memory world, and decide whether per-sale ledger rows may be aggregated.
 - [ ] **Make the tick benchmark catch regressions.** The CI budget is 12,000 ms while recent nightly averages were about 0.9 to 1.8 s, so a sevenfold slowdown can pass. Tighten it, and add media houses, bank loans and deposits, trade routes and contracts to the world.
-- [ ] **Complete the economy invariant suite.** Company and personal accounts are covered, including stock trades. Add global accounting: all money across player, company and government accounts equals money minted minus money burned.
+- [ ] **Complete the economy invariant suite.** Company conservation covers stock trades; personal accounts are only checked for unchanged balances. Define how forex and stock trades count, move money through personal and government accounts, then check minted minus burned globally.
 - [ ] **Multi-account abuse detection.** The admin dashboard flags only cross-player loans and equity stakes of 20% or more. Add shared IP/device clusters, one-way money funnels and referral loops, with evidence links and an audit-logged "reviewed" state.
 
 ### First-week campaign
@@ -25,7 +25,7 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 
 ### Flutter app
 
-- [ ] **Localize the whole app.** Only 3 files under `lib/features` use the ARB strings, and roughly 800 `Text('...')` literals are hard-coded. Move them to en/sk/de and add a test that rejects new literals.
+- [ ] **Localize the whole app.** Only 3 files under `lib/features` use the ARB strings, and roughly 1,000 `Text('...')` literals are hard-coded. Move them to en/sk/de and add a test that rejects new literals.
 - [ ] **Live-server verification.** Add a repeatable read-only suite against stage: real Biatec login, onboarding resume, dashboard and one building tick. Also exercise the macOS and Linux OIDC loopback, which has never been run.
 - [ ] **Push notifications (FCM/APNs)** for existing `PlayerNotification` events. Needs a device-token mutation, a server-side sender that respects the alert thresholds, and an opt-out per type.
 - [ ] **Split the eight files over 500 lines:** `building_detail_screen.dart`, `app_router.dart`, `onboarding_screen.dart`, `auth_screens.dart`, `buy_building_screen.dart`, and the dashboard, onboarding and city-tab screen tests.
@@ -78,4 +78,4 @@ Ordered by expected impact against effort.
 2. Global money accounting, the benchmark budget and abuse detection, before any new feature that moves money.
 3. Retention metrics and the campaign announcement, then the price what-if tool and the cash-flow forecast.
 4. Flutter localization and push notifications.
-5. Seasons and shard rotation, weekly contests, patents and alliances, then bonds, insurance and regulation.
+5. Weekly contests, land auctions, automatic stock rules, seasons and shard rotation, patents and alliances, then bonds, insurance and regulation.
