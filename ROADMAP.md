@@ -2,7 +2,7 @@
 
 Create a fun game in the style of Capitalism II, where players experience realistic market dynamics, strategy trade-offs, and fair competitive mechanics without exploit paths.
 
-This file lists only open and proposed work, checked against the code, CI and GitHub issues on 2026-12-24. Delivered work is removed; its history is in `CHANGELOG.csv`, git and the linked issues. Product requirements live in `PRODUCT-DEFINITION.md`. Keep each task to 10-50 words and put progress notes in its issue, not here.
+This file lists only open and proposed work, checked against the code, CI and GitHub issues on 2026-12-24. Delivered work is removed; its history is in `CHANGELOG.csv`, git and the linked issues. Product requirements live in `PRODUCT-DEFINITION.md`. Keep each task to 10-50 words. A completion percentage is fine; longer progress notes go in its issue.
 
 ## 1. Finish what is started
 
@@ -11,10 +11,10 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Reliable backups with a restore drill.** The daily job is paused. Before re-enabling it, store encrypted backups privately, shrink the stage game dump (about 116 GB uncompressed), alert on missed runs, and restore monthly into a scratch namespace with `scripts/recovery`.
 - [ ] **Resume the weekly security audit.** The last report is `audits/security-audit-2026-W43.md`; reminders W44-W51 were closed without one. Write the current report (#702) and add a scheduled auditor run that drafts it.
 - [ ] **Require CI checks on `main`.** The branch is unprotected, so builds, tests, the dependency audit and the audit-board gate can be bypassed. A repository admin has to enable required status checks.
-- [ ] **500-line limit, production code (#596).** 124 files remain on the allow-list. Next: `useBuildingDetail.ts` (4,688 lines) and `OnboardingView.vue` (2,147), then the remaining views, components and backend files.
-- [ ] **500-line limit, tests (#596).** Split `GraphQlIntegrationTests.cs` (39,089 lines), `building-detail.spec.ts` (24,516) and `mock-api.ts` (12,287) by feature, so shards balance better and parallel work conflicts less.
+- [ ] **500-line limit, production code (#596).** 38 production files remain on the allow-list. Next: `useBuildingDetail.ts` (4,688 lines) and `OnboardingView.vue` (2,147), then the remaining views, components and backend files.
+- [ ] **500-line limit, tests (#596).** 86 test files are on the allow-list. Split `GraphQlIntegrationTests.cs` (39,089 lines), `building-detail.spec.ts` (24,516) and `mock-api.ts` (12,287) by feature, so shards balance better and parallel work conflicts less.
 - [ ] **Decide the tick performance target (#646).** Full scale takes about 16 s against a literal 1 s goal. Choose between a budget relative to the tick interval and a persistent in-memory world, and decide whether per-sale ledger rows may be aggregated.
-- [ ] **Make the tick benchmark catch regressions.** The CI budget is 12,000 ms while the nightly average is about 1,100 ms, so a tenfold slowdown passes. Tighten it, and add media houses, bank loans and deposits, trade routes and contracts to the world.
+- [ ] **Make the tick benchmark catch regressions.** The CI budget is 12,000 ms while recent nightly averages were about 0.9 to 1.8 s, so a sevenfold slowdown can pass. Tighten it, and add media houses, bank loans and deposits, trade routes and contracts to the world.
 - [ ] **Complete the economy invariant suite.** Company and personal accounts are covered, including stock trades. Add global accounting: all money across player, company and government accounts equals money minted minus money burned.
 - [ ] **Multi-account abuse detection.** The admin dashboard flags only cross-player loans and equity stakes of 20% or more. Add shared IP/device clusters, one-way money funnels and referral loops, with evidence links and an audit-logged "reviewed" state.
 
@@ -28,8 +28,8 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Localize the whole app.** Only 3 files under `lib/features` use the ARB strings, and roughly 800 `Text('...')` literals are hard-coded. Move them to en/sk/de and add a test that rejects new literals.
 - [ ] **Live-server verification.** Add a repeatable read-only suite against stage: real Biatec login, onboarding resume, dashboard and one building tick. Also exercise the macOS and Linux OIDC loopback, which has never been run.
 - [ ] **Push notifications (FCM/APNs)** for existing `PlayerNotification` events. Needs a device-token mutation, a server-side sender that respects the alert thresholds, and an opt-out per type.
-- [ ] **Split the five files over 500 lines:** `building_detail_screen.dart`, `app_router.dart`, `onboarding_screen.dart`, `auth_screens.dart` and `buy_building_screen.dart`.
-- [ ] **Building Detail parity:** media-house brand impact, power-plant per-tick profit chart, seasonal quarter forecast, full demand drivers, exchange sourcing for purchase units, and named layouts.
+- [ ] **Split the eight files over 500 lines:** `building_detail_screen.dart`, `app_router.dart`, `onboarding_screen.dart`, `auth_screens.dart`, `buy_building_screen.dart`, and the dashboard, onboarding and city-tab screen tests.
+- [ ] **Building Detail parity:** media-house brand impact, power-plant per-tick profit chart, seasonal quarter forecast, full demand drivers, vendor selection for purchase units, and named layouts.
 - [ ] **Other screen parity:** rank-history chart, gender picker and name regeneration, rich news HTML, product-analytics CSV export, clearer offer-conflict messages, currency-aware dashboard cash, and flag images.
 - [ ] **Default company pickers from the active account** in the city bid dialog, market and contracts screens, as Loan Request and Building Market already do.
 
