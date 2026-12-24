@@ -18,7 +18,7 @@ public sealed class TickPerformanceBenchmarkTests(ITestOutputHelper output)
     private const int Seed = 600;
     private const int MeasuredTicks = 3;
 
-    /// <summary>Budget for the CI slice. Roughly 4x the measured ~0.8 s baseline so shared CI runners do not flake; it catches large regressions only. Tighten alongside the optimisation work in #608.</summary>
+    /// <summary>Budget for the CI slice on EF InMemory. Several times the measured tick so shared runners do not flake; it catches large regressions only.</summary>
     private const long CiBudgetMs = 3_000;
 
     /// <summary>Budget for the opt-in 2,000-building scale on EF InMemory (~16 s measured; not representative of PostgreSQL).</summary>
@@ -56,11 +56,21 @@ public sealed class TickPerformanceBenchmarkTests(ITestOutputHelper output)
         }
 
         var summary = recorder.Summarize();
-        output.WriteLine($"Scale: {scale.Players} players, {scale.Buildings} buildings, {scale.Units} units (seed {Seed})");
+        await using (var sizeScope = factory.Services.CreateAsyncScope())
+        {
+            var sizeDb = sizeScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            output.WriteLine($"Scale: {scale.Players} players, {await sizeDb.Buildings.CountAsync()} buildings, {await sizeDb.BuildingUnits.CountAsync()} units (seed {Seed})");
+        }
+
         output.WriteLine($"Warm-up tick: {warmup.LastTotalMs} ms; measured {summary.SampledTicks} ticks: avg {summary.AverageTotalMs:F0} ms, max {summary.MaxTotalMs} ms, budget {budgetMs} ms (+{Tolerance:P0})");
         foreach (var phase in summary.Phases.Take(10))
         {
             output.WriteLine($"  {phase.Name,-32} avg {phase.AverageMs,8:F0} ms   max {phase.MaxMs,6} ms{(phase.AboveBudget ? "  <-- above phase budget" : string.Empty)}");
+        }
+
+        await using (var checkScope = factory.Services.CreateAsyncScope())
+        {
+            await TickBenchmarkWorld.AssertContractsDidWorkAsync(checkScope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
 
         Assert.True(

@@ -25,7 +25,7 @@ internal sealed record TickBenchmarkScale(int Players, int BuildingsPerPlayer, i
 /// Deterministic generator for tick performance benchmarks. The same seed and scale always produce the same world
 /// (ids included), so timings are comparable between runs and machines.
 /// </summary>
-internal static class TickBenchmarkWorld
+internal static partial class TickBenchmarkWorld
 {
     private const int SaveBatchBuildings = 500;
 
@@ -63,7 +63,8 @@ internal static class TickBenchmarkWorld
                 Id = DeterministicGuid(seed, "account", p),
                 CompanyId = company.Id,
                 CurrencyCode = city.CurrencyCode,
-                Balance = 5_000_000m,
+                // Ample in every currency: a company that runs dry suspends its buildings and the benchmark stops measuring them.
+                Balance = 1_000_000_000m,
                 AccountNumber = (1_000_000_000_000_000L + p).ToString(),
                 CreatedAtUtc = DateTime.UtcNow,
             });
@@ -169,6 +170,7 @@ internal static class TickBenchmarkWorld
         }
 
         await FlushAsync(db);
+        await SeedContractsAsync(db, scale, seed, cities, product);
         db.ChangeTracker.AutoDetectChangesEnabled = true;
     }
 
