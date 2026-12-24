@@ -90,7 +90,7 @@ public sealed partial class Mutation
                 return await PersonalBankAccountService.EnsureTrackedSettlementAccountAsync(db, player);
             }
             var companyEurAccount = await db.BankAccounts
-                .FirstOrDefaultAsync(a => a.CompanyId == account.Company.Id && a.CurrencyCode == "EUR" && a.ClosedAtUtc == null && a.DepositedAtTick == null);
+                .FirstOrDefaultAsync(a => a.CompanyId == account.Company.Id && a.CurrencyCode == "EUR" && a.ClosedAtUtc == null);
             if (companyEurAccount is null)
             {
                 throw new GraphQLException(
@@ -121,8 +121,6 @@ public sealed partial class Mutation
                     .SetCode("BANK_ACCOUNT_CLOSED")
                     .Build());
         }
-
-        BankDepositGuard.ThrowIfDeposit(settlementAccount);
 
         if (!string.Equals(settlementAccount.CurrencyCode, requiredCurrencyCode, StringComparison.OrdinalIgnoreCase))
         {

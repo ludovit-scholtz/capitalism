@@ -109,8 +109,6 @@ public sealed partial class Mutation
                 if (!string.Equals(fromAccount.CurrencyCode, fromCode, StringComparison.OrdinalIgnoreCase))
                     throw new GraphQLException(ErrorBuilder.New().SetMessage($"Source bank account currency ({fromAccount.CurrencyCode}) does not match the requested from-currency ({fromCode}).").SetCode("CURRENCY_MISMATCH").Build());
 
-                BankDepositGuard.ThrowIfDeposit(fromAccount);
-
                 if (PersonalBankAccountService.GetSpendableBalance(player, fromAccount) < input.Amount)
                     throw new GraphQLException(ErrorBuilder.New().SetMessage("Insufficient funds.").SetCode("INSUFFICIENT_FUNDS").Build());
 

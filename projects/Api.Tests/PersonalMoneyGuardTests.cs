@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Api.Tests;
 
 /// <summary>
-/// Money that must not be spendable (bank deposits, the stock-sale tax reserve) and money movements that must leave a
+/// Money that must not be spendable (the stock-sale tax reserve) and money movements that must leave a
 /// record or no leftovers (company dividends, account purge).
 /// </summary>
 public sealed class PersonalMoneyGuardTests : IAsyncLifetime
@@ -30,43 +30,6 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
     {
         _client.Dispose();
         await _factory.DisposeAsync();
-    }
-
-    [Fact]
-    public async Task TransferFunds_FromADeposit_IsRejected()
-    {
-        var owner = await SeedAsync();
-
-        var result = await ExecuteAsync(owner.Token,
-            "mutation($input: TransferFundsInput!) { transferFunds(input: $input) { __typename } }",
-            new { input = new { fromBankAccountId = owner.DepositId, toBankAccountId = owner.TreasuryId, amount = 100m } });
-
-        Assert.Equal("BANK_DEPOSIT_LOCKED", ErrorCode(result));
-        Assert.Equal(1_000m, await BalanceAsync(owner.DepositId));
-    }
-
-    [Fact]
-    public async Task BuyShares_SettledFromADeposit_IsRejected()
-    {
-        var owner = await SeedAsync();
-        var issuer = await SeedAsync();
-
-        var result = await ExecuteAsync(owner.Token,
-            "mutation($input: BuySharesInput!) { buyShares(input: $input) { companyId } }",
-            new
-            {
-                input = new
-                {
-                    companyId = issuer.CompanyId,
-                    shareCount = 1m,
-                    tradeAccountType = "COMPANY",
-                    tradeAccountCompanyId = owner.CompanyId,
-                    bankAccountId = owner.DepositId,
-                },
-            });
-
-        Assert.Equal("BANK_DEPOSIT_LOCKED", ErrorCode(result));
-        Assert.Equal(1_000m, await BalanceAsync(owner.DepositId));
     }
 
     [Fact]
@@ -155,9 +118,9 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
         Assert.Equal(4_750m, (await db.Buildings.AsNoTracking().FirstAsync(b => b.Id == bank.Id)).TotalDeposits);
     }
 
-    private sealed record Seeded(string Token, Guid PlayerId, Guid CompanyId, Guid TreasuryId, Guid DepositId, Guid BankId);
+    private sealed record Seeded(string Token, Guid PlayerId, Guid CompanyId, Guid TreasuryId, Guid BankId);
 
-    /// <summary>A player in company context with a treasury account, a bank building and a 1000 deposit at it.</summary>
+    /// <summary>A player in company context with a treasury account and a bank building.</summary>
     private async Task<Seeded> SeedAsync()
     {
         var register = await TestHelpers.ExecuteGraphQlAsync(
@@ -179,18 +142,14 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
         };
         var treasury = NewAccount("USD", 50_000m);
         treasury.CompanyId = company.Id;
-        var deposit = NewAccount("USD", 1_000m);
-        deposit.CompanyId = company.Id;
-        deposit.BankBuildingId = bank.Id;
-        deposit.DepositedAtTick = 1;
         db.Companies.Add(company);
         db.Buildings.Add(bank);
-        db.BankAccounts.AddRange(treasury, deposit);
+        db.BankAccounts.Add(treasury);
         var player = await db.Players.FirstAsync(p => p.Id == playerId);
         player.ActiveAccountType = AccountContextType.Company;
         player.ActiveCompanyId = company.Id;
         await db.SaveChangesAsync();
-        return new Seeded(token, playerId, company.Id, treasury.Id, deposit.Id, bank.Id);
+        return new Seeded(token, playerId, company.Id, treasury.Id, bank.Id);
     }
 
     private static BankAccount NewAccount(string currency, decimal balance) => new()
@@ -209,13 +168,6 @@ public sealed class PersonalMoneyGuardTests : IAsyncLifetime
         => result.TryGetProperty("errors", out var errors)
             ? errors[0].GetProperty("extensions").GetProperty("code").GetString()
             : null;
-
-    private async Task<decimal> BalanceAsync(Guid accountId)
-    {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return await db.BankAccounts.AsNoTracking().Where(a => a.Id == accountId).Select(a => a.Balance).SingleAsync();
-    }
 
     private async Task SetReserveAsync(Guid playerId, decimal reserve)
     {

@@ -73,7 +73,7 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            var amountPerShare = decimal.Round(dividendPool / company.TotalSharesIssued, 4, MidpointRounding.AwayFromZero);
+            var amountPerShare = decimal.Round(dividendPool / company.TotalSharesIssued, 4, MidpointRounding.ToZero); // never pay out more than the pool
             if (amountPerShare <= 0m)
             {
                 continue;

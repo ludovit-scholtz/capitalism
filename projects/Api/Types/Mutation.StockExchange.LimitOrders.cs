@@ -162,7 +162,6 @@ public sealed partial class Mutation
                 .FirstOrDefaultAsync(candidate =>
                     candidate.PlayerId == player.Id
                     && candidate.ClosedAtUtc == null
-                    && candidate.DepositedAtTick == null
                     && candidate.CurrencyCode == "USD");
         }
         else
@@ -171,7 +170,6 @@ public sealed partial class Mutation
                 .FirstOrDefaultAsync(candidate =>
                     candidate.CompanyId == account.Company.Id
                     && candidate.ClosedAtUtc == null
-                    && candidate.DepositedAtTick == null
                     && candidate.CurrencyCode == "USD");
         }
 

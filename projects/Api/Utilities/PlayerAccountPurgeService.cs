@@ -89,7 +89,30 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             account.BankBuilding!.TotalDeposits = Math.Max(0m, account.BankBuilding.TotalDeposits - account.Balance);
         }
 
+        await RemoveLimitOrdersSettledOnAsync(accounts, cancellationToken);
         db.BankAccounts.RemoveRange(accounts);
+    }
+
+    /// <summary>
+    /// Limit orders (and their executions) restrict deleting the account they settle on, so they go first.
+    /// </summary>
+    private async Task RemoveLimitOrdersSettledOnAsync(IReadOnlyCollection<BankAccount> accounts, CancellationToken cancellationToken)
+    {
+        var accountIds = accounts.Select(account => account.Id).ToList();
+        var orders = await db.LimitOrders
+            .Where(order => accountIds.Contains(order.SettlementBankAccountId))
+            .ToListAsync(cancellationToken);
+        if (orders.Count == 0)
+        {
+            return;
+        }
+
+        var orderIds = orders.Select(order => order.Id).ToList();
+        var executions = await db.LimitOrderExecutions
+            .Where(execution => orderIds.Contains(execution.BuyOrderId) || orderIds.Contains(execution.SellOrderId))
+            .ToListAsync(cancellationToken);
+        db.LimitOrderExecutions.RemoveRange(executions);
+        db.LimitOrders.RemoveRange(orders);
     }
 
     private async Task<Guid?> ResolveGovernmentCompanyIdAsync(CancellationToken cancellationToken)
@@ -262,6 +285,7 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         var companyAccounts = await db.BankAccounts
             .Where(account => account.CompanyId != null && companyIds.Contains(account.CompanyId.Value))
             .ToListAsync(cancellationToken);
+        await RemoveLimitOrdersSettledOnAsync(companyAccounts, cancellationToken);
         db.BankAccounts.RemoveRange(companyAccounts);
     }
 }

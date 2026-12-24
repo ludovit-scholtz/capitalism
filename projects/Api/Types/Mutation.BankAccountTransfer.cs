@@ -120,8 +120,6 @@ public sealed partial class Mutation
                     .Build());
         }
 
-        BankDepositGuard.ThrowIfDeposit(fromAccount);
-
         if (fromAccount.Balance < input.Amount)
         {
             throw new GraphQLException(
