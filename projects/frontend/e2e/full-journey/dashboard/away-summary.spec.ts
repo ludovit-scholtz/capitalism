@@ -73,6 +73,10 @@ test.describe('Dashboard — while you were away', () => {
     await expect(dialog.getByText('Shops that ran out of a product')).toBeVisible()
     await dialog.getByRole('link', { name: 'Corner Shop' }).click()
     await expect(page).toHaveURL(/\/building\/shop-empty/)
+
+    // Still there on return, so the other shops are not lost; Continue dismisses it for good.
+    await page.goBack()
+    await dialog.getByRole('button', { name: 'Continue' }).click()
     await expect(dialog).toHaveCount(0)
   })
 

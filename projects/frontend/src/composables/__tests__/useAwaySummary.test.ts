@@ -27,6 +27,27 @@ async function setup(options: { lastSeen: number | null; shown?: boolean; summar
   return { controller, store, fetchSummary }
 }
 
+describe('createControllerCache', () => {
+  it('keeps the controller for the same player and replaces it for another', async () => {
+    const { createControllerCache } = await import('../useAwaySummary')
+    const controllerFor = createControllerCache(() => ({}))
+
+    const first = controllerFor('player-1')
+    expect(controllerFor('player-1')).toBe(first)
+    expect(controllerFor('player-2')).not.toBe(first)
+  })
+
+  it('lets the first known player claim a value made before the profile loaded', async () => {
+    const { createControllerCache } = await import('../useAwaySummary')
+    const controllerFor = createControllerCache(() => ({}))
+
+    const early = controllerFor(undefined)
+    expect(controllerFor('player-1')).toBe(early)
+    expect(controllerFor(undefined)).toBe(early)
+    expect(controllerFor('player-2')).not.toBe(early)
+  })
+})
+
 describe('createAwaySummaryController', () => {
   it('fetches from the remembered tick and opens the summary when something happened', async () => {
     const { controller, fetchSummary } = await setup({ lastSeen: 100 })

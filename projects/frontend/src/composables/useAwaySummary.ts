@@ -113,14 +113,34 @@ export function useLastSeenTickRecorder(currentTick: Ref<number | null | undefin
   })
 }
 
-/** Opens the summary once per session when the player comes back after a while. */
-export function useAwaySummary(currentTick: Ref<number | null | undefined>) {
-  const controller = createAwaySummaryController({
+/**
+ * Keeps one controller alive while the dashboard comes and goes, so a summary the player has not closed (they followed one of
+ * its shop links) is still there on return. Another player signing in on the same tab starts with a fresh one.
+ */
+export function createControllerCache<T>(create: () => T) {
+  let cached: { owner: string | undefined; value: T } | null = null
+
+  // An owner that is not loaded yet is nobody in particular: the first known id claims the value.
+  return (owner: string | undefined): T => {
+    if (!cached || (owner && cached.owner && cached.owner !== owner)) cached = { owner, value: create() }
+    cached.owner ??= owner
+    return cached.value
+  }
+}
+
+const controllerFor = createControllerCache(() =>
+  createAwaySummaryController({
     readLastSeenTick: visitStartLastSeenTick,
     readShown: () => readStorage(() => sessionStorage, SHOWN_THIS_SESSION_KEY) === '1',
     markShown: () => writeStorage(() => sessionStorage, SHOWN_THIS_SESSION_KEY, '1'),
     fetchSummary: async (sinceTick) => (await gqlRequest<{ awaySummary: AwaySummary }>(AWAY_SUMMARY_QUERY, { sinceTick })).awaySummary,
-  })
+  }),
+)
+
+/** Opens the summary once per session when the player comes back after a while. */
+export function useAwaySummary(currentTick: Ref<number | null | undefined>, playerId: () => string | undefined) {
+  const controller = controllerFor(playerId())
+  watch(playerId, (id) => void controllerFor(id))
 
   watch(
     currentTick,

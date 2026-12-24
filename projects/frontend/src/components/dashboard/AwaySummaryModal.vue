@@ -42,7 +42,7 @@ function signedMoney(amount: number): string {
       @keydown.esc="emit('close')"
     >
       <div
-        class="away-summary-modal bg-card border border-divider rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden"
+        class="away-summary-modal bg-card border border-divider rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-labelledby="away-summary-title"
@@ -77,7 +77,7 @@ function signedMoney(amount: number): string {
           <h3 class="text-sm font-semibold">{{ t('awaySummary.emptyShops') }}</h3>
           <ul class="mt-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto">
             <li v-for="shop in summary.emptyShops" :key="shop.buildingId">
-              <RouterLink :to="`/building/${shop.buildingId}`" class="text-sm text-brand hover:underline" @click="emit('close')">
+              <RouterLink :to="`/building/${shop.buildingId}`" class="text-sm text-brand hover:underline">
                 {{ shop.buildingName }}
               </RouterLink>
             </li>
