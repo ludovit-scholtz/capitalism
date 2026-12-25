@@ -336,6 +336,7 @@ public sealed partial class Mutation
 
         // Transfer building ownership
         building.CompanyId = offer.BuyerCompanyId;
+        building.BankAccountId = null; // the seller's account stays with the seller
         building.IsForSale = false;
         building.AskingPrice = null;
         building.ConcurrencyToken = Guid.NewGuid();

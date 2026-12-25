@@ -20,6 +20,8 @@ public sealed class EnergySpotMarketPhase : ITickPhase
         var activeListings = await context.Db.EnergyListings
             .Where(l => l.IsActive)
             .Include(l => l.Building)
+            // A plant that has been sold no longer sells under the old owner's listing.
+            .Where(l => l.CompanyId == l.Building.CompanyId)
             .ToListAsync();
 
         if (activeListings.Count == 0)
