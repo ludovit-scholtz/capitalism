@@ -11,7 +11,6 @@ namespace Api.Tests;
 
 public sealed partial class StartAdditionalCompanyTests
 {
-    /// <summary>Money a company borrowed, raised or was given is not profit, however much of it arrived.</summary>
     /// <summary>Buying a building, with a loan or not, is not a loss: a company that earns money stays profitable.</summary>
     [Fact]
     public async Task StartAdditionalCompany_AfterBuyingProperty_StillCountsAsProfitable()
@@ -48,12 +47,14 @@ public sealed partial class StartAdditionalCompanyTests
         Assert.True(prerequisites.GetProperty("profitabilityRequirementMet").GetBoolean());
     }
 
+    /// <summary>Money a company borrowed, raised or was given is not profit, however much of it arrived.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData(LedgerCategory.LoanOrigination)]
     [InlineData(LedgerCategory.FounderContribution)]
     [InlineData(LedgerCategory.IpoRaise)]
     [InlineData(LedgerCategory.MergerBalance)]
+    [InlineData(LedgerCategory.CampaignReward)]
     public async Task StartAdditionalCompany_WithUnprofitableFirstCompany_ReturnsNotProfitableError(string? financing)
     {
         await using var factory = new ApiWebApplicationFactory();

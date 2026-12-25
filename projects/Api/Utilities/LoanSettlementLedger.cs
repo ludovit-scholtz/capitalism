@@ -9,6 +9,37 @@ namespace Api.Utilities;
 /// </summary>
 public static class LoanSettlementLedger
 {
+    /// <summary>
+    /// A borrower that is paid only the surplus of a foreclosure never sees the debt leave its account, so the
+    /// penalty it settled is booked as an expense against an equal reduction of the debt, moving no cash.
+    /// </summary>
+    public static void AddForeclosedBorrowerPenalty(
+        DbSet<LedgerEntry> ledger, Guid companyId, decimal accumulatedPenalty, decimal paid, long tick)
+    {
+        var penalty = Math.Clamp(accumulatedPenalty, 0m, Math.Max(0m, paid));
+        if (penalty == 0m)
+        {
+            return;
+        }
+
+        foreach (var (category, amount) in new[]
+                 {
+                     (LedgerCategory.LoanPenalty, -penalty), (LedgerCategory.LoanRepaymentPrincipal, penalty),
+                 })
+        {
+            ledger.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = companyId,
+                Category = category,
+                Description = "Missed-payment penalty settled by foreclosure",
+                Amount = amount,
+                RecordedAtTick = tick,
+                RecordedAtUtc = DateTime.UtcNow,
+            });
+        }
+    }
+
     public static void Add(DbSet<LedgerEntry> ledger, LedgerEntry repayment, decimal accumulatedPenalty, decimal paid)
     {
         var penalty = paid <= 0m
@@ -26,7 +57,6 @@ public static class LoanSettlementLedger
         {
             Id = Guid.NewGuid(),
             CompanyId = repayment.CompanyId,
-            BuildingId = repayment.BuildingId,
             BankAccountId = repayment.BankAccountId,
             Category = penalty < 0m ? LedgerCategory.LoanPenalty : LedgerCategory.LoanInterestIncome,
             Description = $"Missed-payment penalty settled: {repayment.Description}",

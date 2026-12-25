@@ -28,4 +28,17 @@ public sealed class LoanSettlementLedgerTests
         Assert.Equal(principal, rows.Single(row => row.Category == LedgerCategory.LoanRepaymentPrincipal).Amount);
         Assert.Equal(penalty, rows.Single(row => row.Category == penaltyCategory).Amount);
     }
+
+    [Fact]
+    public async Task ForeclosedBorrower_ShowsThePenaltyWithoutCashMoving()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+        LoanSettlementLedger.AddForeclosedBorrowerPenalty(db.LedgerEntries, Guid.NewGuid(), 100m, 600m, 1);
+
+        var rows = db.LedgerEntries.Local.ToList();
+        Assert.Equal(-100m, rows.Single(row => row.Category == LedgerCategory.LoanPenalty).Amount);
+        Assert.Equal(0m, rows.Sum(row => row.Amount));
+    }
 }

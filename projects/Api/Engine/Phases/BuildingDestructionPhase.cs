@@ -169,6 +169,10 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 }, loan.AccumulatedPenalty, debtPayoutInLoanCurrency);
             }
 
+            LoanSettlementLedger.AddForeclosedBorrowerPenalty(
+                context.Db.LedgerEntries, loan.BorrowerCompanyId, loan.AccumulatedPenalty, debtPayoutInLoanCurrency,
+                context.CurrentTick);
+
             // Credit any surplus back to the borrower's company bank accounts.
             if (borrowerSurplus > 0m && borrowerCompany is not null)
             {
@@ -213,6 +217,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
 
             // Clear the collateral reference on the loan so we don't reprocess.
             loan.RemainingPrincipal = Math.Max(0m, debtOutstandingLoanCurrency - debtPayoutInLoanCurrency);
+            loan.AccumulatedPenalty = Math.Max(0m, loan.AccumulatedPenalty - debtPayoutInLoanCurrency);
             loan.CollateralBuildingId = null;
             loan.ConcurrencyToken = Guid.NewGuid();
             if (loan.RemainingPrincipal <= 0m)
