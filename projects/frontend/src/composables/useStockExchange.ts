@@ -414,10 +414,10 @@ export function useStockExchange() {
   async function executeTrade(kind: 'buy' | 'sell', companyId: string) {
     const shareCount = getQuantity(companyId)
     if (shareCount <= 0) { errorByCompany.value[companyId] = t('stockExchange.invalidQuantity'); successByCompany.value[companyId] = null; return }
+    if (!selectedSettlementBankAccountId.value) { errorByCompany.value[companyId] = t('stockExchange.selectSettlementAccount'); successByCompany.value[companyId] = null; return }
     actionLoadingKey.value = `${kind}-${companyId}`
     errorByCompany.value[companyId] = null
     successByCompany.value[companyId] = null
-    if (!selectedSettlementBankAccountId.value) { errorByCompany.value[companyId] = t('stockExchange.selectSettlementAccount'); successByCompany.value[companyId] = null; return }
     try {
       let result: ShareTradeResult
       if (kind === 'buy') {
