@@ -12,7 +12,7 @@ public sealed partial class Query
     /// the units linked into them, as the tick does. A remainder smaller than a batch is as good as nothing.
     /// </summary>
     private static async Task<HashSet<Guid>> LoadUnitsWithABatchOfInputsAsync(
-        AppDbContext db, List<BuildingUnit> units, HashSet<(int, int)> underUpgrade)
+        AppDbContext db, Building building, List<BuildingUnit> units, HashSet<(int, int)> underUpgrade)
     {
         var factories = units.Where(u => u.UnitType == UnitType.Manufacturing && u.ProductTypeId.HasValue).ToList();
         if (factories.Count == 0)
@@ -33,6 +33,12 @@ public sealed partial class Query
                 .Where(r => productIds.Contains(r.ProductTypeId))
                 .ToListAsync())
             .ToLookup(r => r.ProductTypeId);
+        var outputPerBatch = await db.ProductTypes
+            .AsNoTracking()
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.OutputQuantity);
+        var power = TickContext.GetPowerEfficiency(building);
+        var staffing = Math.Clamp(building.StaffingFactor, 0m, 1m);
         var byPosition = units.GroupBy(u => (u.GridX, u.GridY)).ToDictionary(g => g.Key, g => g.First());
 
         var ready = new HashSet<Guid>();
@@ -60,17 +66,32 @@ public sealed partial class Query
 
             ready.Add(factory.Id);
 
-            // A factory with no room for output, or being upgraded, takes nothing, so it leaves the batch to the next.
-            var capacity = GetUnitInventoryCapacity(factory);
-            if (underUpgrade.Contains((factory.GridX, factory.GridY))
-                || (capacity > 0m && stock[factory.Id].Sum(i => i.Quantity) / capacity >= 0.98m))
+            if (underUpgrade.Contains((factory.GridX, factory.GridY)))
             {
                 continue;
             }
 
+            // It takes as many batches as the tick would let it: by level, power, staff and room for the output.
+            var powered = (int)Math.Floor(GameConstants.ManufacturingBatches(factory.Level) * power);
+            var batches = (int)Math.Ceiling(powered * staffing);
+            var space = GetUnitInventoryCapacity(factory) - stock[factory.Id].Sum(i => i.Quantity);
+            var output = outputPerBatch.GetValueOrDefault(productId);
+            if (output > 0m)
+            {
+                batches = Math.Min(batches, (int)Math.Floor(Math.Max(0m, space) / output));
+            }
+
             foreach (var (id, quantity) in ingredients)
             {
-                var needed = quantity;
+                if (quantity > 0m)
+                {
+                    batches = Math.Min(batches, (int)Math.Floor(held.Where(i => (i.ResourceTypeId ?? i.ProductTypeId) == id).Sum(i => left[i]) / quantity));
+                }
+            }
+
+            foreach (var (id, quantity) in ingredients)
+            {
+                var needed = quantity * Math.Max(0, batches);
                 foreach (var row in held.Where(i => (i.ResourceTypeId ?? i.ProductTypeId) == id))
                 {
                     var used = Math.Min(needed, left[row]);

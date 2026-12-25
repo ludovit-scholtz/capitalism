@@ -34,7 +34,8 @@ public sealed class ManufacturingPhase : ITickPhase
             // Skip buildings suspended for insufficient funds (evaluated by OperatingCostPhase).
             if (building.IsSuspendedForFunds) continue;
 
-            foreach (var unit in units)
+            // Grid order, so that of two units sharing inputs the same one goes first, as the unit status assumes.
+            foreach (var unit in units.OrderBy(u => u.GridY).ThenBy(u => u.GridX))
             {
                 if (unit.UnitType != UnitType.Manufacturing) continue;
                 if (context.UnitsUnderUpgrade.Contains(unit.Id)) continue;

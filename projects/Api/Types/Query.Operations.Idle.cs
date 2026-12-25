@@ -47,7 +47,8 @@ public sealed partial class Query
         foreach (var movement in history.OrderByDescending(h => h.Tick))
         {
             held += movement.Outflow - movement.Inflow; // what the shelf held before this tick
-            if (held >= 1m || movement.Inflow >= 1m)
+            // A steady trickle sold as it arrived was supply too.
+            if (held >= 1m || movement.Inflow >= 1m || (movement.Inflow >= SteadyTrickle && movement.Outflow >= SteadyTrickle))
             {
                 return movement.Tick;
             }

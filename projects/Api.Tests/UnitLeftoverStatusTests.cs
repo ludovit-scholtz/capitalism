@@ -22,7 +22,7 @@ public sealed class UnitLeftoverStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId;
+        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId, pausedId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -51,7 +51,17 @@ public sealed class UnitLeftoverStatusTests
             var unsold = Unit(UnitType.PublicSales, 3, 0, recipe.ProductTypeId);
             var crumbs = Unit(UnitType.PublicSales, 3, 1, recipe.ProductTypeId);
             db.AddRange(company, building, scraps, fedByLink, shared, storage, seller, unsold, crumbs);
-            var tick = (await db.GameStates.SingleAsync()).CurrentTick;
+            const long tick = 100;
+            (await db.GameStates.SingleAsync()).CurrentTick = tick;
+            // Fed a steady trickle that stopped six ticks ago.
+            var paused = Unit(UnitType.PublicSales, 3, 2, recipe.ProductTypeId);
+            paused.ConfiguredAtTick = 1;
+            db.Add(paused);
+            db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = paused.Id, ProductTypeId = recipe.ProductTypeId,
+                Tick = tick - 6, InflowQuantity = 0.15m, OutflowQuantity = 0.15m,
+            });
             void Delivered(BuildingUnit unit, decimal quantity) => db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
             {
                 Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = unit.Id, ProductTypeId = recipe.ProductTypeId,
@@ -83,12 +93,12 @@ public sealed class UnitLeftoverStatusTests
             });
             await db.SaveChangesAsync();
             (buildingId, scrapsId, fedByLinkId, sellerId) = (building.Id, scraps.Id, fedByLink.Id, seller.Id);
-            (sharedId, unsoldId, crumbsId) = (shared.Id, unsold.Id, crumbs.Id);
+            (sharedId, unsoldId, crumbsId, pausedId) = (shared.Id, unsold.Id, crumbs.Id, paused.Id);
         }
 
         var result = await TestHelpers.ExecuteGraphQlAsync(
             client,
-            "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { buildingUnitId blockedCode } }",
+            "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { buildingUnitId blockedCode idleTicks } }",
             new { id = buildingId },
             token);
         var codes = result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
@@ -100,5 +110,7 @@ public sealed class UnitLeftoverStatusTests
         Assert.Equal("NO_INPUTS", codes[sharedId]);
         Assert.Equal("NO_INVENTORY", codes[unsoldId]);
         Assert.Equal("NO_INVENTORY", codes[crumbsId]);
+        Assert.Equal(6, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
+            .Single(s => s.GetProperty("buildingUnitId").GetGuid() == pausedId).GetProperty("idleTicks").GetInt32());
     }
 }
