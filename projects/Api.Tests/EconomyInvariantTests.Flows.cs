@@ -1,0 +1,256 @@
+using System.Text.Json;
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Api.Utilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+/// <summary>Invariant runs for the money flows the random generator does not perform.</summary>
+public sealed partial class EconomyInvariantTests
+{
+    [Fact]
+    public async Task FoundingCompanies_KeepInvariants()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var registered = await RunAsync(client, null,
+            "mutation($input: RegisterInput!) { register(input: $input) { token } }",
+            new { input = new { email = $"founder-{Guid.NewGuid():N}@example.com", displayName = "Founder", password = "TestPass123!" } });
+        var token = registered.GetProperty("register").GetProperty("token").GetString()!;
+        var playerId = (await RunAsync(client, token, "{ me { id } }")).GetProperty("me").GetProperty("id").GetGuid();
+
+        Guid cityId, productId, factoryLotId, shopLotId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            cityId = (await db.Cities.FirstAsync(c => c.Name == "Bratislava")).Id;
+            productId = (await db.ProductTypes.FirstAsync(p => p.Slug == "wooden-chair")).Id;
+            await LandService.EnsureMinimumAvailableLotsAsync(db, 0, [cityId]);
+            factoryLotId = await FreeLotAsync(db, cityId, BuildingType.Factory);
+            shopLotId = await FreeLotAsync(db, cityId, BuildingType.SalesShop);
+        }
+
+        var baseline = await SnapshotAsync(factory);
+        await RunAsync(client, token,
+            "mutation($input: StartOnboardingCompanyInput!) { startOnboardingCompany(input: $input) { company { id } } }",
+            new { input = new { industry = "FURNITURE", cityId, ipoRaiseTarget = 400000, companyName = "Founded Co", factoryLotId } });
+        await RunAsync(client, token,
+            "mutation($input: FinishOnboardingInput!) { finishOnboarding(input: $input) { company { id } } }",
+            new { input = new { productTypeId = productId, shopLotId } });
+        await TickAsync(factory);
+        await RunAsync(client, token,
+            "mutation($input: CreateCompanyInput!) { createCompany(input: $input) { id } }",
+            new { input = new { name = "Second Co" } });
+        await TickAsync(factory);
+
+        // The founder's own money goes into the first company; the second one is granted, with a statement row.
+        var contribution = new Dictionary<(Guid, string), decimal>
+        {
+            [(playerId, PersonalBankAccountService.SettlementCurrencyCode)] = -200_000m, // the starter founder contribution
+        };
+        await AssertNoViolationsAsync(factory, baseline, contribution);
+    }
+
+    [Fact]
+    public async Task GoldPoolLiquidity_KeepsInvariants()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 912);
+        var provider = world.Players[2];
+        var playerId = (await RunAsync(client, provider.Token, "{ me { id } }")).GetProperty("me").GetProperty("id").GetGuid();
+        Guid poolId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pool = await db.GoldAmmPools.FirstOrDefaultAsync(p => p.CurrencyCode == "USD");
+            if (pool is null)
+            {
+                db.GoldAmmPools.Add(pool = new GoldAmmPool { Id = Guid.NewGuid(), CurrencyCode = "USD" });
+            }
+
+            (pool.FiatReserve, pool.GoldReserve, pool.TotalLiquidityShares) = (100_000m, 50m, 1_000m);
+            poolId = pool.Id;
+            await db.SaveChangesAsync();
+        }
+
+        async Task<(decimal Fiat, decimal Gold)> PoolAndProviderAsync()
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pool = await db.GoldAmmPools.AsNoTracking().SingleAsync(p => p.Id == poolId);
+            var fiat = await db.BankAccounts.Where(a => a.PlayerId == playerId && a.CompanyId == null && a.CurrencyCode == "USD")
+                .SumAsync(a => a.Balance);
+            var gold = await db.PlayerGoldBalances.Where(g => g.PlayerId == playerId).SumAsync(g => g.Balance);
+            return (pool.FiatReserve + fiat, pool.GoldReserve + gold);
+        }
+
+        var baseline = await SnapshotAsync(factory);
+        // Gold to provide with: bought from the pool, which leaves a trade record.
+        await RunAsync(client, provider.Token,
+            "mutation($input: ExecuteGoldAmmSwapInput!) { executeGoldAmmSwap(input: $input) { tradeId } }",
+            new { input = new { direction = "FIAT_TO_GOLD", currencyCode = "USD", amount = 2_000m, minOutputAmount = 0m } });
+        var held = await PoolAndProviderAsync();
+        var added = (await RunAsync(client, provider.Token,
+            "mutation($input: AddGoldAmmLiquidityInput!) { addGoldAmmLiquidity(input: $input) { positionId fiatProvided } }",
+            new { input = new { poolId, fiatAmount = 1_000m, maxGoldAmount = 0m } })).GetProperty("addGoldAmmLiquidity");
+        await TickAsync(factory);
+        Assert.Equal(held, await PoolAndProviderAsync());
+        var removed = (await RunAsync(client, provider.Token,
+            "mutation($input: RemoveGoldAmmLiquidityInput!) { removeGoldAmmLiquidity(input: $input) { fiatReturned } }",
+            new { input = new { positionId = added.GetProperty("positionId").GetGuid(), shareFraction = 1m } }))
+            .GetProperty("removeGoldAmmLiquidity");
+        Assert.Equal(held, await PoolAndProviderAsync());
+
+        // Providing and withdrawing liquidity leaves no record of the provider's money, so the run states it.
+        await AssertNoViolationsAsync(factory, baseline, new Dictionary<(Guid, string), decimal>
+        {
+            [(playerId, "USD")] = removed.GetProperty("fiatReturned").GetDecimal() - added.GetProperty("fiatProvided").GetDecimal(),
+        });
+    }
+
+    [Fact]
+    public async Task DepositsAtAGovernmentBank_KeepInvariants()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 913);
+        var depositor = world.Players[1];
+        Guid bankId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var bank = await db.Buildings
+                .Where(b => b.Type == BuildingType.Bank && b.IsGovernmentOwned && b.City.CurrencyCode == world.CityCurrency)
+                .OrderBy(b => b.Name)
+                .FirstAsync();
+            bank.DepositInterestRatePercent = 10m;
+            bankId = bank.Id;
+            await db.SaveChangesAsync();
+        }
+
+        var baseline = await SnapshotAsync(factory);
+        const string open = "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }";
+        const string close = "mutation($input: CloseBankAccountInput!) { closeBankAccount(input: $input) { id } }";
+        var personalId = (await RunAsync(client, depositor.Token, open,
+            new { input = new { bankBuildingId = bankId, amount = 0m } })).GetProperty("openBankAccount").GetProperty("id").GetGuid();
+        var depositId = (await RunAsync(client, depositor.Token, open,
+            new { input = new { bankBuildingId = bankId, depositorCompanyId = depositor.CompanyId, amount = 50_000m } }))
+            .GetProperty("openBankAccount").GetProperty("id").GetGuid();
+        for (var tick = 0; tick < 3; tick++)
+        {
+            await TickAsync(factory);
+        }
+
+        decimal balance;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            balance = (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance;
+            Assert.True(balance > 50_000m, "No interest was paid.");
+        }
+
+        await AssertNoViolationsAsync(factory, baseline);
+        await RunAsync(client, depositor.Token, close, new { input = new { depositId, amount = balance } });
+        // A personal account opens empty, and only an empty one can be closed here.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(0m, (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == personalId)).Balance);
+        }
+
+        await AssertNoViolationsAsync(factory, baseline);
+    }
+
+    [Fact]
+    public async Task PurgingABankOwner_KeepsInvariants()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 914);
+        var (owner, depositor) = (world.Players[0], world.Players[1]);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var baseCapital = NewAccount(owner.CompanyId, world.CityCurrency, 300_000m);
+            (baseCapital.BankBuildingId, baseCapital.IsBaseCapitalDeposit) = (world.BankBuildingId, true);
+            db.BankAccounts.Add(baseCapital);
+            (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).DepositInterestRatePercent = 10m;
+            await db.SaveChangesAsync();
+        }
+
+        await RunAsync(client, depositor.Token,
+            "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
+            new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = depositor.CompanyId, amount = 50_000m } });
+
+        var baseline = await SnapshotAsync(factory);
+        var unrecordedCompany = new Dictionary<Guid, decimal>();
+        var unrecordedPersonal = new Dictionary<(Guid, string), decimal>();
+        List<Guid> purgedAccounts;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var player = await db.Players.SingleAsync(p => db.Companies.Any(c => c.Id == owner.CompanyId && c.PlayerId == p.Id));
+            var personal = await db.BankAccounts.AsNoTracking()
+                .Where(a => a.PlayerId == player.Id && a.CompanyId == null)
+                .ToListAsync();
+            purgedAccounts = personal.Select(a => a.Id).ToList();
+            foreach (var account in personal)
+            {
+                unrecordedPersonal[(player.Id, account.CurrencyCode)] = -account.Balance;
+            }
+
+            // The company disappears with its statement; the government takes over the bank and its base capital.
+            var government = await db.Companies.SingleAsync(c => c.Player.Email == GovernmentActorConstants.GovernmentEmail);
+            unrecordedCompany[owner.CompanyId] = -baseline.CompanyBalances[owner.CompanyId];
+            unrecordedCompany[government.Id] = 300_000m;
+            // PostgreSQL deletes a removed company's statement rows by cascade; the in-memory database only does
+            // that for rows it has loaded.
+            await db.LedgerEntries.Where(e => e.CompanyId == owner.CompanyId).LoadAsync();
+            await new PlayerAccountPurgeService(db).PurgeAsync(player.Email, CancellationToken.None);
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var violations = await EconomyInvariantChecker.CheckAllAsync(
+            verify.ServiceProvider.GetRequiredService<AppDbContext>(), baseline, unrecordedPersonal, unrecordedCompany);
+        // Only the purged player's own accounts may be gone.
+        Assert.Equal(
+            purgedAccounts.Select(id => $"PERSONAL_ACCOUNT_REMOVED account={id}").Order(),
+            violations.Order());
+    }
+
+    /// <summary>Runs an operation that has to succeed and returns its <c>data</c>.</summary>
+    private static async Task<JsonElement> RunAsync(HttpClient client, string? token, string query, object? variables = null)
+    {
+        var result = await TestHelpers.ExecuteGraphQlAsync(client, query, variables, token);
+        Assert.Null(DescribeError(result));
+        return result.GetProperty("data");
+    }
+
+    private static Task<Guid> FreeLotAsync(AppDbContext db, Guid cityId, string buildingType)
+        => db.BuildingLots
+            .Where(l => l.CityId == cityId && l.BuildingId == null && l.OwnerCompanyId == null && l.SuitableTypes.Contains(buildingType))
+            .OrderBy(l => l.Price)
+            .Select(l => l.Id)
+            .FirstAsync();
+
+    private static async Task<EconomySnapshot> SnapshotAsync(ApiWebApplicationFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await EconomyInvariantChecker.TakeSnapshotAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    private static async Task AssertNoViolationsAsync(
+        ApiWebApplicationFactory factory, EconomySnapshot baseline, Dictionary<(Guid, string), decimal>? personal = null)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var violations = await EconomyInvariantChecker.CheckAllAsync(
+            scope.ServiceProvider.GetRequiredService<AppDbContext>(), baseline, personal);
+        Assert.True(violations.Count == 0, string.Join('\n', violations));
+    }
+}
