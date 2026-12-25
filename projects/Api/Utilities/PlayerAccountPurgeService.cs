@@ -58,6 +58,7 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         var nonBankBuildingIds = nonBankBuildings.Select(building => building.Id).ToHashSet();
 
         await TransferBanksToGovernmentAsync(bankBuildings, companyIds, governmentCompanyId, cancellationToken);
+        await HandOverDepositCashAsync(bankBuildings, companyIds, governmentCompanyId, cancellationToken);
         await DestroyNonBankBuildingsAsync(nonBankBuildingIds, cancellationToken);
         // Before any account is removed: EF refuses to delete an account that a tracked order still points at.
         await RemoveLimitOrdersAsync(player.Id, companyIds, cancellationToken);
@@ -231,6 +232,78 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         foreach (var loan in loans)
         {
             loan.LenderCompanyId = governmentCompanyId.Value;
+        }
+    }
+
+    /// <summary>
+    /// Customers' deposits were paid into the owner's accounts, which the purge deletes. The government now owes those
+    /// deposits, so it takes over that much of the owner's cash in the same currency, as far as there is any.
+    /// </summary>
+    private async Task HandOverDepositCashAsync(
+        IReadOnlyCollection<Building> bankBuildings,
+        IReadOnlySet<Guid> companyIds,
+        Guid? governmentCompanyId,
+        CancellationToken cancellationToken)
+    {
+        if (bankBuildings.Count == 0 || governmentCompanyId is null)
+        {
+            return;
+        }
+
+        var bankIds = bankBuildings.Select(building => building.Id).ToList();
+        var accountsAtBanks = await db.BankAccounts
+            .Where(account => account.BankBuildingId != null && bankIds.Contains(account.BankBuildingId.Value)
+                && account.ClosedAtUtc == null)
+            .ToListAsync(cancellationToken);
+        var owedDeposits = accountsAtBanks
+            .Where(account => account.IsBankDeposit && !account.IsBaseCapitalDeposit
+                && !(account.CompanyId is { } owner && companyIds.Contains(owner)))
+            .GroupBy(account => (BankId: account.BankBuildingId!.Value, account.CurrencyCode))
+            .Select(group => (group.Key.BankId, group.Key.CurrencyCode, Amount: group.Sum(account => account.Balance)))
+            .ToList();
+
+        var ownerAccounts = await db.BankAccounts
+            .Where(account => account.CompanyId != null && companyIds.Contains(account.CompanyId.Value)
+                && account.ClosedAtUtc == null)
+            .ToListAsync(cancellationToken);
+        // The bank's own accounts have already changed owner in memory, and deposits elsewhere are not spendable cash.
+        var cash = ownerAccounts
+            .Where(account => companyIds.Contains(account.CompanyId!.Value) && !account.IsBankDeposit)
+            .GroupBy(account => account.CurrencyCode)
+            .ToDictionary(group => group.Key, group => group.Sum(account => account.Balance));
+
+        var currentTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick)
+            .FirstOrDefaultAsync(cancellationToken);
+        var destinations = new Dictionary<string, BankAccount>();
+        foreach (var (bankId, currencyCode, owed) in owedDeposits)
+        {
+            var amount = Math.Min(owed, cash.GetValueOrDefault(currencyCode));
+            if (amount <= 0m)
+            {
+                continue;
+            }
+
+            if (!destinations.TryGetValue(currencyCode, out var destination))
+            {
+                destination = await CompanyBankingService.EnsurePreferredAccountAsync(
+                    db, governmentCompanyId.Value, currencyCode, cancellationToken);
+                destinations[currencyCode] = destination;
+            }
+
+            cash[currencyCode] -= amount;
+            destination.Balance += amount;
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = governmentCompanyId.Value,
+                BuildingId = bankId,
+                BankAccountId = destination.Id,
+                Category = LedgerCategory.BankAccountTransferIn,
+                Description = "Customer deposits taken over from a removed bank owner",
+                Amount = amount,
+                RecordedAtTick = currentTick,
+                RecordedAtUtc = DateTime.UtcNow,
+            });
         }
     }
 

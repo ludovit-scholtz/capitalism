@@ -171,8 +171,12 @@ public sealed partial class EconomyInvariantTests
         await AssertNoViolationsAsync(factory, baseline);
     }
 
-    [Fact]
-    public async Task PurgingABankOwner_KeepsInvariants()
+    /// <summary>The government takes over as much of the owner's cash as it now owes depositors, if there is that much.</summary>
+    [Theory]
+    [InlineData(1_000_000, 50_000)]
+    [InlineData(20_000, 20_000)]
+    [InlineData(0, 0)]
+    public async Task PurgingABankOwner_KeepsInvariants(int ownerCash, int handedOver)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -192,7 +196,19 @@ public sealed partial class EconomyInvariantTests
             "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
             new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = depositor.CompanyId, amount = 50_000m } });
 
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cash = await db.BankAccounts
+                .Where(a => a.CompanyId == owner.CompanyId && a.BankBuildingId == null)
+                .ToListAsync();
+            cash.ForEach(account => account.Balance = 0m);
+            cash.First(account => account.CurrencyCode == world.CityCurrency).Balance = ownerCash;
+            await db.SaveChangesAsync();
+        }
+
         var baseline = await SnapshotAsync(factory);
+        Guid governmentId;
         var unrecordedCompany = new Dictionary<Guid, decimal>();
         var unrecordedPersonal = new Dictionary<(Guid, string), decimal>();
         List<Guid> purgedAccounts;
@@ -210,10 +226,9 @@ public sealed partial class EconomyInvariantTests
             }
 
             // The company disappears with its statement; the government takes over the bank and its base capital.
-            // Known defect (ROADMAP): the depositor's cash in the owner's other accounts is destroyed, not handed over.
-            var government = await db.Companies.SingleAsync(c => c.Player.Email == GovernmentActorConstants.GovernmentEmail);
+            governmentId = (await db.Companies.SingleAsync(c => c.Player.Email == GovernmentActorConstants.GovernmentEmail)).Id;
             unrecordedCompany[owner.CompanyId] = -baseline.CompanyBalances[owner.CompanyId];
-            unrecordedCompany[government.Id] = 300_000m;
+            unrecordedCompany[governmentId] = 300_000m;
             // PostgreSQL deletes a removed company's statement rows by cascade; the in-memory database only does
             // that for rows it has loaded.
             await db.LedgerEntries.Where(e => e.CompanyId == owner.CompanyId).LoadAsync();
@@ -223,6 +238,11 @@ public sealed partial class EconomyInvariantTests
         await TickAsync(factory);
 
         await using var verify = factory.Services.CreateAsyncScope();
+        var takenOver = await verify.ServiceProvider.GetRequiredService<AppDbContext>().LedgerEntries.AsNoTracking()
+            .Where(e => e.CompanyId == governmentId && e.BuildingId == world.BankBuildingId
+                && e.Category == LedgerCategory.BankAccountTransferIn)
+            .SumAsync(e => e.Amount);
+        Assert.Equal(handedOver, takenOver);
         var violations = await EconomyInvariantChecker.CheckAllAsync(
             verify.ServiceProvider.GetRequiredService<AppDbContext>(), baseline, unrecordedPersonal, unrecordedCompany);
         // Only the purged player's own accounts may be gone.
