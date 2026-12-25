@@ -142,15 +142,6 @@ public sealed class OperatingCostPhase : ITickPhase
                 }
 
                 bankAccount.Balance -= totalBuildingCost;
-                if (building.IsSuspendedForFunds)
-                {
-                    // The time spent suspended is not time the units were idle for a reason of their own.
-                    foreach (var unit in units)
-                    {
-                        unit.ConfiguredAtTick = context.CurrentTick;
-                    }
-                }
-
                 building.IsSuspendedForFunds = false;
                 building.SuspendedReason = hasAssignedAccount ? null : "MISSING_BANK_ACCOUNT";
             }

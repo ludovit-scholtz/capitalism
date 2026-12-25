@@ -166,7 +166,7 @@ public sealed partial class Query
                 unit, inventoryTotal, capacity, fillRatio, recentInflow,
                 recent.Sum(h => h.Consumed), recent.Sum(h => h.Produced),
                 recentSales.GetValueOrDefault(unit.Id),
-                GetIdleTicks(unit, inventoryTotal, history, currentTick, building.StrikeUntilTick));
+                GetIdleTicks(unit, inventoryTotal, history, currentTick, building.LastStoppedAtTick));
 
             // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
             if (stopped || rebuilding.Contains((unit.GridX, unit.GridY)) || !IdleProblemCodes.Contains(status.BlockedCode))

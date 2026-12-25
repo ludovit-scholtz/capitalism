@@ -1,8 +1,10 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
 using Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Api.Tests;
 
@@ -127,12 +129,12 @@ public sealed class UnitOperationalStatusTests
         Assert.All(halted.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray(),
             s => Assert.InRange(s.GetProperty("idleTicks").GetInt32(), 0, 5));
 
-        // After a strike that ended at tick 92, idle time counts from there.
+        // Once it runs again after last being stopped at tick 92, idle time counts from there.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var building = await db.Buildings.SingleAsync(b => b.Id == buildingId);
-            (building.IsSuspendedForFunds, building.StrikeUntilTick) = (false, 92);
+            (building.IsSuspendedForFunds, building.LastStoppedAtTick) = (false, 92);
             await db.SaveChangesAsync();
         }
 
@@ -140,6 +142,17 @@ public sealed class UnitOperationalStatusTests
             client, "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { buildingUnitId idleTicks } }", new { id = buildingId }, token);
         Assert.Equal(8, resumed.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == neverId).GetProperty("idleTicks").GetInt32());
+
+        // The tick records a stopped building: this one has no account to pay its costs from.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var processor = new TickProcessor(db, scope.ServiceProvider.GetServices<ITickPhase>(), NullLogger<TickProcessor>.Instance);
+            await processor.ProcessTickAsync();
+            var building = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == buildingId);
+            Assert.True(building.IsSuspendedForFunds);
+            Assert.Equal(101, building.LastStoppedAtTick);
+        }
         Assert.Equal(5, statuses[marketingId].Idle); // it moves no resources, which is not a problem
     }
 }

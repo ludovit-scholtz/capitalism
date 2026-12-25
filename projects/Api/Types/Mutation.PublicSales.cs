@@ -212,6 +212,7 @@ public sealed partial class Mutation
         }
 
         db.Inventories.RemoveRange(inventory);
+        unit.ConfiguredAtTick = currentTick; // emptied by hand, not idle since its last movement
         await db.SaveChangesAsync();
 
         return new FlushStorageResult

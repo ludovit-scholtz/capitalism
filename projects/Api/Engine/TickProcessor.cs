@@ -123,6 +123,7 @@ public sealed class TickProcessor(
             db.Inventories.RemoveRange(depleted);
         }
 
+        context.RecordStoppedBuildings();
         context.UnitChanges?.MarkChangedUnits(db);
 
         var saveSw = Stopwatch.StartNew();

@@ -417,6 +417,9 @@ namespace Api.Data.Migrations
                     b.Property<bool>("IsUnderConstruction")
                         .HasColumnType("boolean");
 
+                    b.Property<long?>("LastStoppedAtTick")
+                        .HasColumnType("bigint");
+
                     b.Property<double>("Latitude")
                         .HasColumnType("double precision");
 
