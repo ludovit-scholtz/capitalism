@@ -23,7 +23,7 @@ public sealed class TradeRoutePhase : ITickPhase
     /// </summary>
     public int Order => 650;
 
-    public Task ProcessAsync(TickContext context)
+    public async Task ProcessAsync(TickContext context)
     {
         // Load all in-transit routes whose arrival tick has been reached.
         var arrivingRoutes = context.Db.InterCityTradeRoutes
@@ -33,10 +33,39 @@ public sealed class TradeRoutePhase : ITickPhase
 
         foreach (var route in arrivingRoutes)
         {
+            await EnsurePayeeAccountAsync(context, route);
             ProcessArrival(context, route);
         }
+    }
 
-        return Task.CompletedTask;
+    /// <summary>
+    /// Where the seller is paid: never a deposit, since the bank would not receive the cash, and never another company's
+    /// account, which the source building can still point at once it has been sold.
+    /// </summary>
+    private static BankAccount? GetPayeeAccount(TickContext context, Building sourceBuilding, Guid sellerCompanyId)
+    {
+        var assigned = context.GetBuildingFundingAccount(sourceBuilding);
+        if (assigned?.CompanyId == sellerCompanyId && !assigned.IsBankDeposit)
+            return assigned;
+
+        var accounts = context.GetCompanyBankAccounts(sellerCompanyId).Where(account => !account.IsBankDeposit);
+        // The amount is not converted, so it goes to an account in the source city's currency.
+        var currency = context.CitiesById.GetValueOrDefault(sourceBuilding.CityId)?.CurrencyCode ?? "EUR";
+        return CompanyBankingService.FindPreferredAccount(accounts, currency);
+    }
+
+    private static async Task EnsurePayeeAccountAsync(TickContext context, InterCityTradeRoute route)
+    {
+        if (!context.BuildingsById.TryGetValue(route.SourceBuildingId, out var sourceBuilding)
+            || !context.CompaniesById.ContainsKey(route.CompanyId)
+            || GetPayeeAccount(context, sourceBuilding, route.CompanyId) is not null)
+        {
+            return;
+        }
+
+        var currency = context.CitiesById.GetValueOrDefault(sourceBuilding.CityId)?.CurrencyCode ?? "EUR";
+        var account = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, route.CompanyId, currency);
+        context.BankAccountsById.TryAdd(account.Id, account);
     }
 
     private static void ProcessArrival(TickContext context, InterCityTradeRoute route)
@@ -168,23 +197,10 @@ public sealed class TradeRoutePhase : ITickPhase
         BankAccount? revenueAccount = null;
         if (paidFrom.Count > 0 && totalRevenue > 0m)
         {
-            // The source building may have been sold since dispatch; the route's company is still the seller.
-            revenueAccount = context.GetBuildingFundingAccount(sourceBuilding);
-            if (revenueAccount?.CompanyId != sellerCompany.Id)
-                revenueAccount = null;
+            // There is one: ProcessAsync opened it when the company had none that could be paid into.
+            revenueAccount = GetPayeeAccount(context, sourceBuilding, sellerCompany.Id);
             if (revenueAccount is not null)
-            {
                 revenueAccount.Balance += totalRevenue;
-            }
-            else
-            {
-                // An account in the source city's currency is preferred, since the amount is not converted.
-                // Never into a deposit: the bank would not receive the cash.
-                var sellerAccounts = context.GetCompanyBankAccounts(sellerCompany.Id).Where(account => !account.IsBankDeposit).ToList();
-                var currency = context.CitiesById.GetValueOrDefault(sourceBuilding.CityId)?.CurrencyCode;
-                if (!CompanyBankingService.TryCredit(sellerAccounts, totalRevenue, currency, out revenueAccount))
-                    CompanyBankingService.TryCredit(sellerAccounts, totalRevenue, null, out revenueAccount);
-            }
         }
 
         var sellerAccount2 = context.GetBuildingFundingAccount(sourceBuilding);

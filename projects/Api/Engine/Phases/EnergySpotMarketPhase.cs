@@ -116,7 +116,9 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     BuildingId = buyer.Id,
                     BankAccountId = account.IdFor(buyer.CompanyId),
                     Category = LedgerCategory.SpotMarketEnergyCost,
-                    Description = $"Spot market: bought {purchasedKw:F1} kW for {accountCost:F2} {city.CurrencyCode}" + (costByAccount.Count > 1 ? " (part payment)" : string.Empty),
+                    Description = costByAccount.Count > 1
+                        ? $"Spot market: {accountCost:F2} {city.CurrencyCode} paid towards {purchasedKw:F1} kW"
+                        : $"Spot market: bought {purchasedKw:F1} kW for {accountCost:F2} {city.CurrencyCode}",
                     Amount = -accountCost,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
