@@ -17,6 +17,9 @@ public sealed partial class Query
     /// <summary>Sales take a share of the remaining stock, so an emptied shelf keeps a remainder below one unit.</summary>
     private static bool IsSoldOut(decimal stock) => stock < 1m;
 
+    /// <summary>The least that must arrive or sell within the status window to count as supply rather than leftovers.</summary>
+    private const decimal SteadyTrickle = 0.1m;
+
     private static readonly HashSet<string?> IdleProblemCodes = ["NO_INVENTORY", "NO_INPUTS", "NO_DEMAND", "UNCONFIGURED"];
 
     /// <summary>For a unit without a problem: ticks since it last moved anything, looking a few ticks back.</summary>

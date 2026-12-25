@@ -315,7 +315,7 @@ public sealed partial class Query
                     s.BlockedCode = "UNCONFIGURED";
                     s.BlockedReason = "This B2B sales unit is not configured with a product or resource type.";
                 }
-                else if (IsSoldOut(inventoryTotal) && recentInflow + recentProduced <= 0m)
+                else if (IsSoldOut(inventoryTotal) && recentInflow + recentProduced < SteadyTrickle)
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";
@@ -339,7 +339,7 @@ public sealed partial class Query
                     s.BlockedReason = "This public sales unit is not configured with a product or resource type.";
                 }
                 // A shelf fed less than a unit in the window is not out of stock while it sells what arrives.
-                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m && (recentInflow <= 0m || recentSold <= 0m))
+                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m && (recentInflow < SteadyTrickle || recentSold < SteadyTrickle))
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";

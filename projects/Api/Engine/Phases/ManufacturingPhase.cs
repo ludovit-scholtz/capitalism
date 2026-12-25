@@ -126,7 +126,7 @@ public sealed class ManufacturingPhase : ITickPhase
 
         if (possibleBatches <= 0)
         {
-            NotifyInputHalt(context, building, unit, productType.Name);
+            if (maxBatches > 0) NotifyInputHalt(context, building, unit, productType.Name); // else power or staff, not inputs
             return;
         }
 

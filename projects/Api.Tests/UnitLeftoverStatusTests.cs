@@ -22,7 +22,7 @@ public sealed class UnitLeftoverStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, scrapsId, fedByLinkId, sellerId;
+        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -45,7 +45,26 @@ public sealed class UnitLeftoverStatusTests
             var storage = Unit(UnitType.Storage, 0, 2);
             storage.LinkRight = true;
             var seller = Unit(UnitType.B2BSales, 3, 3, recipe.ProductTypeId);
-            db.AddRange(company, building, scraps, fedByLink, storage, seller);
+            // Reaches the same single batch in the storage as the factory above it.
+            var shared = Unit(UnitType.Manufacturing, 0, 3, recipe.ProductTypeId);
+            storage.LinkDown = true;
+            var unsold = Unit(UnitType.PublicSales, 3, 0, recipe.ProductTypeId);
+            var crumbs = Unit(UnitType.PublicSales, 3, 1, recipe.ProductTypeId);
+            db.AddRange(company, building, scraps, fedByLink, shared, storage, seller, unsold, crumbs);
+            var tick = (await db.GameStates.SingleAsync()).CurrentTick;
+            void Delivered(BuildingUnit unit, decimal quantity) => db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = unit.Id, ProductTypeId = recipe.ProductTypeId,
+                Tick = tick, InflowQuantity = quantity,
+            });
+            // A delivery nobody buys, and a sliver too small to call supply.
+            Delivered(unsold, 0.5m);
+            Delivered(crumbs, 0.001m);
+            db.PublicSalesRecords.Add(new PublicSalesRecord
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = crumbs.Id, CompanyId = company.Id,
+                CityId = city.Id, ProductTypeId = recipe.ProductTypeId, Tick = tick, QuantitySold = 0.001m,
+            });
             foreach (var ingredient in ingredients)
             {
                 void Stock(BuildingUnit unit, decimal quantity) => db.Inventories.Add(new Inventory
@@ -64,6 +83,7 @@ public sealed class UnitLeftoverStatusTests
             });
             await db.SaveChangesAsync();
             (buildingId, scrapsId, fedByLinkId, sellerId) = (building.Id, scraps.Id, fedByLink.Id, seller.Id);
+            (sharedId, unsoldId, crumbsId) = (shared.Id, unsold.Id, crumbs.Id);
         }
 
         var result = await TestHelpers.ExecuteGraphQlAsync(
@@ -77,5 +97,8 @@ public sealed class UnitLeftoverStatusTests
         Assert.Equal("NO_INPUTS", codes[scrapsId]);
         Assert.Null(codes[fedByLinkId]);
         Assert.Equal("NO_INVENTORY", codes[sellerId]);
+        Assert.Equal("NO_INPUTS", codes[sharedId]);
+        Assert.Equal("NO_INVENTORY", codes[unsoldId]);
+        Assert.Equal("NO_INVENTORY", codes[crumbsId]);
     }
 }
