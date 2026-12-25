@@ -1309,7 +1309,7 @@ export default {
     bankLendingRateHint: 'Annual rate charged to borrowers. Must be between 0.1% and 200%. Default: 8%.',
     bankCapitalRequirement: 'Required base capital',
     bankCapitalSufficient: 'Company has sufficient funds',
-    bankCapitalInsufficient: 'Insufficient funds — your company needs at least {amount} to open this bank.',
+    bankCapitalInsufficient: 'Insufficient funds — after paying for the lot, one company account must still hold {amount} to open this bank.',
     bankSetupRatesTitle: 'Interest Rates',
     fundingGapTitle: 'No {currency} funds available',
     fundingGapText: 'To buy buildings in {city}, you need {currency}. Swap your EUR for {currency} on the Forex page first.',
@@ -3560,7 +3560,7 @@ export default {
     actionAddDeposits: 'Attract more depositors to improve the reserve buffer.',
     actionReduceLending: 'Reduce outstanding loan principal to free up reserve capacity.',
     actionRecapitalize: 'Your company should deposit additional funds to clear the central-bank debt.',
-    capitalRequirementInfo: 'This bank required a $10,000,000 base capital deposit to activate.',
+    capitalRequirementInfo: 'This bank required a {amount} base capital deposit to activate.',
     // Collateral
     collateral: 'Collateral',
     collateralOptional: 'Pledge a Building as Collateral (Optional)',

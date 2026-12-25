@@ -68,7 +68,7 @@ const fmt = computed(() => (amount: number) => formatCurrency(amount, props.curr
       </ul>
     </div>
 
-    <p class="capitalization-info">{{ t('bank.capitalRequirementInfo') }}</p>
+    <p class="capitalization-info">{{ t('bank.capitalRequirementInfo', { amount: fmt(bankInfo.baseCapitalRequirement) }) }}</p>
   </section>
 </template>
 
