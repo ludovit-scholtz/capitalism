@@ -12,6 +12,7 @@ public sealed partial class AppDbContext
         var autoDetectChanges = BeginSingleChangeDetection();
         try
         {
+            RotateBalanceTokens();
             StampNewBuildingUnitsAsync(CancellationToken.None).GetAwaiter().GetResult();
             if (EnsureLedgerEntryBankAccountIdsAsync(CancellationToken.None).GetAwaiter().GetResult())
             {
@@ -34,6 +35,7 @@ public sealed partial class AppDbContext
         var autoDetectChanges = BeginSingleChangeDetection();
         try
         {
+            RotateBalanceTokens();
             await StampNewBuildingUnitsAsync(cancellationToken);
             if (await EnsureLedgerEntryBankAccountIdsAsync(cancellationToken))
             {
