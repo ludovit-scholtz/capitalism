@@ -32,6 +32,7 @@ public sealed partial class EconomyInvariantTests
                 CurrencyCode = world.CityCurrency, Status = SupplyContractStatus.Active,
             });
             var destination = await db.BuildingUnits.FirstAsync(u => u.BuildingId == receiver.Buildings[0] && u.UnitType == UnitType.Purchase);
+            destination.MaxPrice = 120_000m; // another player is charged only for what it ordered
             db.InterCityTradeRoutes.Add(new InterCityTradeRoute
             {
                 Id = Guid.NewGuid(), CompanyId = shipper.CompanyId, SourceBuildingId = shipper.Buildings[0],

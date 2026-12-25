@@ -82,6 +82,21 @@ public sealed partial class Mutation
         if (destUnit is null || destUnit.UnitType != UnitType.Purchase)
             return CreateTradeRoutePayload.Fail("Destination unit is not a valid purchase unit.", "INVALID_DEST_UNIT");
 
+        if (input.PricePerUnit < 0m)
+            return CreateTradeRoutePayload.Fail("Price cannot be negative.", "INVALID_PRICE");
+
+        var buyerPlayerId = await db.Companies
+            .Where(c => c.Id == destBuilding.CompanyId)
+            .Select(c => c.PlayerId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!TradeRouteTerms.BuyerAccepts(
+                destUnit, company.PlayerId, company.Id, buyerPlayerId,
+                input.ResourceTypeId, input.ProductTypeId, input.PricePerUnit))
+        {
+            return CreateTradeRoutePayload.Fail(
+                "The buyer's purchasing unit has not ordered this item at this price.", "BUYER_NOT_ORDERING");
+        }
+
         // ── Validate item type (must specify exactly one of product or resource) ──
         if (input.ProductTypeId is null && input.ResourceTypeId is null)
             return CreateTradeRoutePayload.Fail("Specify either a product type or a resource type.", "MISSING_ITEM_TYPE");

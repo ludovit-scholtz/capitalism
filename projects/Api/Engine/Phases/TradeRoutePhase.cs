@@ -106,6 +106,18 @@ public sealed class TradeRoutePhase : ITickPhase
             return;
         }
 
+        // The buyer's order may have changed, or the route may predate the need for one.
+        if (!context.CompaniesById.TryGetValue(route.CompanyId, out var seller)
+            || !context.CompaniesById.TryGetValue(destBuilding.CompanyId, out var buyer)
+            || !TradeRouteTerms.BuyerAccepts(
+                destUnit, seller.PlayerId, seller.Id, buyer.PlayerId,
+                route.ResourceTypeId, route.ProductTypeId, route.PricePerUnit))
+        {
+            ReturnInventoryToSource(context, route, sourceBuilding);
+            FailRoute(context, route, "The buyer no longer orders this item at this price.");
+            return;
+        }
+
         // Check if destination unit has sufficient free space.
         var freeSpace = context.GetUnitReceivingSpace(destUnit, route.ResourceTypeId, route.ProductTypeId);
         if (freeSpace < route.Quantity)
@@ -182,6 +194,14 @@ public sealed class TradeRoutePhase : ITickPhase
         // implementation, matching the existing B2B sales phase behaviour).
         var buyerFundingAccount = context.GetBuildingFundingAccount(destBuilding);
         var buyerAccounts = context.GetCompanyBankAccounts(buyerCompany.Id);
+        if (buyerCompany.PlayerId != sellerCompany.PlayerId)
+        {
+            // Another player agreed to a price in the city's currency, to be paid from money, not from deposits.
+            var currency = context.CitiesById.GetValueOrDefault(destBuilding.CityId)?.CurrencyCode;
+            buyerAccounts = buyerAccounts.Where(account => account.CurrencyCode == currency && !account.IsBankDeposit).ToList();
+            if (buyerFundingAccount is not null && !buyerAccounts.Contains(buyerFundingAccount))
+                buyerFundingAccount = null;
+        }
         IReadOnlyList<(Guid? AccountId, decimal Amount)> paidFrom = [];
         if (buyerFundingAccount is not null && buyerFundingAccount.Balance >= totalRevenue)
         {
