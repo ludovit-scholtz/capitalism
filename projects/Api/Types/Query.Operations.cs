@@ -168,6 +168,7 @@ public sealed partial class Query
                 recent.Sum(h => h.Produced),
                 recentSales.GetValueOrDefault(unit.Id),
                 unitsWithInputs.Contains(unit.Id),
+                recent.Any(h => h.Inflow > 0m && WasTrickleFed(history, h.Tick)),
                 GetIdleTicks(unit, inventoryTotal, history, currentTick));
 
             // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
@@ -230,6 +231,7 @@ public sealed partial class Query
         decimal recentProduced,
         decimal recentSold,
         bool hasABatchOfInputs,
+        bool fedByTrickle,
         int idleTicks)
     {
         var s = new BuildingUnitOperationalStatus { BuildingUnitId = unit.Id, IdleTicks = idleTicks };
@@ -338,7 +340,7 @@ public sealed partial class Query
                     s.BlockedReason = "This public sales unit is not configured with a product or resource type.";
                 }
                 // A shelf fed less than a unit in the window is not out of stock while it sells what arrives.
-                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m && (recentInflow < SteadyTrickle || recentSold < SteadyTrickle))
+                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m && !fedByTrickle)
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";

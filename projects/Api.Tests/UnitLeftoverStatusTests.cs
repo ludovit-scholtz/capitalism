@@ -74,7 +74,7 @@ public sealed class UnitLeftoverStatusTests
             var sparse = Unit(UnitType.PublicSales, 3, 5, recipe.ProductTypeId);
             sparse.ConfiguredAtTick = 1;
             db.Add(sparse);
-            foreach (var at in new[] { tick - 27, tick - 17, tick - 7 })
+            foreach (var at in new[] { tick - 23, tick - 13, tick - 3 })
             {
                 db.BuildingUnitResourceHistories.AddRange(new[] { (at, 0.1m, 0m), (at + 1, 0m, 0.1m) }.Select(move => new BuildingUnitResourceHistory
                 {
@@ -142,6 +142,7 @@ public sealed class UnitLeftoverStatusTests
         Assert.Equal("NO_INPUTS", codes[sharedId]);
         Assert.Equal("NO_INVENTORY", codes[unsoldId]);
         Assert.Equal("NO_INVENTORY", codes[crumbsId]);
+        Assert.Equal("NO_INVENTORY", codes[sparseId]); // even just after one of its slivers
         Assert.Equal(6, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == pausedId).GetProperty("idleTicks").GetInt32());
         Assert.Equal(10, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
