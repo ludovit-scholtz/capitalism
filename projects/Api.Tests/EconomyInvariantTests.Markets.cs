@@ -220,6 +220,32 @@ public sealed partial class EconomyInvariantTests
     }
 
     [Fact]
+    public async Task OrdersOfAndForARemovedCompany_AreCancelledWithTheirCashReturned()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var (removed, other) = (Guid.NewGuid(), Guid.NewGuid());
+        var own = NewAccount(removed, "USD", 0m);
+        var stranger = NewAccount(other, "USD", 1m);
+        LimitOrder Order(Guid stock, Guid owner, Guid account) => new()
+        {
+            Id = Guid.NewGuid(), CompanyId = stock, OwnerCompanyId = owner, Side = LimitOrderSide.Buy,
+            Status = LimitOrderStatus.Open, SettlementBankAccountId = account, ReservedCashRemaining = 5m,
+        };
+        db.BankAccounts.AddRange(own, stranger);
+        var untouched = Order(other, other, stranger.Id);
+        db.LimitOrders.AddRange(Order(other, removed, own.Id), Order(removed, other, stranger.Id), untouched);
+        await db.SaveChangesAsync();
+
+        await StockLimitOrderMatchingService.CancelOrdersInvolvingAsync(db, removed, 1);
+        await db.SaveChangesAsync();
+
+        Assert.Equal((5m, 6m), (own.Balance, stranger.Balance));
+        Assert.Equal(untouched.Id, (await db.LimitOrders.SingleAsync(o => o.Status == LimitOrderStatus.Open)).Id);
+    }
+
+    [Fact]
     public void CancellingABuyOrder_RotatesTheRefundedAccountsToken()
     {
         var account = NewAccount(Guid.NewGuid(), "USD", 40m);

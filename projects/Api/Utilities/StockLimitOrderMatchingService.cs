@@ -258,6 +258,24 @@ public static class StockLimitOrderMatchingService
                 && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled),
             ct);
 
+    /// <summary>
+    /// Cancels and refunds every open order placed by a company or for its shares, before the company is removed. Without
+    /// this its own orders lose their owner and can never be cancelled, and orders for its shares are deleted with their cash.
+    /// </summary>
+    public static async Task CancelOrdersInvolvingAsync(AppDbContext db, Guid companyId, long currentTick, CancellationToken ct = default)
+    {
+        var orders = await db.LimitOrders
+            .Where(order => (order.CompanyId == companyId || order.OwnerCompanyId == companyId)
+                && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled))
+            .ToListAsync(ct);
+        var accountIds = orders.Select(order => order.SettlementBankAccountId).Distinct().ToList();
+        var accounts = await db.BankAccounts.Where(account => accountIds.Contains(account.Id)).ToDictionaryAsync(account => account.Id, ct);
+        foreach (var order in orders)
+        {
+            CancelOrderAndRelease(order, accounts[order.SettlementBankAccountId], currentTick);
+        }
+    }
+
     public static IError OpenOrdersError()
         => ErrorBuilder.New()
             .SetMessage("This account still has open stock orders. Cancel them before closing the account.")

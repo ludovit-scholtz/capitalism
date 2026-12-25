@@ -142,7 +142,11 @@ public sealed partial class TickProcessor(
         }
 
         var matchSw = Stopwatch.StartNew();
-        await MatchStockOrdersAsync(gameState.CurrentTick, ct);
+        // Nothing trades once the final standings have been taken.
+        if (!gameState.GameEnded)
+        {
+            await MatchStockOrdersAsync(gameState.CurrentTick, ct);
+        }
         phaseMs["StockOrderMatching"] = matchSw.ElapsedMilliseconds;
 
         sw.Stop();
