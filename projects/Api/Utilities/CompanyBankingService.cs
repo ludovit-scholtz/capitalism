@@ -180,6 +180,8 @@ public static class CompanyBankingService
 
         return candidates
             .OrderByDescending(account => account.Balance)
+            .ThenBy(account => account.CreatedAtUtc)
+            .ThenBy(account => account.Id)
             .FirstOrDefault();
     }
 

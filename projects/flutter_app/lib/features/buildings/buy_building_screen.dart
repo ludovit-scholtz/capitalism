@@ -119,7 +119,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
     final currencyCode = _selectedCity?.currencyCode.toUpperCase();
     if (currencyCode == null) return 0;
     return _companyBankAccounts
-        .where((a) => a.ownerType == 'COMPANY' && a.companyId == widget.companyId && a.currencyCode.toUpperCase() == currencyCode)
+        .where((a) => a.canSettleTrades && a.ownerType == 'COMPANY' && a.companyId == widget.companyId && a.currencyCode.toUpperCase() == currencyCode)
         .fold<double>(0, (sum, a) => sum + a.balance);
   }
 

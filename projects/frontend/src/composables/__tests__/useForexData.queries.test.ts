@@ -16,6 +16,10 @@ describe('useForexData queries', () => {
   it('asks which accounts are deposits wherever it loads accounts', () => {
     const accountQueries = source.match(/myBankAccounts \{[^}]*\}/g) ?? []
     expect(accountQueries).toHaveLength(3)
-    for (const query of accountQueries) expect(query).toContain('isDepositAccount')
+    for (const query of accountQueries) {
+      expect(query).toContain('isDepositAccount')
+      // Without it the swap form cannot tell a company deposit from a government bank account.
+      expect(query).toContain('canSettleTrades')
+    }
   })
 })

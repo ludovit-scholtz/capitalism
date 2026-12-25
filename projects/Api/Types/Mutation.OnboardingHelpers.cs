@@ -208,7 +208,7 @@ public sealed partial class Mutation
 
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage($"Insufficient {cityCurrencyCode} company funds. This purchase requires {totalCost.ToString("N0", CultureInfo.InvariantCulture)} {cityCurrencyCode}, but company account {fundingAccount.AccountNumber} only has {fundingAccount.Balance.ToString("N0", CultureInfo.InvariantCulture)} {cityCurrencyCode}.")
+                    .SetMessage($"Insufficient {cityCurrencyCode} company funds. This purchase requires {totalCost.ToString("N0", CultureInfo.InvariantCulture)} {cityCurrencyCode}, but company account {fundingAccount.AccountNumber} only has {fundingAccount.Balance.ToString("N0", CultureInfo.InvariantCulture)} {cityCurrencyCode}. Money in bank deposits has to be withdrawn first.")
                     .SetCode(errorCode)
                     .Build());
         }
