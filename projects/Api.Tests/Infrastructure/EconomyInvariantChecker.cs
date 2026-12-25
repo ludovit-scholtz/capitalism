@@ -210,7 +210,7 @@ internal static class EconomyInvariantChecker
             var expected = explained.GetValueOrDefault(key);
             if (actual != expected)
             {
-                violations.Add($"PERSONAL_MONEY_NOT_CONSERVED player={key.Item1} currency={key.Item2} balanceDelta={actual} recordDelta={expected}");
+                violations.Add($"PERSONAL_MONEY_NOT_CONSERVED player={key.Item1} currency={key.Item2} balanceDelta={actual} expectedDelta={expected}");
             }
         }
 
