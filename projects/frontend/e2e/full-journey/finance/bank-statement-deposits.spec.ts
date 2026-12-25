@@ -24,6 +24,7 @@ test('a deposit account statement names the transfers into it', async ({ page })
       ownerType: 'COMPANY',
       ownerDisplayName: 'Saving Co',
       cityId: 'city-ba',
+      isClosed: true,
     },
   ]
   state.bankStatementRows['saving-co'] = [
@@ -43,6 +44,8 @@ test('a deposit account statement names the transfers into it', async ({ page })
   await loginAs(page, state, player)
   await page.goto('/bank-statement/deposit-account')
 
+  // A closed account stays selectable so that its history can still be read.
+  await expect(page.getByRole('option', { name: /Closed/ })).toHaveCount(1)
   const row = page.getByRole('row', { name: /Deposit opened at City Bank/ })
   await expect(row).toContainText('Transfer In')
   await expect(row).toContainText('+')

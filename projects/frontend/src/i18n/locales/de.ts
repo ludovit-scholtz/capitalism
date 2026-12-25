@@ -3703,6 +3703,7 @@ export default {
     subtitle: 'Alle Finanztransaktionen Ihrer Unternehmenskonten einsehen.',
     selectCompany: 'Unternehmen',
     selectAccount: 'Bankkonto',
+    closedAccount: 'Geschlossen',
     showEntries: 'Einträge anzeigen',
     fromTick: 'Von Tick',
     toTick: 'Bis Tick',

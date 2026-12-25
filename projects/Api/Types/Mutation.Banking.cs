@@ -291,7 +291,7 @@ public sealed partial class Mutation
             });
 
             db.LedgerEntries.Add(DepositAccountRow(
-                deposit, bank, input.Amount, currentTick, $"Deposit opened at {bank.Name}"));
+                deposit, input.Amount, currentTick, $"Deposit opened at {bank.Name}"));
 
             if (bankLiquidityAccount is not null)
             {
@@ -409,7 +409,8 @@ public sealed partial class Mutation
         // A deposit at the company's own bank is not cash the bank can pay itself from.
         var paidFrom = CompanyBankingService.DebitByAccount(
             bankAccounts, actualBankPay, payout, deposit.CurrencyCode,
-            CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id)?.Id, deposit.Id);
+            (CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
+                ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id))?.Id, deposit.Id);
         if (centralBankCoverage > 0m)
         {
             // Central bank injects the shortfall directly — bank owes it back
@@ -447,7 +448,7 @@ public sealed partial class Mutation
             });
 
             db.LedgerEntries.Add(DepositAccountRow(
-                deposit, bank, -payout, currentTick, $"Withdrawal from {bank.Name}"));
+                deposit, -payout, currentTick, $"Withdrawal from {bank.Name}"));
 
             // If bank couldn't fully pay from own cash, record central-bank emergency coverage
             if (centralBankCoverage > 0m)

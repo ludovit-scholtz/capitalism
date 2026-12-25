@@ -113,14 +113,16 @@ public sealed partial class Query
     [Authorize]
     public async Task<List<PlayerBankAccountSummary>> MyBankAccounts(
         [Service] AppDbContext db,
-        [Service] IHttpContextAccessor httpContextAccessor)
+        [Service] IHttpContextAccessor httpContextAccessor,
+        bool includeClosed = false)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
+        // Closed accounts keep their history, so the statement page asks for them too.
         var accounts = await db.BankAccounts
             .Include(a => a.Company)
             .Include(a => a.Player)
-            .Where(a => a.ClosedAtUtc == null
+            .Where(a => (includeClosed || a.ClosedAtUtc == null)
                 && ((a.Company != null && a.Company.PlayerId == userId) || a.PlayerId == userId))
             .AsNoTracking()
             .OrderByDescending(a => a.Balance)
@@ -209,6 +211,7 @@ public sealed partial class Query
             BankBuildingId = ResolveBankBuildingId(a),
             CityId = ResolveCityId(a),
             IsDepositAccount = a.BankBuildingId.HasValue,
+            IsClosed = a.ClosedAtUtc.HasValue,
         }).ToList();
 
         Guid? ResolveBankBuildingId(BankAccount account)

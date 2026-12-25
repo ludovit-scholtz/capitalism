@@ -3700,6 +3700,7 @@ export default {
     subtitle: 'Review all financial transactions for your company accounts.',
     selectCompany: 'Company',
     selectAccount: 'Bank account',
+    closedAccount: 'Closed',
     showEntries: 'Show entries',
     fromTick: 'From tick',
     toTick: 'To tick',

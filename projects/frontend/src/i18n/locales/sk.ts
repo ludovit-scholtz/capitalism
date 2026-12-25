@@ -3689,6 +3689,7 @@ export default {
     subtitle: 'Prezrite si všetky finančné transakcie vašich firemných účtov.',
     selectCompany: 'Spoločnosť',
     selectAccount: 'Bankový účet',
+    closedAccount: 'Zatvorený',
     showEntries: 'Zobraziť záznamy',
     fromTick: 'Od tiku',
     toTick: 'Do tiku',

@@ -127,7 +127,8 @@ public sealed class BankInterestPhase : ITickPhase
                 var shortfall = interestThisTick - actualPaid;
 
                 var paidFrom = CompanyBankingService.DebitByAccount(
-                    bankAccounts, actualPaid, interestThisTick, deposit.CurrencyCode, context.GetBuildingFundingAccount(bank)?.Id);
+                    bankAccounts, actualPaid, interestThisTick, deposit.CurrencyCode,
+                    context.GetCompanyFundingAccount(bank.CompanyId, deposit.CurrencyCode)?.Id);
                 deposit.Balance += interestThisTick;
                 deposit.TotalInterestPaid += interestThisTick;
 
@@ -206,7 +207,7 @@ public sealed class BankInterestPhase : ITickPhase
                 // Interest compounds onto the debt if bank can't afford it
                 var interestPaid = Math.Min(cbInterest, Math.Max(0m, CompanyBankingService.GetAvailableBalance(accounts, debtCurrency)));
                 var interestFrom = CompanyBankingService.DebitByAccount(
-                    accounts, interestPaid, cbInterest, debtCurrency, context.GetBuildingFundingAccount(bank)?.Id);
+                    accounts, interestPaid, cbInterest, debtCurrency, context.GetCompanyFundingAccount(bank.CompanyId, debtCurrency)?.Id);
                 bank.CentralBankDebt += cbInterest - interestPaid; // unpaid interest compounds
 
                 // The unpaid part is lent by the central bank, so no cash leaves the bank for it.
@@ -250,7 +251,7 @@ public sealed class BankInterestPhase : ITickPhase
             {
                 var repayment = Math.Min(surplusCash, bank.CentralBankDebt);
                 var repaidFrom = CompanyBankingService.DebitByAccount(
-                    accounts, repayment, repayment, debtCurrency, context.GetBuildingFundingAccount(bank)?.Id);
+                    accounts, repayment, repayment, debtCurrency, context.GetCompanyFundingAccount(bank.CompanyId, debtCurrency)?.Id);
                 bank.CentralBankDebt -= repayment;
 
                 foreach (var share in repaidFrom)

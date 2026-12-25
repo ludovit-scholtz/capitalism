@@ -106,10 +106,19 @@ public sealed partial class EconomyInvariantTests
         await AssertEachAccountMatchesItsRowsAsync(factory, books);
 
         await using var verify = factory.Services.CreateAsyncScope();
+        // The emptied deposit is closed: listed only when asked for, so that its statement can still be opened.
+        foreach (var (arguments, listed) in new[] { ("", false), ("(includeClosed: true)", true) })
+        {
+            var mine = await TestHelpers.ExecuteGraphQlAsync(
+                client, $"{{ myBankAccounts{arguments} {{ id isClosed }} }}", null, depositor.Token);
+            Assert.Equal(listed, mine.GetProperty("data").GetProperty("myBankAccounts").EnumerateArray()
+                .Any(a => a.GetProperty("id").GetGuid() == depositId && a.GetProperty("isClosed").GetBoolean()));
+        }
+
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(7_000m, await after.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId
             && a.CurrencyCode == world.ForeignCurrency).SumAsync(a => a.Balance));
-        // The conservation check leaves deposit rows out, so their amounts are checked here.
+        // The amounts on the depositor's own statement rows.
         var own = await after.LedgerEntries.AsNoTracking().Where(e => e.CompanyId == depositor.CompanyId).ToListAsync();
         Assert.Equal(-50_000m, own.Where(e => e.Category == LedgerCategory.DepositMade).Sum(e => e.Amount));
         Assert.Equal(deposit, own.Where(e => e.Category == LedgerCategory.DepositWithdrawn).Sum(e => e.Amount));

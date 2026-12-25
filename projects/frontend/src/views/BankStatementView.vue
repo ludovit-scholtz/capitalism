@@ -70,7 +70,7 @@ const BANK_STATEMENT_QUERY = `
 
 const MY_BANK_ACCOUNTS_QUERY = `
   {
-    myBankAccounts {
+    myBankAccounts(includeClosed: true) {
       id
       accountNumber
       currencyCode
@@ -82,6 +82,7 @@ const MY_BANK_ACCOUNTS_QUERY = `
       ownerDisplayName
       bankBuildingId
       cityId
+      isClosed
     }
   }
 `
@@ -245,7 +246,7 @@ function goToNextPage() {
           @change="onAccountChange"
         >
           <option v-for="account in contextAccounts" :key="account.id" :value="account.id">
-            {{ account.ownerDisplayName }} · {{ account.accountNumber }} · {{ account.currencyCode }} · {{ formatAmount(account.balance, account.currencyCode) }}
+            {{ account.ownerDisplayName }} · {{ account.accountNumber }} · {{ account.currencyCode }} · {{ formatAmount(account.balance, account.currencyCode) }}{{ account.isClosed ? ` · ${t('bankStatement.closedAccount')}` : '' }}
           </option>
         </select>
         <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted" aria-hidden="true">

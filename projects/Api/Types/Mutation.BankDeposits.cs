@@ -176,7 +176,7 @@ public sealed partial class Mutation
 
         // Ledger: the base capital leaves the funding account and arrives in the deposit account.
         db.LedgerEntries.Add(DepositAccountRow(
-            deposit, bank, baseCapitalRequired, currentTick, $"Base capital of {bank.Name}"));
+            deposit, baseCapitalRequired, currentTick, $"Base capital of {bank.Name}"));
         db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
@@ -202,7 +202,7 @@ public sealed partial class Mutation
     /// so building and city views do not count it as revenue or cost.
     /// </summary>
     private static LedgerEntry DepositAccountRow(
-        BankAccount deposit, Building bank, decimal amount, long tick, string description) => new()
+        BankAccount deposit, decimal amount, long tick, string description) => new()
     {
         Id = Guid.NewGuid(),
         CompanyId = deposit.CompanyId!.Value,
