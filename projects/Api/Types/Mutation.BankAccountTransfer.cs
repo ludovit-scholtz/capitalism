@@ -25,6 +25,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
+        // A transfer can change a bank's deposit total, which the tick also writes, so wait for it before reading.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var player = await db.Players
             .AsNoTracking()
@@ -140,14 +142,43 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (fromAccount.ClosedAtUtc.HasValue || toAccount.ClosedAtUtc.HasValue)
+        {
+            throw ClosedAccountError();
+        }
+
+        // The base capital stays in the bank; only what the account holds above it can be moved.
+        if (fromAccount.IsBaseCapitalDeposit
+            && fromAccount.Balance - input.Amount < GetBaseCapitalRequirement(fromAccount.CurrencyCode))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The bank's base capital cannot be transferred out. Only money above it can be moved.")
+                    .SetCode("BASE_CAPITAL_LOCKED")
+                    .Build());
+        }
+
         var currentTick = await db.GameStates
             .AsNoTracking()
             .Select(gs => gs.CurrentTick)
             .FirstOrDefaultDeterministicAsync();
 
+        var cancellationToken = httpContextAccessor.HttpContext.RequestAborted;
+        var fromName = fromAccount.Company?.Name ?? fromAccount.Player?.DisplayName ?? "customer";
+        var toName = toAccount.Company?.Name ?? toAccount.Player?.DisplayName ?? "customer";
+        if (IsCustomerDeposit(fromAccount))
+        {
+            var bank = await LoadDepositBankAsync(db, fromAccount, cancellationToken);
+            await PayCustomerFromBankAsync(db, bank, fromAccount, input.Amount, currentTick, fromName, cancellationToken);
+        }
+
         // Move the money.
         fromAccount.Balance -= input.Amount;
         toAccount.Balance += input.Amount;
+        if (IsCustomerDeposit(toAccount))
+        {
+            await ReceiveCustomerCashAsync(db, toAccount, input.Amount, currentTick, toName, cancellationToken);
+        }
 
         var description = string.IsNullOrWhiteSpace(input.Description)
             ? "Transfer between own accounts"
@@ -162,7 +193,7 @@ public sealed partial class Mutation
                 Id = Guid.NewGuid(),
                 CompanyId = fromAccount.CompanyId.Value,
                 BankAccountId = fromAccount.Id,
-                Category = LedgerCategory.BankAccountTransferOut,
+                Category = IsCustomerDeposit(toAccount) ? LedgerCategory.DepositMade : LedgerCategory.BankAccountTransferOut,
                 Description = $"{description} → {(toAccount.Company?.Name ?? toAccount.Player?.DisplayName ?? "Personal")} ({toAccount.AccountNumber})",
                 Amount = -input.Amount,
                 RecordedAtTick = currentTick,
@@ -177,7 +208,7 @@ public sealed partial class Mutation
                 Id = Guid.NewGuid(),
                 CompanyId = toAccount.CompanyId.Value,
                 BankAccountId = toAccount.Id,
-                Category = LedgerCategory.BankAccountTransferIn,
+                Category = IsCustomerDeposit(fromAccount) ? LedgerCategory.DepositWithdrawn : LedgerCategory.BankAccountTransferIn,
                 Description = $"{description} ← {(fromAccount.Company?.Name ?? fromAccount.Player?.DisplayName ?? "Personal")} ({fromAccount.AccountNumber})",
                 Amount = input.Amount,
                 RecordedAtTick = currentTick,

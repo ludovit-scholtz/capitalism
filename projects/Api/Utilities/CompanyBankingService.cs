@@ -222,7 +222,7 @@ public static class CompanyBankingService
 
         return activeAccounts
             .OrderBy(account => account.IsBaseCapitalDeposit)
-            .ThenBy(account => account.BankBuildingId.HasValue)
+            .ThenBy(account => account.IsBankDeposit)
             .ThenByDescending(account => account.Balance);
     }
 }

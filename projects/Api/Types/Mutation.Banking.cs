@@ -373,14 +373,8 @@ public sealed partial class Mutation
 
         var currentTick = await db.GameStates.AsNoTracking().Select(gs => gs.CurrentTick).FirstOrDefaultDeterministicAsync();
         var bank = deposit.BankBuilding!;
-        var bankCompany = bank.Company!;
 
-        // Determine actual payout: if bank lacks cash, central bank covers the shortfall
         var payout = input.Amount;
-        var bankAccounts = await LoadActiveCompanyBankAccountsAsync(db, bankCompany.Id, httpContextAccessor.HttpContext!.RequestAborted);
-        // Only cash in the deposit's currency can be paid out; the central bank covers the rest.
-        var actualBankPay = Math.Min(payout, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)));
-        var centralBankCoverage = payout - actualBankPay;
         BankAccount? destinationAccount = null;
         if (payout > 0m)
         {
@@ -389,25 +383,16 @@ public sealed partial class Mutation
                 depositorCompany.Id,
                 deposit.CurrencyCode,
                 deposit.Id,
-                httpContextAccessor.HttpContext.RequestAborted);
+                httpContextAccessor.HttpContext!.RequestAborted);
         }
 
         // Transfer cash back to depositor
-        // A deposit at the company's own bank is not cash the bank can pay itself from.
-        var paidFrom = CompanyBankingService.DebitByAccount(
-            bankAccounts, actualBankPay, payout, deposit.CurrencyCode,
-            (CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
-                ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id))?.Id, deposit.Id);
-        if (centralBankCoverage > 0m)
-        {
-            // Central bank injects the shortfall directly — bank owes it back
-            bank.CentralBankDebt += centralBankCoverage;
-        }
+        await PayCustomerFromBankAsync(
+            db, bank, deposit, payout, currentTick, depositorCompany.Name, httpContextAccessor.HttpContext!.RequestAborted);
         if (destinationAccount is not null)
         {
             destinationAccount.Balance += payout;
         }
-        bank.TotalDeposits -= input.Amount;
         deposit.Balance -= input.Amount;
 
         var isFullyWithdrawn = deposit.Balance <= 0m;
@@ -436,39 +421,6 @@ public sealed partial class Mutation
                 RecordedAtUtc = DateTime.UtcNow,
             });
 
-            // If bank couldn't fully pay from own cash, record central-bank emergency coverage
-            if (centralBankCoverage > 0m)
-            {
-                db.LedgerEntries.Add(new LedgerEntry
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = bankCompany.Id,
-                    BuildingId = bank.Id,
-                    BankAccountId = paidFrom[0].AccountId,
-                    Category = LedgerCategory.CentralBankBorrow,
-                    Description = $"Central bank emergency funding covering withdrawal shortfall of {centralBankCoverage:C0}",
-                    Amount = centralBankCoverage,
-                    RecordedAtTick = currentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
-            }
-
-            // The whole payout, also the part the central bank funds: that part is booked as money coming in above.
-            foreach (var share in paidFrom)
-            {
-                db.LedgerEntries.Add(new LedgerEntry
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = bankCompany.Id,
-                    BuildingId = bank.Id,
-                    BankAccountId = share.AccountId,
-                    Category = LedgerCategory.BankAccountTransferOut,
-                    Description = $"Customer withdrawal paid to {depositorCompany?.Name ?? "customer"}",
-                    Amount = -share.Amount,
-                    RecordedAtTick = currentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
-            }
         }
 
         await db.SaveChangesAsync();
