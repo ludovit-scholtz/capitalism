@@ -136,7 +136,7 @@ public sealed partial class Query
         var currentCash = CompanyBankingService.GetTotalBalance(company);
 
         var buildingSummaries = entries
-            .Where(e => e.BuildingId.HasValue && !LedgerCalculator.CentralBankFinancing.Contains(e.Category))
+            .Where(e => e.BuildingId.HasValue && !LedgerCalculator.MoneyMovements.Contains(e.Category))
             .GroupBy(e => e.BuildingId!.Value)
             .Select(g =>
             {
@@ -285,7 +285,7 @@ public sealed partial class Query
                 && e.BuildingId.HasValue
                 && e.RecordedAtTick >= startTick
                 && e.RecordedAtTick <= endTick
-                && !LedgerCalculator.CentralBankFinancing.Contains(e.Category))
+                && !LedgerCalculator.MoneyMovements.Contains(e.Category))
             .Select(e => new { e.BuildingId, e.Amount, e.RecordedAtTick })
             .ToListAsync();
 

@@ -227,21 +227,24 @@ public sealed partial class Mutation
                 var repayment = Math.Min(bank.CentralBankDebt, Math.Max(0m, surplusCash));
                 if (repayment > 0m)
                 {
-                    var repayingAccount = CompanyBankingService.FindPayingAccount(bankAccounts, cityCurrencyCode);
-                    CompanyBankingService.TryDebit(bankAccounts, repayment, cityCurrencyCode);
+                    var repaidFrom = CompanyBankingService.DebitByAccount(
+                        bankAccounts, repayment, repayment, cityCurrencyCode, bankLiquidityAccount.Id);
                     bank.CentralBankDebt -= repayment;
-                    db.LedgerEntries.Add(new LedgerEntry
+                    foreach (var share in repaidFrom)
                     {
-                        Id = Guid.NewGuid(),
-                        CompanyId = bank.CompanyId,
-                        BuildingId = bank.Id,
-                        BankAccountId = repayingAccount?.Id,
-                        Category = LedgerCategory.CentralBankRepay,
-                        Description = $"Central bank repayment from incoming deposit (surplus above reserve)",
-                        Amount = -repayment,
-                        RecordedAtTick = currentTick,
-                        RecordedAtUtc = DateTime.UtcNow,
-                    });
+                        db.LedgerEntries.Add(new LedgerEntry
+                        {
+                            Id = Guid.NewGuid(),
+                            CompanyId = bank.CompanyId,
+                            BuildingId = bank.Id,
+                            BankAccountId = share.AccountId,
+                            Category = LedgerCategory.CentralBankRepay,
+                            Description = $"Central bank repayment from incoming deposit (surplus above reserve)",
+                            Amount = -share.Amount,
+                            RecordedAtTick = currentTick,
+                            RecordedAtUtc = DateTime.UtcNow,
+                        });
+                    }
                 }
             }
         }
@@ -403,10 +406,10 @@ public sealed partial class Mutation
         }
 
         // Transfer cash back to depositor
-        var bankLedgerAccount = CompanyBankingService.FindPayingAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
-            ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id);
         // A deposit at the company's own bank is not cash the bank can pay itself from.
-        CompanyBankingService.TryDebit(bankAccounts, actualBankPay, deposit.CurrencyCode, deposit.Id);
+        var paidFrom = CompanyBankingService.DebitByAccount(
+            bankAccounts, actualBankPay, payout, deposit.CurrencyCode,
+            CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id)?.Id, deposit.Id);
         if (centralBankCoverage > 0m)
         {
             // Central bank injects the shortfall directly — bank owes it back
@@ -454,7 +457,7 @@ public sealed partial class Mutation
                     Id = Guid.NewGuid(),
                     CompanyId = bankCompany.Id,
                     BuildingId = bank.Id,
-                    BankAccountId = bankLedgerAccount?.Id,
+                    BankAccountId = paidFrom[0].AccountId,
                     Category = LedgerCategory.CentralBankBorrow,
                     Description = $"Central bank emergency funding covering withdrawal shortfall of {centralBankCoverage:C0}",
                     Amount = centralBankCoverage,
@@ -464,18 +467,21 @@ public sealed partial class Mutation
             }
 
             // The whole payout, also the part the central bank funds: that part is booked as money coming in above.
-            db.LedgerEntries.Add(new LedgerEntry
+            foreach (var share in paidFrom)
             {
-                Id = Guid.NewGuid(),
-                CompanyId = bankCompany.Id,
-                BuildingId = bank.Id,
-                BankAccountId = bankLedgerAccount?.Id,
-                Category = LedgerCategory.BankAccountTransferOut,
-                Description = $"Customer withdrawal paid to {depositorCompany?.Name ?? "customer"}",
-                Amount = -payout,
-                RecordedAtTick = currentTick,
-                RecordedAtUtc = DateTime.UtcNow,
-            });
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = bankCompany.Id,
+                    BuildingId = bank.Id,
+                    BankAccountId = share.AccountId,
+                    Category = LedgerCategory.BankAccountTransferOut,
+                    Description = $"Customer withdrawal paid to {depositorCompany?.Name ?? "customer"}",
+                    Amount = -share.Amount,
+                    RecordedAtTick = currentTick,
+                    RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
         }
 
         await db.SaveChangesAsync();

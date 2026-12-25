@@ -126,9 +126,8 @@ public sealed class BankInterestPhase : ITickPhase
                 var actualPaid = Math.Min(interestThisTick, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode)));
                 var shortfall = interestThisTick - actualPaid;
 
-                var bankFundingAccount = CompanyBankingService.FindPayingAccount(bankAccounts, deposit.CurrencyCode)
-                    ?? context.GetBuildingFundingAccount(bank);
-                CompanyBankingService.TryDebit(bankAccounts, actualPaid, deposit.CurrencyCode);
+                var paidFrom = CompanyBankingService.DebitByAccount(
+                    bankAccounts, actualPaid, interestThisTick, deposit.CurrencyCode, context.GetBuildingFundingAccount(bank)?.Id);
                 deposit.Balance += interestThisTick;
                 deposit.TotalInterestPaid += interestThisTick;
 
@@ -141,7 +140,7 @@ public sealed class BankInterestPhase : ITickPhase
                         Id = Guid.NewGuid(),
                         CompanyId = bank.CompanyId,
                         BuildingId = bank.Id,
-                        BankAccountId = bankFundingAccount?.Id,
+                        BankAccountId = paidFrom[0].AccountId,
                         Category = LedgerCategory.CentralBankBorrow,
                         Description = $"Central bank emergency funding for interest shortfall to {depositor.Name}",
                         Amount = shortfall,
@@ -151,18 +150,21 @@ public sealed class BankInterestPhase : ITickPhase
                 }
 
                 // Ledger – bank pays deposit interest (expense)
-                context.Db.LedgerEntries.Add(new LedgerEntry
+                foreach (var share in paidFrom)
                 {
-                    Id = Guid.NewGuid(),
-                    CompanyId = bank.CompanyId,
-                    BuildingId = bank.Id,
-                    BankAccountId = bankFundingAccount?.Id,
-                    Category = LedgerCategory.DepositInterestPaid,
-                    Description = $"Deposit interest to {depositor.Name}",
-                    Amount = -interestThisTick,
-                    RecordedAtTick = context.CurrentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = bank.CompanyId,
+                        BuildingId = bank.Id,
+                        BankAccountId = share.AccountId,
+                        Category = LedgerCategory.DepositInterestPaid,
+                        Description = $"Deposit interest to {depositor.Name}",
+                        Amount = -share.Amount,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
+                }
 
                 // Ledger – depositor receives interest (income)
                 context.Db.LedgerEntries.Add(new LedgerEntry
@@ -193,9 +195,6 @@ public sealed class BankInterestPhase : ITickPhase
             var debtCurrency = context.CitiesById.GetValueOrDefault(bank.CityId)?.CurrencyCode;
             var accounts = context.GetCompanyBankAccounts(bankCompany.Id);
 
-            var debtAccount = CompanyBankingService.FindPayingAccount(accounts, debtCurrency)
-                ?? context.GetBuildingFundingAccount(bank);
-
             // Charge interest on central-bank debt each tick
             var cbInterest = decimal.Round(
                 bank.CentralBankDebt * (centralBankRatePercent / 100m) / GameConstants.TicksPerYear,
@@ -206,7 +205,8 @@ public sealed class BankInterestPhase : ITickPhase
             {
                 // Interest compounds onto the debt if bank can't afford it
                 var interestPaid = Math.Min(cbInterest, Math.Max(0m, CompanyBankingService.GetAvailableBalance(accounts, debtCurrency)));
-                CompanyBankingService.TryDebit(accounts, interestPaid, debtCurrency);
+                var interestFrom = CompanyBankingService.DebitByAccount(
+                    accounts, interestPaid, cbInterest, debtCurrency, context.GetBuildingFundingAccount(bank)?.Id);
                 bank.CentralBankDebt += cbInterest - interestPaid; // unpaid interest compounds
 
                 // The unpaid part is lent by the central bank, so no cash leaves the bank for it.
@@ -217,7 +217,7 @@ public sealed class BankInterestPhase : ITickPhase
                         Id = Guid.NewGuid(),
                         CompanyId = bank.CompanyId,
                         BuildingId = bank.Id,
-                        BankAccountId = debtAccount?.Id,
+                        BankAccountId = interestFrom[0].AccountId,
                         Category = LedgerCategory.CentralBankBorrow,
                         Description = "Unpaid central bank interest added to the debt",
                         Amount = cbInterest - interestPaid,
@@ -226,18 +226,21 @@ public sealed class BankInterestPhase : ITickPhase
                     });
                 }
 
-                context.Db.LedgerEntries.Add(new LedgerEntry
+                foreach (var share in interestFrom)
                 {
-                    Id = Guid.NewGuid(),
-                    CompanyId = bank.CompanyId,
-                    BuildingId = bank.Id,
-                    BankAccountId = debtAccount?.Id,
-                    Category = LedgerCategory.LoanInterestExpense,
-                    Description = $"Central bank debt interest at {centralBankRatePercent:F2}% p.a.",
-                    Amount = -cbInterest,
-                    RecordedAtTick = context.CurrentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = bank.CompanyId,
+                        BuildingId = bank.Id,
+                        BankAccountId = share.AccountId,
+                        Category = LedgerCategory.LoanInterestExpense,
+                        Description = $"Central bank debt interest at {centralBankRatePercent:F2}% p.a.",
+                        Amount = -share.Amount,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
+                }
             }
 
             // Auto-repay central-bank debt with any surplus cash (above reserve requirement)
@@ -246,22 +249,25 @@ public sealed class BankInterestPhase : ITickPhase
             if (surplusCash > 0m && bank.CentralBankDebt > 0m)
             {
                 var repayment = Math.Min(surplusCash, bank.CentralBankDebt);
-                var repayingAccount = CompanyBankingService.FindPayingAccount(accounts, debtCurrency);
-                CompanyBankingService.TryDebit(accounts, repayment, debtCurrency);
+                var repaidFrom = CompanyBankingService.DebitByAccount(
+                    accounts, repayment, repayment, debtCurrency, context.GetBuildingFundingAccount(bank)?.Id);
                 bank.CentralBankDebt -= repayment;
 
-                context.Db.LedgerEntries.Add(new LedgerEntry
+                foreach (var share in repaidFrom)
                 {
-                    Id = Guid.NewGuid(),
-                    CompanyId = bank.CompanyId,
-                    BuildingId = bank.Id,
-                    BankAccountId = repayingAccount?.Id,
-                    Category = LedgerCategory.CentralBankRepay,
-                    Description = $"Automatic central bank debt repayment from surplus cash",
-                    Amount = -repayment,
-                    RecordedAtTick = context.CurrentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = bank.CompanyId,
+                        BuildingId = bank.Id,
+                        BankAccountId = share.AccountId,
+                        Category = LedgerCategory.CentralBankRepay,
+                        Description = $"Automatic central bank debt repayment from surplus cash",
+                        Amount = -share.Amount,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
+                }
             }
         }
     }

@@ -280,7 +280,7 @@ public static class CityUnlockService
             .Include(entry => entry.Building)
                 .ThenInclude(building => building!.City)
             .Where(entry => entry.CompanyId == companyId && entry.RecordedAtTick > fromTick
-                && !LedgerCalculator.CentralBankFinancing.Contains(entry.Category))
+                && !LedgerCalculator.MoneyMovements.Contains(entry.Category))
             .ToListAsync(ct);
 
         if (entries.Count == 0)

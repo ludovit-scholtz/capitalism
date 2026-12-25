@@ -25,10 +25,15 @@ public static class LedgerCalculator
     ];
 
     /// <summary>
-    /// Central bank loans and their repayment are financing: they move cash but are neither profit nor loss,
+    /// Central bank loans and repayments, deposits and transfers move money but are neither profit nor loss,
     /// so sums of income and costs leave them out.
     /// </summary>
-    public static readonly string[] CentralBankFinancing = [LedgerCategory.CentralBankBorrow, LedgerCategory.CentralBankRepay];
+    public static readonly string[] MoneyMovements =
+    [
+        LedgerCategory.CentralBankBorrow, LedgerCategory.CentralBankRepay,
+        LedgerCategory.DepositMade, LedgerCategory.DepositWithdrawn,
+        LedgerCategory.BankAccountTransferIn, LedgerCategory.BankAccountTransferOut,
+    ];
 
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
     {

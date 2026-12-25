@@ -58,6 +58,12 @@ public sealed partial class EconomyInvariantTests
             var owned = await db.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId).ToListAsync();
             owned.ForEach(account => account.Balance = 0m);
             owned.First(account => account.CurrencyCode == world.CityCurrency).Balance = bankCash;
+            // A second account in the same currency, so that one payment can take money from both.
+            db.BankAccounts.Add(new BankAccount
+            {
+                Id = Guid.NewGuid(), CompanyId = bankOwner.CompanyId, CurrencyCode = world.CityCurrency,
+                Balance = bankCash == 20_000 ? 10_000m : 0m, AccountNumber = "7777777777777777", CreatedAtUtc = DateTime.UtcNow,
+            });
             // Cash in another currency must not be used for this deposit or the debt.
             owned.First(account => account.CurrencyCode == world.ForeignCurrency).Balance = 7_000m;
             var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);

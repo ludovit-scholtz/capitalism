@@ -45,16 +45,33 @@ public static class CompanyBankingService
         => GetCandidateAccounts(accounts, currencyCode, null).ToList();
 
     /// <summary>
-    /// The account <see cref="TryDebit"/> takes money from first, so that is where the statement row belongs.
-    /// Ask before debiting.
+    /// Debits <paramref name="paid"/> and returns how to file <paramref name="total"/> on bank statements: one share per
+    /// account money was taken from. Whatever the accounts did not pay (central bank funding) goes on the first share,
+    /// or on <paramref name="fallbackAccountId"/> when nothing was taken.
     /// </summary>
-    public static BankAccount? FindPayingAccount(
+    public static IReadOnlyList<(Guid? AccountId, decimal Amount)> DebitByAccount(
         IEnumerable<BankAccount> accounts,
-        string? currencyCode = null,
+        decimal paid,
+        decimal total,
+        string? currencyCode,
+        Guid? fallbackAccountId,
         Guid? excludeAccountId = null)
     {
-        var candidates = GetCandidateAccounts(accounts, currencyCode, excludeAccountId).ToList();
-        return candidates.FirstOrDefault(account => account.Balance > 0m) ?? candidates.FirstOrDefault();
+        var before = GetCandidateAccounts(accounts, currencyCode, excludeAccountId)
+            .Select(account => (Account: account, account.Balance))
+            .ToList();
+        var debited = TryDebit(accounts, paid, currencyCode, excludeAccountId) ? paid : 0m;
+        var shares = before
+            .Where(item => item.Balance > item.Account.Balance)
+            .Select(item => ((Guid?)item.Account.Id, Amount: item.Balance - item.Account.Balance))
+            .ToList();
+        if (shares.Count == 0)
+        {
+            return [(fallbackAccountId, total)];
+        }
+
+        shares[0] = (shares[0].Item1, shares[0].Amount + total - debited);
+        return shares;
     }
 
     public static bool TryDebit(

@@ -75,8 +75,8 @@ function isInterestCategory(cat: string): boolean {
 }
 
 function categoryIcon(cat: string, amount: number): string {
-  // Dividends are paid or received under the same category, so the sign decides.
-  if (cat === 'DIVIDEND') {
+  // These are money in or money out under the same or paired categories, so the sign decides.
+  if (['DIVIDEND', 'BANK_ACCOUNT_TRANSFER_IN', 'BANK_ACCOUNT_TRANSFER_OUT'].includes(cat)) {
     return amount >= 0 ? '+' : '−'
   }
   if (isInterestCategory(cat)) {

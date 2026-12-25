@@ -45,4 +45,5 @@ test('a deposit account statement names the transfers into it', async ({ page })
 
   const row = page.getByRole('row', { name: /Deposit opened at City Bank/ })
   await expect(row).toContainText('Transfer In')
+  await expect(row).toContainText('+')
 })
