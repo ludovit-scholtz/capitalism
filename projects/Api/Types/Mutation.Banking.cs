@@ -14,7 +14,6 @@ namespace Api.Types;
 /// </summary>
 public sealed partial class Mutation
 {
-    private const decimal BankBaseCapitalRequirement = 10_000_000m;
     private const decimal ReserveRatio = 0.10m;  // 10% must be kept as reserve
     private const decimal LendableRatio = 0.90m; // 90% can be lent out
 
