@@ -62,14 +62,15 @@ public sealed partial class Query
     }
 
     /// <summary>
-    /// Whether the delivery at <paramref name="tick"/> was real supply that then sold: a trickle arriving on most ticks
-    /// of the window, or a sizeable part of a unit. An odd sliver now and then does not restart the idle clock.
+    /// Whether the delivery at <paramref name="tick"/> was real supply that then sold: one of a regular run (another came
+    /// within the status window before it), or a sizeable part of a unit. An odd sliver does not restart the idle clock.
     /// </summary>
     private static bool WasTrickleFed(List<UnitMovement> history, long tick)
     {
         var deliveries = history.Where(h => h.Inflow > 0m && h.Tick <= tick && h.Tick > tick - StatusWindowTicks).ToList();
         var delivered = deliveries.Sum(h => h.Inflow);
-        if (delivered < SteadyTrickle || (deliveries.Count < StatusWindowTicks / 2 + 1 && delivered < SizeableDelivery))
+        var regular = history.Any(h => h.Inflow > 0m && h.Tick < tick && h.Tick >= tick - StatusWindowTicks);
+        if (delivered < SteadyTrickle || (!regular && delivered < SizeableDelivery))
         {
             return false;
         }
