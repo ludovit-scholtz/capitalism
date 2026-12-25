@@ -3743,6 +3743,8 @@ export default {
       depositInterestReceived: 'Prijatý úrok',
       centralBankBorrow: 'Výpožička CB',
       centralBankRepay: 'Splatenie CB',
+      transferIn: 'Prevod dnu',
+      transferOut: 'Prevod von',
       stockPurchase: 'Nákup akcií',
       stockSale: 'Predaj akcií',
       founderContribution: 'Vklad zakladateľa',

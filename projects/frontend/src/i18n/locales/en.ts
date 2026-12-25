@@ -3754,6 +3754,8 @@ export default {
       depositInterestReceived: 'Interest Received',
       centralBankBorrow: 'CB Borrow',
       centralBankRepay: 'CB Repay',
+      transferIn: 'Transfer In',
+      transferOut: 'Transfer Out',
       stockPurchase: 'Stock Purchase',
       stockSale: 'Stock Sale',
       founderContribution: 'Founder Contribution',

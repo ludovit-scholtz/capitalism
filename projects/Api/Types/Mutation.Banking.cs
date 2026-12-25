@@ -227,6 +227,7 @@ public sealed partial class Mutation
                 var repayment = Math.Min(bank.CentralBankDebt, Math.Max(0m, surplusCash));
                 if (repayment > 0m)
                 {
+                    var repayingAccount = CompanyBankingService.FindPayingAccount(bankAccounts, cityCurrencyCode);
                     CompanyBankingService.TryDebit(bankAccounts, repayment, cityCurrencyCode);
                     bank.CentralBankDebt -= repayment;
                     db.LedgerEntries.Add(new LedgerEntry
@@ -234,7 +235,7 @@ public sealed partial class Mutation
                         Id = Guid.NewGuid(),
                         CompanyId = bank.CompanyId,
                         BuildingId = bank.Id,
-                        BankAccountId = bankLiquidityAccount.Id,
+                        BankAccountId = repayingAccount?.Id,
                         Category = LedgerCategory.CentralBankRepay,
                         Description = $"Central bank repayment from incoming deposit (surplus above reserve)",
                         Amount = -repayment,
@@ -285,6 +286,9 @@ public sealed partial class Mutation
                 RecordedAtTick = currentTick,
                 RecordedAtUtc = DateTime.UtcNow,
             });
+
+            db.LedgerEntries.Add(DepositAccountRow(
+                deposit, bank, input.Amount, currentTick, $"Deposit opened at {bank.Name}"));
 
             if (bankLiquidityAccount is not null)
             {
@@ -399,10 +403,10 @@ public sealed partial class Mutation
         }
 
         // Transfer cash back to depositor
+        var bankLedgerAccount = CompanyBankingService.FindPayingAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
+            ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id);
         // A deposit at the company's own bank is not cash the bank can pay itself from.
         CompanyBankingService.TryDebit(bankAccounts, actualBankPay, deposit.CurrencyCode, deposit.Id);
-        var bankLedgerAccount = CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
-            ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id);
         if (centralBankCoverage > 0m)
         {
             // Central bank injects the shortfall directly — bank owes it back
@@ -438,6 +442,9 @@ public sealed partial class Mutation
                 RecordedAtTick = currentTick,
                 RecordedAtUtc = DateTime.UtcNow,
             });
+
+            db.LedgerEntries.Add(DepositAccountRow(
+                deposit, bank, -payout, currentTick, $"Withdrawal from {bank.Name}"));
 
             // If bank couldn't fully pay from own cash, record central-bank emergency coverage
             if (centralBankCoverage > 0m)

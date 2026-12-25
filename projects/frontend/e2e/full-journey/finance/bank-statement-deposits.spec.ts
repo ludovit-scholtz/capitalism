@@ -1,0 +1,48 @@
+import { test, expect } from '@playwright/test'
+import { setupMockApi, makePlayer, loginAs } from '../../helpers/mock-api'
+
+test('a deposit account statement names the transfers into it', async ({ page }) => {
+  const player = makePlayer({ onboardingCompletedAtUtc: '2026-01-01T00:00:00Z' })
+  player.companies.push({
+    id: 'saving-co',
+    playerId: player.id,
+    name: 'Saving Co',
+    cash: 500,
+    foundedAtUtc: '2026-01-01T00:00:00Z',
+    buildings: [],
+  })
+  const state = setupMockApi(page, { players: [player] })
+  state.myBankAccounts = [
+    {
+      id: 'deposit-account',
+      accountNumber: '5555000022224444',
+      currencyCode: 'USD',
+      currencySymbol: '$',
+      balance: 500,
+      companyId: 'saving-co',
+      companyName: 'Saving Co',
+      ownerType: 'COMPANY',
+      ownerDisplayName: 'Saving Co',
+      cityId: 'city-ba',
+    },
+  ]
+  state.bankStatementRows['saving-co'] = [
+    {
+      id: 'deposit-in',
+      recordedAtTick: 120,
+      recordedAtUtc: '2026-01-05T00:00:00Z',
+      description: 'Deposit opened at City Bank',
+      category: 'BANK_ACCOUNT_TRANSFER_IN',
+      amount: 500,
+      runningBalance: 500,
+      buildingId: null,
+      buildingName: null,
+    },
+  ]
+
+  await loginAs(page, state, player)
+  await page.goto('/bank-statement/deposit-account')
+
+  const row = page.getByRole('row', { name: /Deposit opened at City Bank/ })
+  await expect(row).toContainText('Transfer In')
+})

@@ -44,6 +44,19 @@ public static class CompanyBankingService
         string currencyCode)
         => GetCandidateAccounts(accounts, currencyCode, null).ToList();
 
+    /// <summary>
+    /// The account <see cref="TryDebit"/> takes money from first, so that is where the statement row belongs.
+    /// Ask before debiting.
+    /// </summary>
+    public static BankAccount? FindPayingAccount(
+        IEnumerable<BankAccount> accounts,
+        string? currencyCode = null,
+        Guid? excludeAccountId = null)
+    {
+        var candidates = GetCandidateAccounts(accounts, currencyCode, excludeAccountId).ToList();
+        return candidates.FirstOrDefault(account => account.Balance > 0m) ?? candidates.FirstOrDefault();
+    }
+
     public static bool TryDebit(
         IEnumerable<BankAccount> accounts,
         decimal amount,

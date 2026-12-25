@@ -41,6 +41,7 @@ public sealed partial class EconomyInvariantTests
             baseline = await EconomyInvariantChecker.TakeSnapshotAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
 
+        var books = await ReadBooksAsync(factory);
         var opened = await TestHelpers.ExecuteGraphQlAsync(
             client,
             "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
@@ -49,6 +50,7 @@ public sealed partial class EconomyInvariantTests
         Assert.Null(DescribeError(opened));
         var depositId = opened.GetProperty("data").GetProperty("openBankAccount").GetProperty("id").GetGuid();
         await AssertInvariantsAsync(factory, baseline, 909, 0);
+        await AssertEachAccountMatchesItsRowsAsync(factory, books);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             // The bank's cash is set after the deposit arrived, then the books are opened again.
@@ -70,11 +72,16 @@ public sealed partial class EconomyInvariantTests
             baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
         }
 
+        books = await ReadBooksAsync(factory);
         for (var tick = 1; tick <= 3; tick++)
         {
             await TickAsync(factory);
             await AssertInvariantsAsync(factory, baseline, 909, tick);
         }
+
+        // Interest lands in the deposit account. Rows of other tick phases are not all filed under an account.
+        await AssertEachAccountMatchesItsRowsAsync(factory, books, depositId);
+        books = await ReadBooksAsync(factory);
 
         decimal deposit;
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -90,6 +97,7 @@ public sealed partial class EconomyInvariantTests
             new { input = new { depositId, amount = deposit } },
             depositor.Token)));
         await AssertInvariantsAsync(factory, baseline, 909, 4);
+        await AssertEachAccountMatchesItsRowsAsync(factory, books);
 
         await using var verify = factory.Services.CreateAsyncScope();
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -103,6 +111,35 @@ public sealed partial class EconomyInvariantTests
             .Where(e => e.Category == LedgerCategory.CentralBankBorrow).ToListAsync();
         Assert.Equal(bankCash < 50_000, rows.Count > 0);
         Assert.All(rows, row => Assert.True(row.Amount > 0m, "Central bank funding is money coming in."));
+    }
+
+    private sealed record Books(Dictionary<Guid, decimal> Balances, HashSet<Guid> Rows);
+
+    private static async Task<Books> ReadBooksAsync(ApiWebApplicationFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return new Books(
+            await db.BankAccounts.AsNoTracking().Where(a => a.CompanyId != null).ToDictionaryAsync(a => a.Id, a => a.Balance),
+            (await db.LedgerEntries.AsNoTracking().Select(e => e.Id).ToListAsync()).ToHashSet());
+    }
+
+    /// <summary>A bank statement is the balance walked back through its rows, so each account must match its own.</summary>
+    private static async Task AssertEachAccountMatchesItsRowsAsync(
+        ApiWebApplicationFactory factory, Books books, Guid? onlyAccountId = null)
+    {
+        var now = await ReadBooksAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var rows = (await scope.ServiceProvider.GetRequiredService<AppDbContext>().LedgerEntries.AsNoTracking().ToListAsync())
+            .Where(e => !books.Rows.Contains(e.Id)).ToList();
+        if (onlyAccountId is null)
+        {
+            Assert.All(rows, row => Assert.True(row.BankAccountId.HasValue, $"{row.Category} is filed under no account."));
+        }
+
+        Assert.All(now.Balances.Where(a => onlyAccountId is null || a.Key == onlyAccountId), account => Assert.Equal(
+            account.Value - books.Balances.GetValueOrDefault(account.Key),
+            rows.Where(row => row.BankAccountId == account.Key).Sum(row => row.Amount)));
     }
 
     [Fact]

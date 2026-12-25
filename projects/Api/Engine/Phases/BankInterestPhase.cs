@@ -126,12 +126,11 @@ public sealed class BankInterestPhase : ITickPhase
                 var actualPaid = Math.Min(interestThisTick, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode)));
                 var shortfall = interestThisTick - actualPaid;
 
+                var bankFundingAccount = CompanyBankingService.FindPayingAccount(bankAccounts, deposit.CurrencyCode)
+                    ?? context.GetBuildingFundingAccount(bank);
                 CompanyBankingService.TryDebit(bankAccounts, actualPaid, deposit.CurrencyCode);
                 deposit.Balance += interestThisTick;
                 deposit.TotalInterestPaid += interestThisTick;
-
-                var bankFundingAccount = context.GetBuildingFundingAccount(bank);
-                var depositorFundingAccount = context.GetCompanyFundingAccount(depositor.Id);
 
                 if (shortfall > 0m)
                 {
@@ -171,7 +170,7 @@ public sealed class BankInterestPhase : ITickPhase
                     Id = Guid.NewGuid(),
                     CompanyId = depositor.Id,
                     BuildingId = bank.Id,
-                    BankAccountId = depositorFundingAccount?.Id,
+                    BankAccountId = deposit.Id,
                     Category = LedgerCategory.DepositInterestReceived,
                     Description = $"Deposit interest from {bank.Name}",
                     Amount = interestThisTick,
@@ -194,6 +193,9 @@ public sealed class BankInterestPhase : ITickPhase
             var debtCurrency = context.CitiesById.GetValueOrDefault(bank.CityId)?.CurrencyCode;
             var accounts = context.GetCompanyBankAccounts(bankCompany.Id);
 
+            var debtAccount = CompanyBankingService.FindPayingAccount(accounts, debtCurrency)
+                ?? context.GetBuildingFundingAccount(bank);
+
             // Charge interest on central-bank debt each tick
             var cbInterest = decimal.Round(
                 bank.CentralBankDebt * (centralBankRatePercent / 100m) / GameConstants.TicksPerYear,
@@ -215,6 +217,7 @@ public sealed class BankInterestPhase : ITickPhase
                         Id = Guid.NewGuid(),
                         CompanyId = bank.CompanyId,
                         BuildingId = bank.Id,
+                        BankAccountId = debtAccount?.Id,
                         Category = LedgerCategory.CentralBankBorrow,
                         Description = "Unpaid central bank interest added to the debt",
                         Amount = cbInterest - interestPaid,
@@ -228,6 +231,7 @@ public sealed class BankInterestPhase : ITickPhase
                     Id = Guid.NewGuid(),
                     CompanyId = bank.CompanyId,
                     BuildingId = bank.Id,
+                    BankAccountId = debtAccount?.Id,
                     Category = LedgerCategory.LoanInterestExpense,
                     Description = $"Central bank debt interest at {centralBankRatePercent:F2}% p.a.",
                     Amount = -cbInterest,
@@ -242,6 +246,7 @@ public sealed class BankInterestPhase : ITickPhase
             if (surplusCash > 0m && bank.CentralBankDebt > 0m)
             {
                 var repayment = Math.Min(surplusCash, bank.CentralBankDebt);
+                var repayingAccount = CompanyBankingService.FindPayingAccount(accounts, debtCurrency);
                 CompanyBankingService.TryDebit(accounts, repayment, debtCurrency);
                 bank.CentralBankDebt -= repayment;
 
@@ -250,6 +255,7 @@ public sealed class BankInterestPhase : ITickPhase
                     Id = Guid.NewGuid(),
                     CompanyId = bank.CompanyId,
                     BuildingId = bank.Id,
+                    BankAccountId = repayingAccount?.Id,
                     Category = LedgerCategory.CentralBankRepay,
                     Description = $"Automatic central bank debt repayment from surplus cash",
                     Amount = -repayment,

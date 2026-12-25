@@ -3757,6 +3757,8 @@ export default {
       depositInterestReceived: 'Erhaltene Zinsen',
       centralBankBorrow: 'ZB-Kredit',
       centralBankRepay: 'ZB-Rückzahlung',
+      transferIn: 'Eingehende Umbuchung',
+      transferOut: 'Ausgehende Umbuchung',
       stockPurchase: 'Aktienkauf',
       stockSale: 'Aktienverkauf',
       founderContribution: 'Gründerbeitrag',

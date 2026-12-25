@@ -63,6 +63,8 @@ function categoryLabel(cat: string): string {
     STOCK_SALE: t('bankStatement.category.stockSale'),
     FOUNDER_CONTRIBUTION: t('bankStatement.category.founderContribution'),
     IPO_RAISE: t('bankStatement.category.ipoRaise'),
+    BANK_ACCOUNT_TRANSFER_IN: t('bankStatement.category.transferIn'),
+    BANK_ACCOUNT_TRANSFER_OUT: t('bankStatement.category.transferOut'),
   }
 
   return map[cat] ?? cat
