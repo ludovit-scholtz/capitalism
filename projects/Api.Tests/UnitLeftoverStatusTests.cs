@@ -22,7 +22,7 @@ public sealed class UnitLeftoverStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId, pausedId, onceId;
+        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId, pausedId, onceId, sparseId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -70,6 +70,19 @@ public sealed class UnitLeftoverStatusTests
                 });
             }
 
+            // A sliver every ten ticks is not supply: the shelf has been out of stock all along.
+            var sparse = Unit(UnitType.PublicSales, 3, 5, recipe.ProductTypeId);
+            sparse.ConfiguredAtTick = 1;
+            db.Add(sparse);
+            foreach (var at in new[] { tick - 27, tick - 17, tick - 7 })
+            {
+                db.BuildingUnitResourceHistories.AddRange(new[] { (at, 0.1m, 0m), (at + 1, 0m, 0.1m) }.Select(move => new BuildingUnitResourceHistory
+                {
+                    Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = sparse.Id, ProductTypeId = recipe.ProductTypeId,
+                    Tick = move.Item1, InflowQuantity = move.Item2, OutflowQuantity = move.Item3,
+                }));
+            }
+
             // Each delivery alone is below the trickle threshold; together they are not.
             for (var earlier = tick - 15; earlier <= tick - 6; earlier++)
             {
@@ -112,6 +125,7 @@ public sealed class UnitLeftoverStatusTests
             (buildingId, scrapsId, fedByLinkId, sellerId) = (building.Id, scraps.Id, fedByLink.Id, seller.Id);
             (sharedId, unsoldId, crumbsId, pausedId) = (shared.Id, unsold.Id, crumbs.Id, paused.Id);
             onceId = once.Id;
+            sparseId = sparse.Id;
         }
 
         var result = await TestHelpers.ExecuteGraphQlAsync(
@@ -132,5 +146,7 @@ public sealed class UnitLeftoverStatusTests
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == pausedId).GetProperty("idleTicks").GetInt32());
         Assert.Equal(10, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == onceId).GetProperty("idleTicks").GetInt32());
+        Assert.Equal(48, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
+            .Single(s => s.GetProperty("buildingUnitId").GetGuid() == sparseId).GetProperty("idleTicks").GetInt32());
     }
 }

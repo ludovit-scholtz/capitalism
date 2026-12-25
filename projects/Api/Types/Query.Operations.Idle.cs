@@ -22,6 +22,8 @@ public sealed partial class Query
 
     private const int StatusWindowTicks = 5;
 
+    private const decimal SizeableDelivery = 0.5m;
+
     private static readonly HashSet<string?> IdleProblemCodes = ["NO_INVENTORY", "NO_INPUTS", "NO_DEMAND", "UNCONFIGURED"];
 
     /// <summary>For a unit without a problem: ticks since it last moved anything, looking a few ticks back.</summary>
@@ -59,13 +61,22 @@ public sealed partial class Query
         return null;
     }
 
-    /// <summary>Whether the delivery at <paramref name="tick"/> was part of a real trickle that then sold.</summary>
+    /// <summary>
+    /// Whether the delivery at <paramref name="tick"/> was real supply that then sold: a trickle arriving on most ticks
+    /// of the window, or a sizeable part of a unit. An odd sliver now and then does not restart the idle clock.
+    /// </summary>
     private static bool WasTrickleFed(List<UnitMovement> history, long tick)
     {
+        var deliveries = history.Where(h => h.Inflow > 0m && h.Tick <= tick && h.Tick > tick - StatusWindowTicks).ToList();
+        var delivered = deliveries.Sum(h => h.Inflow);
+        if (delivered < SteadyTrickle || (deliveries.Count < StatusWindowTicks / 2 + 1 && delivered < SizeableDelivery))
+        {
+            return false;
+        }
+
         // Sales run before deliveries in a tick, so what arrives sells in the ticks after.
-        var delivered = history.Where(h => h.Tick <= tick && h.Tick > tick - StatusWindowTicks).Sum(h => h.Inflow);
-        var sold = history.Where(h => h.Tick > tick - StatusWindowTicks && h.Tick < tick + StatusWindowTicks).Sum(h => h.Outflow);
-        return delivered >= SteadyTrickle && sold >= SteadyTrickle;
+        var first = deliveries.Min(h => h.Tick);
+        return history.Where(h => h.Tick > first && h.Tick < tick + StatusWindowTicks).Sum(h => h.Outflow) >= SteadyTrickle;
     }
 
     /// <summary>
