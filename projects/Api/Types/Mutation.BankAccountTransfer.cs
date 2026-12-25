@@ -17,6 +17,8 @@ public sealed partial class Mutation
     /// Transfers <paramref name="input.Amount"/> from one of the player's bank accounts to another.
     /// Records two ledger entries (BANK_ACCOUNT_TRANSFER_OUT on the source company,
     /// BANK_ACCOUNT_TRANSFER_IN on the destination company) so both bank statements show the move.
+    /// Money entering or leaving a customer deposit is recorded as DEPOSIT_MADE or DEPOSIT_WITHDRAWN instead, and moves
+    /// the bank's cash and deposit total with it, borrowing from the central bank if the bank is short.
     /// </summary>
     [Authorize]
     public async Task<TransferFundsResult> TransferFunds(
@@ -25,6 +27,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
+        // A transfer can change a bank's deposit total, which the tick also writes, so wait for it before reading.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var player = await db.Players
             .AsNoTracking()
@@ -140,14 +144,84 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (fromAccount.ClosedAtUtc.HasValue || toAccount.ClosedAtUtc.HasValue)
+        {
+            throw ClosedAccountError();
+        }
+
+        // The base capital stays in the bank; only what the account holds above it can be moved.
+        // A company that has sold or demolished the bank is free to take its money back.
+        if (fromAccount.IsBaseCapitalDeposit
+            && fromAccount.Balance - input.Amount < GetBaseCapitalRequirement(fromAccount.CurrencyCode)
+            && await db.Buildings.AnyAsync(b =>
+                b.Id == fromAccount.BankBuildingId && b.CompanyId == fromAccount.CompanyId && b.DestroyedAtUtc == null))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The bank's base capital cannot be transferred out. Only money above it can be moved.")
+                    .SetCode("BASE_CAPITAL_LOCKED")
+                    .Build());
+        }
+
+        // A company topping up its deposit at its own bank would get its cash straight back and keep the deposit too.
+        if (IsCustomerDeposit(toAccount)
+            && await db.Buildings.AnyAsync(b => b.Id == toAccount.BankBuildingId && b.CompanyId == toAccount.CompanyId))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Money cannot be added to a deposit at your own company's bank.")
+                    .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
+                    .Build());
+        }
+
+        // Capital is paid in once, when the bank opens. Money added later could be counted out of the total again after a sale.
+        if (toAccount.IsBaseCapitalDeposit)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Money cannot be added to a bank's capital account.")
+                    .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
+                    .Build());
+        }
+
+        if (IsCustomerDeposit(toAccount)
+            && !await db.Buildings.AnyAsync(b =>
+                b.Id == toAccount.BankBuildingId && b.BaseCapitalDeposited && b.DestroyedAtUtc == null))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("This bank is not open, so it cannot take more money.")
+                    .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
+                    .Build());
+        }
+
         var currentTick = await db.GameStates
             .AsNoTracking()
             .Select(gs => gs.CurrentTick)
             .FirstOrDefaultDeterministicAsync();
 
+        var cancellationToken = httpContextAccessor.HttpContext.RequestAborted;
+        // These names go on the bank owner's statement, so a player's display name is masked like anywhere else public.
+        var fromName = fromAccount.Company?.Name ?? PublicPlayerDisplayName.Resolve(fromAccount.Player);
+        var toName = toAccount.Company?.Name ?? PublicPlayerDisplayName.Resolve(toAccount.Player);
+        if (IsCustomerDeposit(fromAccount))
+        {
+            var bank = await LoadDepositBankAsync(db, fromAccount, cancellationToken);
+            await PayCustomerFromBankAsync(db, bank, fromAccount, input.Amount, currentTick, fromName, cancellationToken);
+        }
+
+        if (fromAccount.IsBaseCapitalDeposit)
+        {
+            await ReleaseSoldBankCapitalAsync(db, fromAccount, input.Amount, cancellationToken);
+        }
+
         // Move the money.
         fromAccount.Balance -= input.Amount;
         toAccount.Balance += input.Amount;
+        if (IsCustomerDeposit(toAccount))
+        {
+            await ReceiveCustomerCashAsync(db, toAccount, input.Amount, currentTick, toName, cancellationToken);
+        }
 
         var description = string.IsNullOrWhiteSpace(input.Description)
             ? "Transfer between own accounts"
@@ -162,7 +236,7 @@ public sealed partial class Mutation
                 Id = Guid.NewGuid(),
                 CompanyId = fromAccount.CompanyId.Value,
                 BankAccountId = fromAccount.Id,
-                Category = LedgerCategory.BankAccountTransferOut,
+                Category = IsCustomerDeposit(toAccount) && !IsCustomerDeposit(fromAccount) ? LedgerCategory.DepositMade : LedgerCategory.BankAccountTransferOut,
                 Description = $"{description} → {(toAccount.Company?.Name ?? toAccount.Player?.DisplayName ?? "Personal")} ({toAccount.AccountNumber})",
                 Amount = -input.Amount,
                 RecordedAtTick = currentTick,
@@ -177,7 +251,7 @@ public sealed partial class Mutation
                 Id = Guid.NewGuid(),
                 CompanyId = toAccount.CompanyId.Value,
                 BankAccountId = toAccount.Id,
-                Category = LedgerCategory.BankAccountTransferIn,
+                Category = IsCustomerDeposit(fromAccount) && !IsCustomerDeposit(toAccount) ? LedgerCategory.DepositWithdrawn : LedgerCategory.BankAccountTransferIn,
                 Description = $"{description} ← {(fromAccount.Company?.Name ?? fromAccount.Player?.DisplayName ?? "Personal")} ({fromAccount.AccountNumber})",
                 Amount = input.Amount,
                 RecordedAtTick = currentTick,

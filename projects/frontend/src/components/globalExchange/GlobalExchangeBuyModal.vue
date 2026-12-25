@@ -55,6 +55,7 @@ const MY_BANK_ACCOUNTS_QUERY = `
       companyId
       companyName
       ownerType
+      canSettleTrades
       ownerDisplayName
     }
   }
@@ -112,7 +113,9 @@ async function loadAccountsAndUnits() {
         }>
       }>(MY_STORAGE_UNITS_QUERY),
     ])
-    bankAccounts.value = accountsData.myBankAccounts.filter((a) => a.ownerType === 'COMPANY')
+    bankAccounts.value = accountsData.myBankAccounts.filter(
+      (a) => a.ownerType === 'COMPANY' && a.canSettleTrades !== false,
+    )
     const units: StorageUnit[] = []
     for (const company of unitsData.myCompanies) {
       for (const building of company.buildings) {

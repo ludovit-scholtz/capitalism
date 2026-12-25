@@ -113,6 +113,13 @@ public sealed partial class Mutation
                 ObjectAuthorizationService.NotFoundOrNotOwnedCode);
         }
 
+        if (bankAccount.IsBankDeposit)
+        {
+            return BuyFromExchangeResult.Fail(
+                "Money in a bank deposit cannot be used on the exchange. Choose an ordinary company account.",
+                "DEPOSIT_ACCOUNT");
+        }
+
         // ── Compute prices in bank account currency ───────────────────────────────
         var destinationCity = targetUnit.Building.City;
         var bankCurrency = bankAccount.CurrencyCode;
@@ -306,6 +313,13 @@ public sealed partial class Mutation
             return SellToExchangeResult.Fail(
                 ObjectAuthorizationService.FriendlyMessage,
                 ObjectAuthorizationService.NotFoundOrNotOwnedCode);
+        }
+
+        if (bankAccount.IsBankDeposit)
+        {
+            return SellToExchangeResult.Fail(
+                "Money in a bank deposit cannot be used on the exchange. Choose an ordinary company account.",
+                "DEPOSIT_ACCOUNT");
         }
 
         // ── Compute prices in bank account currency ───────────────────────────────

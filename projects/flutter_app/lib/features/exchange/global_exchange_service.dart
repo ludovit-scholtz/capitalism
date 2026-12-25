@@ -35,7 +35,7 @@ const _productTypesQuery = r'''
 
 const _myUnitsAndAccountsQuery = r'''
   query GlobalExchangeMyResources {
-    myBankAccounts { id currencyCode balance companyId ownerType }
+    myBankAccounts { id currencyCode balance companyId ownerType canSettleTrades }
     myCompanies {
       id name
       buildings { id name units { id unitType } }
@@ -103,7 +103,7 @@ class GlobalExchangeService {
     final result = await _graphQlService.request(_myUnitsAndAccountsQuery);
     final accounts = result['myBankAccounts'] as List<dynamic>? ?? const [];
     final bankAccounts = accounts
-        .where((a) => (a as Map<String, dynamic>)['ownerType'] == 'COMPANY')
+        .where((a) => (a as Map<String, dynamic>)['ownerType'] == 'COMPANY' && a['canSettleTrades'] != false)
         .map((e) => {'id': (e as Map<String, dynamic>)['id'] as String, 'currencyCode': e['currencyCode'] as String})
         .toList();
 

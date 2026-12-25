@@ -162,7 +162,7 @@ public sealed partial class AppDbContext
                     && account.CompanyId.HasValue
                     && companyIds.Contains(account.CompanyId.Value))
                 .OrderBy(account => account.IsBaseCapitalDeposit)
-                .ThenBy(account => account.BankBuildingId.HasValue)
+                .ThenBy(account => account.BankBuildingId != null && (account.DepositedAtTick != null || account.IsBaseCapitalDeposit))
                 .ThenBy(account => account.CreatedAtUtc)
                 .Select(account => new { account.Id, CompanyId = account.CompanyId!.Value })
                 .ToListAsync(cancellationToken);
