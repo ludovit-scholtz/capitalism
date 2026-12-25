@@ -87,9 +87,11 @@ public sealed partial class Mutation
         }
 
         // Money the bank company has deposited elsewhere is not cash: that bank would not learn it was spent.
-        // Capital locked in another bank of the company is not this bank's to pay with either.
+        // Capital locked in another bank of the company is not this bank's to pay with either, and an owner taking out
+        // their own deposit must not get this bank's capital back through it.
+        var ownDeposit = deposit.CompanyId == bank.CompanyId;
         var bankAccounts = (await LoadActiveCompanyBankAccountsAsync(db, bank.CompanyId, cancellationToken))
-            .Where(account => !IsCustomerDeposit(account) && (!account.IsBaseCapitalDeposit || account.BankBuildingId == bank.Id))
+            .Where(account => !IsCustomerDeposit(account) && (!account.IsBaseCapitalDeposit || (account.BankBuildingId == bank.Id && !ownDeposit)))
             .ToList();
         // Only cash in the deposit's currency can be paid out; the central bank covers the rest.
         var actualBankPay = Math.Min(amount, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)));

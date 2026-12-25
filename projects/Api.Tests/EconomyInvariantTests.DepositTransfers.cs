@@ -191,6 +191,28 @@ public sealed partial class EconomyInvariantTests
             new { input = new { fromBankAccountId = owner.AccountA, toBankAccountId = deposit.Id, amount = 10m } }, owner.Token);
 
         Assert.Contains("DEPOSIT_TRANSFER_NOT_SUPPORTED", DescribeError(refused));
+
+        // Taking it out with no ordinary cash borrows from the central bank and leaves the bank's capital alone.
+        var capital = NewAccount(owner.CompanyId, world.CityCurrency, 1_000m);
+        (capital.BankBuildingId, capital.IsBaseCapitalDeposit) = (world.BankBuildingId, true);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var ordinary = await db.BankAccounts
+                .Where(a => a.CompanyId == owner.CompanyId && a.CurrencyCode == world.CityCurrency && a.BankBuildingId == null)
+                .ToListAsync();
+            ordinary.ForEach(account => account.Balance = 0m);
+            db.BankAccounts.Add(capital);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client, TransferMutation,
+            new { input = new { fromBankAccountId = deposit.Id, toBankAccountId = owner.AccountA, amount = 100m } }, owner.Token)));
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(1_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == capital.Id)).Balance);
+        Assert.Equal(100m, (await after.Buildings.AsNoTracking().SingleAsync(b => b.Id == world.BankBuildingId)).CentralBankDebt);
     }
 
     [Fact]
