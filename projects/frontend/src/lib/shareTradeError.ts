@@ -3,6 +3,10 @@ import { GraphQLError } from '@/lib/graphql'
 const MESSAGE_KEYS: Record<string, string> = {
   INVALID_CLIENT_OVERRIDE: 'stockExchange.actionFailed',
   SHARES_RESERVED: 'stockExchange.sharesReserved',
+  FORBIDDEN: 'stockExchange.settlementAccountUnavailable',
+  BANK_ACCOUNT_CLOSED: 'stockExchange.settlementAccountUnavailable',
+  INVALID_SETTLEMENT_ACCOUNT: 'stockExchange.settlementAccountUnavailable',
+  INVALID_SETTLEMENT_CURRENCY: 'stockExchange.settlementAccountUnavailable',
 }
 
 /** What to show when buying or selling shares failed: the translated reason if the code is known, else the server's text. */

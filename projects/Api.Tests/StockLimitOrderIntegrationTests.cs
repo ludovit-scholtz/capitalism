@@ -405,6 +405,7 @@ public sealed class StockLimitOrderIntegrationTests
         var emptyId = await EnsureUsdSettlementAccountAsync(factory, buyerId, 0m);
         var fundedId = Guid.NewGuid();
         var foreignId = Guid.NewGuid();
+        var depositId = Guid.NewGuid();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -416,6 +417,11 @@ public sealed class StockLimitOrderIntegrationTests
             {
                 Id = foreignId, CompanyId = companyId, AccountNumber = "4444000011113333", CurrencyCode = "USD",
                 Balance = 1_000m,
+            });
+            db.BankAccounts.Add(new BankAccount
+            {
+                Id = depositId, PlayerId = buyerId, BankBuildingId = Guid.NewGuid(), AccountNumber = "4444000011114444",
+                CurrencyCode = "USD", Balance = 1_000m,
             });
             await db.SaveChangesAsync();
         }
@@ -433,9 +439,13 @@ public sealed class StockLimitOrderIntegrationTests
             },
             token);
 
-        // Someone else's account is refused, and so is the player's own empty one.
-        Assert.True((await PlaceAsync(foreignId)).TryGetProperty("errors", out _));
-        Assert.True((await PlaceAsync(emptyId)).TryGetProperty("errors", out _));
+        static string Code(System.Text.Json.JsonElement response) =>
+            response.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString()!;
+
+        // Someone else's account and a deposit are refused, and the player's own empty one cannot pay.
+        Assert.Equal("FORBIDDEN", Code(await PlaceAsync(foreignId)));
+        Assert.Equal("INVALID_SETTLEMENT_ACCOUNT", Code(await PlaceAsync(depositId)));
+        Assert.Equal("INSUFFICIENT_FUNDS", Code(await PlaceAsync(emptyId)));
         Assert.False((await PlaceAsync(fundedId)).TryGetProperty("errors", out _));
 
         await using var verify = factory.Services.CreateAsyncScope();

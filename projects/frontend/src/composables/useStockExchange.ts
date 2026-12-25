@@ -122,7 +122,7 @@ export function useStockExchange() {
   const activeSettlementAccounts = computed(() => {
     if (activeTradeAccountType.value === 'COMPANY') {
       const activeCompanyId = activeTradeAccount.value?.companyId ?? auth.player?.activeCompanyId ?? null
-      return myBankAccounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId && account.currencyCode === 'USD')
+      return myBankAccounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId && !account.isDepositAccount && account.currencyCode === 'USD')
     }
     return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && !account.isDepositAccount && account.currencyCode === 'USD')
   })
