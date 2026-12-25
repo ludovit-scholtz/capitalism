@@ -7,7 +7,8 @@ namespace Api.Utilities;
 public static class UnitIdleClock
 {
     /// <summary>
-    /// Restarts the idle clock of those units that the pending, unsaved removals leave with less than one unit of stock.
+    /// Restarts the idle clock of those units that the pending, unsaved removals take from at least one unit of stock to less.
+    /// A shelf that was already sold out stays so, whatever happens to its remainder.
     /// </summary>
     public static async Task RestartIfEmptiedAsync(
         AppDbContext db, IEnumerable<Guid?> unitIds, long currentTick, CancellationToken cancellationToken = default)
@@ -21,7 +22,8 @@ public static class UnitIdleClock
 
         foreach (var unit in units)
         {
-            if (stock.Where(i => i.BuildingUnitId == unit.Id).Sum(i => i.Quantity) < 1m)
+            var held = stock.Where(i => i.BuildingUnitId == unit.Id).ToList();
+            if (held.Sum(i => i.Quantity) < 1m && held.Sum(i => db.Entry(i).Property(x => x.Quantity).OriginalValue) >= 1m)
             {
                 unit.ConfiguredAtTick = currentTick;
             }
