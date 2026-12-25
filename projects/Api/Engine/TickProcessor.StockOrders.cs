@@ -7,17 +7,26 @@ namespace Api.Engine;
 public sealed partial class TickProcessor
 {
     /// <summary>
-    /// Fills stock orders that cross, after the tick itself has been saved: players place and cancel orders while a tick
-    /// runs, and a conflict over an order must not throw the whole tick away. A failure here is retried next tick.
+    /// Fills stock orders that cross, after the tick itself has been saved: players place and cancel orders,
+    /// and a failure over an order must not throw the tick away. The caller holds the order book lock.
     /// </summary>
     private async Task MatchStockOrdersAsync(long currentTick, CancellationToken ct)
     {
-        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
-        var companyIds = await db.LimitOrders.AsNoTracking()
-            .Where(order => order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled)
-            .Select(order => order.CompanyId)
-            .Distinct()
-            .ToListAsync(ct);
+        List<Guid> companyIds;
+        try
+        {
+            companyIds = await db.LimitOrders.AsNoTracking()
+                .Where(order => order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled)
+                .Select(order => order.CompanyId)
+                .Distinct()
+                .ToListAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Tick {Tick} – could not read the open stock orders.", currentTick);
+            return;
+        }
+
         foreach (var companyId in companyIds)
         {
             try

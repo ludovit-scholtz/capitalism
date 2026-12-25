@@ -105,10 +105,14 @@ public sealed partial class Mutation
             UpdatedAtUtc = DateTime.UtcNow,
         };
         db.LimitOrders.Add(order);
-        // A transfer that read the balance before the reservation must not save over it.
-        settlementAccount.ConcurrencyToken = Guid.NewGuid();
+        if (side == LimitOrderSide.Buy)
+        {
+            // A transfer that read the balance before the reservation must not save over it.
+            settlementAccount.ConcurrencyToken = Guid.NewGuid();
+        }
+
         // Matching reads the order book from the database, so the new order has to be on it first.
-        await db.SaveChangesAsync();
+        await SaveOrderChangeAsync(db);
         try
         {
             await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick);
@@ -162,6 +166,13 @@ public sealed partial class Mutation
 
         var currentTick = await GetCurrentTickAsync(db);
         StockLimitOrderMatchingService.CancelOrderAndRelease(order, settlementAccount, currentTick);
+        await SaveOrderChangeAsync(db);
+
+        return await BuildLimitOrderResultAsync(db, order.Id);
+    }
+
+    private static async Task SaveOrderChangeAsync(AppDbContext db)
+    {
         try
         {
             await db.SaveChangesAsync();
@@ -173,8 +184,6 @@ public sealed partial class Mutation
                 .SetCode("CONCURRENT_MODIFICATION")
                 .Build());
         }
-
-        return await BuildLimitOrderResultAsync(db, order.Id);
     }
 
     private static async Task<BankAccount> ResolveDefaultUsdSettlementAccountAsync(

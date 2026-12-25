@@ -321,7 +321,6 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
-        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
         var deposit = await db.BankAccounts
@@ -370,8 +369,11 @@ public sealed partial class Mutation
                     .Build());
         }
 
-        // A withdrawal that empties the deposit closes the account.
-        if (input.Amount == deposit.Balance && await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, deposit.Id))
+        // A withdrawal that empties the deposit closes the account; only that one has to wait for the order book.
+        using var orderBook = input.Amount == deposit.Balance
+            ? await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted)
+            : null;
+        if (orderBook is not null && await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, deposit.Id))
         {
             throw new GraphQLException(StockLimitOrderMatchingService.OpenOrdersError());
         }

@@ -155,7 +155,11 @@ public static class StockLimitOrderMatchingService
 
             sellerAccount.Balance += tradeCost;
             // A transfer or trade that read either balance before this fill must not save over it.
-            buyerAccount.ConcurrencyToken = Guid.NewGuid();
+            if (rebate > 0m)
+            {
+                buyerAccount.ConcurrencyToken = Guid.NewGuid();
+            }
+
             sellerAccount.ConcurrencyToken = Guid.NewGuid();
             await ReservePersonalSaleTaxAsync(db, sell, tradeCost, ct);
             sellHolding.ShareCount = decimal.Round(sellHolding.ShareCount - tradeQuantity, 4, MidpointRounding.AwayFromZero);
@@ -305,7 +309,10 @@ public static class StockLimitOrderMatchingService
 
         order.Status = LimitOrderStatus.Cancelled;
         order.ConcurrencyToken = Guid.NewGuid();
-        settlementAccount.ConcurrencyToken = Guid.NewGuid();
+        if (order.ReservedCashRemaining > 0m)
+        {
+            settlementAccount.ConcurrencyToken = Guid.NewGuid();
+        }
         order.UpdatedAtTick = currentTick;
         order.UpdatedAtUtc = DateTime.UtcNow;
     }
@@ -321,7 +328,12 @@ public static class StockLimitOrderMatchingService
 
     private static void CancelBuyAndRelease(LimitOrder order, BankAccount settlementAccount, long currentTick)
     {
-        settlementAccount.Balance += order.ReservedCashRemaining;
+        if (order.ReservedCashRemaining > 0m)
+        {
+            settlementAccount.Balance += order.ReservedCashRemaining;
+            settlementAccount.ConcurrencyToken = Guid.NewGuid();
+        }
+
         CancelOrderWithoutRelease(order, currentTick);
     }
 

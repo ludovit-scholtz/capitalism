@@ -62,6 +62,10 @@ public sealed partial class TickProcessor(
             return Math.Max(1, gameState.TickIntervalSeconds);
         }
 
+        // Held until the tick is saved and its stock orders are matched: an order or share trade committing in between
+        // would change a row the tick has loaded, and the whole tick would have to run again.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
+
         gameState.CurrentTick++;
         gameState.LastTickAtUtc = DateTime.UtcNow;
 
