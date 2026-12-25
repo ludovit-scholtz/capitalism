@@ -97,7 +97,8 @@ public sealed partial class Query
         // Load entries for the company or for one specific bank account.
         var entriesQuery = db.LedgerEntries
             .AsNoTracking()
-            .Where(e => e.CompanyId == companyId.Value);
+            // Spoiled goods are a loss in value; no money leaves an account.
+            .Where(e => e.CompanyId == companyId.Value && e.Category != LedgerCategory.SpoilageLoss);
         if (accountId.HasValue)
             entriesQuery = entriesQuery.Where(e => e.BankAccountId == accountId.Value);
         if (fromTick.HasValue)

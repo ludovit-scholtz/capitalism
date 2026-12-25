@@ -58,6 +58,10 @@ public sealed class EnergySpotMarketPhase : ITickPhase
             decimal purchasedKw = 0m;
             decimal totalCost = 0m;
 
+            // One account pays for every listing, so that the single cost row is filed where the money left.
+            var buyerAccount = context.GetBuildingFundingAccount(buyer)
+                ?? context.GetCompanyFundingAccount(buyer.CompanyId, city.CurrencyCode);
+
             foreach (var listing in cityListings)
             {
                 if (listing.PricePerKwhLocal > maxBid) break;
@@ -71,8 +75,6 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     allocateKw * listing.PricePerKwhLocal,
                     2, MidpointRounding.AwayFromZero);
 
-                var buyerAccount = context.GetBuildingFundingAccount(buyer)
-                    ?? context.GetCompanyFundingAccount(buyer.CompanyId, city.CurrencyCode);
                 if (buyerAccount is null || buyerAccount.Balance < cost)
                     continue;
 
@@ -95,6 +97,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     Id = Guid.NewGuid(),
                     CompanyId = listing.CompanyId,
                     BuildingId = listing.BuildingId,
+                    BankAccountId = sellerAccount.IdFor(listing.CompanyId),
                     Category = LedgerCategory.EnergyRevenue,
                     Description = $"Spot market: sold {allocateKw:F1} kW @ {listing.PricePerKwhLocal:F4} {city.CurrencyCode}/kWh",
                     Amount = cost,
@@ -112,6 +115,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     Id = Guid.NewGuid(),
                     CompanyId = buyer.CompanyId,
                     BuildingId = buyer.Id,
+                    BankAccountId = buyerAccount.IdFor(buyer.CompanyId),
                     Category = LedgerCategory.SpotMarketEnergyCost,
                     Description = $"Spot market: bought {purchasedKw:F1} kW for {totalCost:F2} {city.CurrencyCode}",
                     Amount = -totalCost,

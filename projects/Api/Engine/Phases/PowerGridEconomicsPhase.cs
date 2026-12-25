@@ -105,22 +105,16 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
         if (income <= 0m)
             return;
 
-        if (bankAccount is not null)
-        {
-            bankAccount.Balance += income;
-        }
-        else
-        {
-            var fundingAccount = context.GetCompanyFundingAccount(company.Id, city.CurrencyCode);
-            if (fundingAccount is not null)
-                fundingAccount.Balance += income;
-        }
+        var account = bankAccount ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode);
+        if (account is not null)
+            account.Balance += income;
 
         context.Db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
             CompanyId = company.Id,
             BuildingId = plant.Id,
+            BankAccountId = account.IdFor(company.Id),
             Category = LedgerCategory.GridSurplusIncome,
             Description = $"Grid surplus income: {surplusMw:F1} MW surplus x {capacityShare:P0} share",
             Amount = income,
@@ -145,22 +139,16 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
         if (fine <= 0m)
             return;
 
-        if (bankAccount is not null)
-        {
-            bankAccount.Balance -= fine;
-        }
-        else
-        {
-            var fundingAccount = context.GetCompanyFundingAccount(company.Id, city.CurrencyCode);
-            if (fundingAccount is not null)
-                fundingAccount.Balance -= fine;
-        }
+        var account = bankAccount ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode);
+        if (account is not null)
+            account.Balance -= fine;
 
         context.Db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
             CompanyId = company.Id,
             BuildingId = plant.Id,
+            BankAccountId = account.IdFor(company.Id),
             Category = LedgerCategory.GridFine,
             Description = $"Grid shortage fine: {shortageMw:F1} MW shortage x {capacityShare:P0} share",
             Amount = -fine,

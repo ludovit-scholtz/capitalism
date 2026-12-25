@@ -75,11 +75,12 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             else
             {
                 proposal.Status = DividendProposalStatus.Rejected;
-                CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out _);
+                CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo);
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = proposal.CompanyId,
+                    BankAccountId = releasedTo?.Id,
                     Category = LedgerCategory.Dividend,
                     Description = $"Released dividend reserve for rejected vote ({proposal.DividendPerShare:0.####} per share).",
                     Amount = proposal.TotalPayout,
