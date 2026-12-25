@@ -186,6 +186,19 @@ public sealed partial class EconomyInvariantTests
 
         Assert.Null(DescribeError(await deposit));
         Assert.Equal(opening, await TotalDepositsAsync(factory, world.BankBuildingId));
+
+        // The same goes for a customer's deposit into the now open bank.
+        using (await StockLimitOrderMatchingService.LockOrderBookAsync())
+        {
+            deposit = TestHelpers.ExecuteGraphQlAsync(
+                client, "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
+                new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = stranger.CompanyId, amount = 100m } },
+                stranger.Token);
+            Assert.NotSame(deposit, await Task.WhenAny(deposit, Task.Delay(TimeSpan.FromSeconds(1))));
+        }
+
+        Assert.Null(DescribeError(await deposit));
+        Assert.Equal(opening + 100m, await TotalDepositsAsync(factory, world.BankBuildingId));
     }
 
     private static async Task<decimal> TotalDepositsAsync(ApiWebApplicationFactory factory, Guid bankId)
