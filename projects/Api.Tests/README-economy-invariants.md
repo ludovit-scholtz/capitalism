@@ -19,7 +19,9 @@ The `Checker_Detects*` tests prove each invariant fails on a deliberately corrup
 
 Money outside company accounts is covered too (#607):
 
-5. **Personal conservation** - per player and currency, the change in open-wallet balances equals share sales minus purchases plus dividends from the records (the generator trades shares with personal accounts). Deposit and closed accounts must keep their balance, no personal account may vanish, and a player has at most one open wallet per currency. Founder contributions, personal forex, gold swaps, stock limit orders, personal bank deposits and their interest, and the year-end personal tax are not explained yet, so add them to the check before adding one of those actions. A run never reaches a game-year boundary, so dividends and personal tax are not exercised by it; the dividend term is tested with hand-made records only.
+5. **Personal conservation** - per player and currency, the change in open-wallet balances equals share sales minus purchases plus dividends from the records (the generator trades shares with personal accounts). Deposit and closed accounts must keep their balance, no personal account may vanish, and a player has at most one open wallet per currency. Founder contributions, personal forex, gold swaps, stock limit orders, personal bank deposits and their interest, and the year-end personal tax leave no record the checker can read, so a scripted test passes the amounts it expects as `unrecordedPersonalChanges`; the random run performs none of them.
+
+`GameYearBoundary_SettlesTaxAndDividendsAndKeepsInvariants` crosses a game-year boundary with company income, dividend payouts and a personal share-sale tax reserve, so company tax, dividends and personal tax are exercised.
 6. **Government accounts** - no generated action pays or charges one, so none may change.
 7. **Owned accounts** - every account belongs to a company, a player or the government.
 

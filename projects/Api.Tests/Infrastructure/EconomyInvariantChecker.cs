@@ -73,7 +73,10 @@ internal static class EconomyInvariantChecker
             .ToDictionaryAsync(a => a.Id, a => a.Balance);
 
     /// <summary>Runs every invariant; <paramref name="baseline"/> enables the conservation check.</summary>
-    public static async Task<List<string>> CheckAllAsync(AppDbContext db, EconomySnapshot? baseline = null)
+    public static async Task<List<string>> CheckAllAsync(
+        AppDbContext db,
+        EconomySnapshot? baseline = null,
+        IReadOnlyDictionary<(Guid PlayerId, string Currency), decimal>? unrecordedPersonalChanges = null)
     {
         var violations = new List<string>();
         violations.AddRange(await CheckNoNegativeBalancesAsync(db));
@@ -83,7 +86,7 @@ internal static class EconomyInvariantChecker
         if (baseline is not null)
         {
             violations.AddRange(await CheckMoneyConservationAsync(db, baseline));
-            violations.AddRange(await CheckPersonalConservationAsync(db, baseline));
+            violations.AddRange(await CheckPersonalConservationAsync(db, baseline, unrecordedPersonalChanges));
             violations.AddRange(await CheckGovernmentAccountsUntouchedAsync(db, baseline));
         }
 
@@ -166,9 +169,13 @@ internal static class EconomyInvariantChecker
     /// For every player and currency, the change in open-wallet money since <paramref name="baseline"/> equals what the
     /// records explain: personal share sales minus purchases, plus dividends received (all in USD).
     /// Founder contributions, personal forex, gold swaps, stock limit-order reservations and refunds, personal bank
-    /// deposits and their interest, and the year-end personal tax leave no record that separates them here, so a run that performs one of them must extend this check first.
+    /// deposits and their interest, and the year-end personal tax leave no record that separates them here, so a run that
+    /// performs one of them states the amount it expects in <paramref name="unrecordedChanges"/>.
     /// </summary>
-    public static async Task<List<string>> CheckPersonalConservationAsync(AppDbContext db, EconomySnapshot baseline)
+    public static async Task<List<string>> CheckPersonalConservationAsync(
+        AppDbContext db,
+        EconomySnapshot baseline,
+        IReadOnlyDictionary<(Guid PlayerId, string Currency), decimal>? unrecordedChanges = null)
     {
         var trades = (await db.PersonTradeRecords.AsNoTracking()
                 .Select(t => new { t.Id, t.PlayerId, t.Direction, t.TotalValue })
@@ -189,6 +196,11 @@ internal static class EconomyInvariantChecker
             .Concat(dividends.Select(d => (d.PlayerId, Amount: d.TotalAmount)))
             .GroupBy(x => x.PlayerId)
             .ToDictionary(g => (g.Key, PersonalBankAccountService.SettlementCurrencyCode), g => g.Sum(x => x.Amount));
+
+        foreach (var (key, amount) in unrecordedChanges ?? new Dictionary<(Guid, string), decimal>())
+        {
+            explained[key] = explained.GetValueOrDefault(key) + amount;
+        }
 
         var current = await PersonalBalancesAsync(db);
         var violations = new List<string>();
