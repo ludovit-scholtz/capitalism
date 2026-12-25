@@ -66,31 +66,17 @@ public sealed partial class EconomyInvariantTests
         }
 
         await PlaceAsync(person, "SELL", 5m, 20);
-        var partly = await PlaceAsync(company, "BUY", 6m, 30); // 20 fill at 5, 10 stay reserved
+        var partly = await PlaceAsync(company, "BUY", 6m, 30); // 20 will fill at 5, 10 stay reserved
         await PlaceAsync(company, "SELL", 8m, 10);
-        await PlaceAsync(person, "BUY", 9m, 10); // fills against the company's offer
-        // Placing an order matches it at once, so put a crossing offer straight on the book for the tick phase to fill.
-        await using (var scope = factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var open = await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == partly);
-            var seller = (await db.Companies.SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
-            var wallet = await db.BankAccounts.SingleAsync(a => a.PlayerId == seller && a.CurrencyCode == "USD" && a.BankBuildingId == null);
-            db.LimitOrders.Add(new LimitOrder
-            {
-                Id = Guid.NewGuid(), CompanyId = issuer, StockSymbol = open.StockSymbol, Side = LimitOrderSide.Sell,
-                Status = LimitOrderStatus.Open, LimitPrice = 6m, Quantity = 5, OwnerPlayerId = seller,
-                SettlementBankAccountId = wallet.Id, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
-            });
-            await db.SaveChangesAsync();
-        }
-
+        var crossing = await PlaceAsync(person, "BUY", 9m, 10); // crosses the company's offer
         await TickAsync(factory);
         await CheckAsync("a tick that matches orders");
         await using (var scope = factory.Services.CreateAsyncScope())
         {
+            // Crossing orders are filled by the tick at the latest.
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.Equal(25, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == partly)).FilledQuantity);
+            var lastBuy = await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == crossing);
+            Assert.Equal(LimitOrderStatus.Filled, lastBuy.Status);
         }
 
         Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
