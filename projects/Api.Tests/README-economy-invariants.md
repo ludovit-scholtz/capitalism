@@ -7,7 +7,7 @@ and at the end (`EconomyInvariantChecker`):
 1. **No negative balances** on non-government bank accounts.
 2. **Building ownership** - every building has exactly one existing owning company.
 3. **Matched ledger** - each ledger row naming a bank account points at an existing account of the same company.
-4. **Conservation** - per company, the change in total bank balances since the baseline equals the sum of its
+4. **Conservation** - per company, the change in total bank balances (plus cash reserved by its open stock buy orders) since the baseline equals the sum of its
    new ledger rows (no money appears or vanishes without a bank-statement row).
 
 Run: `dotnet test projects/Api.Tests --filter FullyQualifiedName~EconomyInvariantTests`.
@@ -19,10 +19,12 @@ The `Checker_Detects*` tests prove each invariant fails on a deliberately corrup
 
 Money outside company accounts is covered too (#607):
 
-5. **Personal conservation** - per player and currency, the change in open-wallet balances equals share sales minus purchases plus dividends from the records (the generator trades shares with personal accounts). Deposit and closed accounts must keep their balance, no personal account may vanish, and a player has at most one open wallet per currency. Founder contributions, personal forex, gold swaps, stock limit orders, personal bank deposits and their interest, and the year-end personal tax leave no record the checker can read, so a scripted test passes the amounts it expects as `unrecordedPersonalChanges`; the random run performs none of them.
+5. **Personal conservation** - per player and currency, the change in open-wallet balances equals share sales minus purchases plus dividends from the records (the generator trades shares with personal accounts). Deposit and closed accounts must keep their balance, no personal account may vanish, and a player has at most one open wallet per currency. Cash reserved by open stock buy orders counts as its owner's money, and only an open buy order may hold any. Founder contributions, personal forex, gold swaps, personal bank deposits and their interest, and the year-end personal tax leave no record the checker can read, so a scripted test passes the amounts it expects as `unrecordedPersonalChanges`; the random run performs none of them.
 6. **Government accounts** - no generated action pays or charges one, so none may change.
 7. **Owned accounts** - every account belongs to a company, a player or the government.
 
 `GameYearBoundary_SettlesTaxAndDividendsAndKeepsInvariants` crosses a game-year boundary with company income, dividend payouts and a personal share-sale tax reserve, so company tax, dividends and personal tax are exercised.
+
+`LimitOrdersAndPersonalForex_KeepInvariants` trades limit orders between a person and a company (full and partial fills, an open reservation, a cancellation) and swaps a player's own currencies.
 
 There is deliberately no single minted-minus-burned total: sales, share trades with the public float and forex create and destroy money by design and have no mint register, so conservation is checked per owner against that owner's records.

@@ -43,11 +43,27 @@ internal static class EconomyInvariantChecker
     }
 
     private static async Task<Dictionary<Guid, decimal>> CompanyBalancesAsync(AppDbContext db)
-        => await db.BankAccounts.AsNoTracking()
+    {
+        var reserved = await ReservedByAccountAsync(db);
+        var accounts = await db.BankAccounts.AsNoTracking()
             .Where(a => a.CompanyId != null)
-            .GroupBy(a => a.CompanyId!.Value)
-            .Select(g => new { g.Key, Total = g.Sum(a => a.Balance) })
-            .ToDictionaryAsync(t => t.Key, t => t.Total);
+            .Select(a => new { a.Id, CompanyId = a.CompanyId!.Value, a.Balance })
+            .ToListAsync();
+        return accounts.GroupBy(a => a.CompanyId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.Balance + reserved.GetValueOrDefault(a.Id)));
+    }
+
+    /// <summary>
+    /// Cash set aside by open stock buy orders has left its account without a statement row, but still belongs to the
+    /// account's owner until the order fills or is cancelled.
+    /// </summary>
+    private static async Task<Dictionary<Guid, decimal>> ReservedByAccountAsync(AppDbContext db)
+        => (await db.LimitOrders.AsNoTracking()
+                .Where(o => o.ReservedCashRemaining != 0m)
+                .Select(o => new { o.SettlementBankAccountId, o.ReservedCashRemaining })
+                .ToListAsync())
+            .GroupBy(o => o.SettlementBankAccountId)
+            .ToDictionary(g => g.Key, g => g.Sum(o => o.ReservedCashRemaining));
 
     private static IQueryable<BankAccount> PersonalAccounts(AppDbContext db)
         => db.BankAccounts.AsNoTracking()
@@ -62,9 +78,11 @@ internal static class EconomyInvariantChecker
     {
         var accounts = await PersonalAccounts(db)
             .Where(a => a.BankBuildingId == null && a.ClosedAtUtc == null)
-            .Select(a => new { PlayerId = a.PlayerId!.Value, a.CurrencyCode, a.Balance })
+            .Select(a => new { a.Id, PlayerId = a.PlayerId!.Value, a.CurrencyCode, a.Balance })
             .ToListAsync();
-        return accounts.GroupBy(a => (a.PlayerId, a.CurrencyCode)).ToDictionary(g => g.Key, g => g.Sum(a => a.Balance));
+        var reserved = await ReservedByAccountAsync(db);
+        return accounts.GroupBy(a => (a.PlayerId, a.CurrencyCode))
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.Balance + reserved.GetValueOrDefault(a.Id)));
     }
 
     private static Task<Dictionary<Guid, decimal>> GovernmentBalancesAsync(AppDbContext db)
@@ -83,6 +101,7 @@ internal static class EconomyInvariantChecker
         violations.AddRange(await CheckBuildingOwnershipAsync(db));
         violations.AddRange(await CheckLedgerMatchedAsync(db));
         violations.AddRange(await CheckEveryAccountHasAnOwnerAsync(db));
+        violations.AddRange(await CheckOrderReservationsAsync(db));
         if (baseline is not null)
         {
             violations.AddRange(await CheckMoneyConservationAsync(db, baseline));
@@ -153,6 +172,16 @@ internal static class EconomyInvariantChecker
         return violations;
     }
 
+    /// <summary>Only an open buy order may hold cash, never a negative amount.</summary>
+    public static async Task<List<string>> CheckOrderReservationsAsync(AppDbContext db)
+        => (await db.LimitOrders.AsNoTracking()
+                .Where(o => o.ReservedCashRemaining < 0m
+                    || (o.ReservedCashRemaining > 0m
+                        && (o.Side != LimitOrderSide.Buy || o.Status == LimitOrderStatus.Filled || o.Status == LimitOrderStatus.Cancelled)))
+                .ToListAsync())
+            .Select(o => $"ORDER_RESERVATION_STRANDED order={o.Id} side={o.Side} status={o.Status} reserved={o.ReservedCashRemaining}")
+            .ToList();
+
     /// <summary>
     /// Money in an account with no company, player or government owner would escape every conservation check.
     /// </summary>
@@ -168,7 +197,7 @@ internal static class EconomyInvariantChecker
     /// <summary>
     /// For every player and currency, the change in open-wallet money since <paramref name="baseline"/> equals what the
     /// records explain: personal share sales minus purchases, plus dividends received (all in USD).
-    /// Founder contributions, personal forex, gold swaps, stock limit-order reservations and refunds, personal bank
+    /// Stock limit orders are explained by their trade records and reservations. Founder contributions, personal forex, gold swaps, personal bank
     /// deposits and their interest, and the year-end personal tax leave no record that separates them here, so a run that
     /// performs one of them states the amount it expects in <paramref name="unrecordedChanges"/>.
     /// </summary>
@@ -260,7 +289,7 @@ internal static class EconomyInvariantChecker
     }
 
     /// <summary>
-    /// For every company, the change in the total of its bank balances since <paramref name="baseline"/>
+    /// For every company, the change in the total of its bank balances, plus cash reserved by its open buy orders, since <paramref name="baseline"/>
     /// equals the sum of its ledger entries recorded since then: no company gains or loses money
     /// without a visible bank-statement row. Only company-owned accounts are covered: player-owned and government accounts have no ledger and are covered by the two checks above.
     /// </summary>
