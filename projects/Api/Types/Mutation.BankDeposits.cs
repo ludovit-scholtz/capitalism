@@ -175,8 +175,6 @@ public sealed partial class Mutation
         db.BankAccounts.Add(deposit);
 
         // Ledger: the base capital leaves the funding account and arrives in the deposit account.
-        db.LedgerEntries.Add(DepositAccountRow(
-            deposit, baseCapitalRequired, currentTick, $"Base capital of {bank.Name}"));
         db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
@@ -189,6 +187,8 @@ public sealed partial class Mutation
             RecordedAtTick = currentTick,
             RecordedAtUtc = DateTime.UtcNow,
         });
+        db.LedgerEntries.Add(DepositAccountRow(
+            deposit, baseCapitalRequired, currentTick, $"Base capital of {bank.Name}"));
 
         await db.SaveChangesAsync();
 

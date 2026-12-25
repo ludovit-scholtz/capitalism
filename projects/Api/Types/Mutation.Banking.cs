@@ -434,6 +434,8 @@ public sealed partial class Mutation
         // Ledger: depositor receives withdrawal
         if (payout > 0m && destinationAccount is not null)
         {
+            db.LedgerEntries.Add(DepositAccountRow(
+                deposit, -payout, currentTick, $"Withdrawal from {bank.Name}"));
             db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(),
@@ -446,15 +448,6 @@ public sealed partial class Mutation
                 RecordedAtTick = currentTick,
                 RecordedAtUtc = DateTime.UtcNow,
             });
-
-            // Deposits opened before both sides were recorded have no opening row, so a closing row
-            // on its own would leave the company statement out by the amount withdrawn.
-            if (await db.LedgerEntries.AnyAsync(e => e.BankAccountId == deposit.Id
-                    && e.Category == LedgerCategory.BankAccountTransferIn))
-            {
-                db.LedgerEntries.Add(DepositAccountRow(
-                    deposit, -payout, currentTick, $"Withdrawal from {bank.Name}"));
-            }
 
             // If bank couldn't fully pay from own cash, record central-bank emergency coverage
             if (centralBankCoverage > 0m)
