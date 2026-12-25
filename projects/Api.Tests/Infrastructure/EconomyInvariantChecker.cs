@@ -118,7 +118,7 @@ internal static class EconomyInvariantChecker
     public static async Task<List<string>> CheckNoNegativeBalancesAsync(AppDbContext db)
     {
         var negative = await db.BankAccounts.AsNoTracking()
-            .Where(a => !a.IsGovernmentAccount && a.Balance < 0m)
+            .Where(a => (!a.IsGovernmentAccount || a.CompanyId != null) && a.Balance < 0m)
             .Select(a => new { a.Id, a.Balance, a.CurrencyCode })
             .ToListAsync();
         return negative.Select(a => $"NEGATIVE_BALANCE account={a.Id} balance={a.Balance} {a.CurrencyCode}").ToList();
@@ -323,14 +323,14 @@ internal static class EconomyInvariantChecker
         var ledgerDelta = newEntries.GroupBy(e => e.CompanyId).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));
 
         var violations = new List<string>();
-        foreach (var companyId in current.Keys.Union(baseline.CompanyBalances.Keys))
+        foreach (var companyId in current.Keys.Union(baseline.CompanyBalances.Keys).Union(unrecordedChanges?.Keys ?? []))
         {
             var before = baseline.CompanyBalances.GetValueOrDefault(companyId);
             var after = current.GetValueOrDefault(companyId);
             var expected = ledgerDelta.GetValueOrDefault(companyId) + (unrecordedChanges?.GetValueOrDefault(companyId) ?? 0m);
             if (after - before != expected)
             {
-                violations.Add($"MONEY_NOT_CONSERVED company={companyId} balanceDelta={after - before} ledgerDelta={expected}");
+                violations.Add($"MONEY_NOT_CONSERVED company={companyId} balanceDelta={after - before} expectedDelta={expected}");
             }
         }
 

@@ -29,6 +29,7 @@ public sealed partial class EconomyInvariantTests
             cityId = (await db.Cities.FirstAsync(c => c.Name == "Bratislava")).Id;
             productId = (await db.ProductTypes.FirstAsync(p => p.Slug == "wooden-chair")).Id;
             await LandService.EnsureMinimumAvailableLotsAsync(db, 0, [cityId]);
+            await db.SaveChangesAsync();
             factoryLotId = await FreeLotAsync(db, cityId, BuildingType.Factory);
             shopLotId = await FreeLotAsync(db, cityId, BuildingType.SalesShop);
         }
@@ -97,13 +98,17 @@ public sealed partial class EconomyInvariantTests
         var added = (await RunAsync(client, provider.Token,
             "mutation($input: AddGoldAmmLiquidityInput!) { addGoldAmmLiquidity(input: $input) { positionId fiatProvided } }",
             new { input = new { poolId, fiatAmount = 1_000m, maxGoldAmount = 0m } })).GetProperty("addGoldAmmLiquidity");
+        var afterAdding = await PoolAndProviderAsync();
         await TickAsync(factory);
         Assert.Equal(held, await PoolAndProviderAsync());
         var removed = (await RunAsync(client, provider.Token,
             "mutation($input: RemoveGoldAmmLiquidityInput!) { removeGoldAmmLiquidity(input: $input) { fiatReturned } }",
             new { input = new { positionId = added.GetProperty("positionId").GetGuid(), shareFraction = 1m } }))
             .GetProperty("removeGoldAmmLiquidity");
+        Assert.Equal(held, afterAdding);
         Assert.Equal(held, await PoolAndProviderAsync());
+        // With no trade in between, the provider gets back what was put in, to within share rounding.
+        Assert.Equal(1_000m, removed.GetProperty("fiatReturned").GetDecimal(), 2);
 
         // Providing and withdrawing liquidity leaves no record of the provider's money, so the run states it.
         await AssertNoViolationsAsync(factory, baseline, new Dictionary<(Guid, string), decimal>
@@ -155,11 +160,12 @@ public sealed partial class EconomyInvariantTests
 
         await AssertNoViolationsAsync(factory, baseline);
         await RunAsync(client, depositor.Token, close, new { input = new { depositId, amount = balance } });
-        // A personal account opens empty, and only an empty one can be closed here.
+        // Nothing can fund a personal account, and this mutation closes only company deposits, so it stays empty.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             Assert.Equal(0m, (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == personalId)).Balance);
+            Assert.NotNull((await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).ClosedAtUtc);
         }
 
         await AssertNoViolationsAsync(factory, baseline);
@@ -204,6 +210,7 @@ public sealed partial class EconomyInvariantTests
             }
 
             // The company disappears with its statement; the government takes over the bank and its base capital.
+            // Known defect (ROADMAP): the depositor's cash in the owner's other accounts is destroyed, not handed over.
             var government = await db.Companies.SingleAsync(c => c.Player.Email == GovernmentActorConstants.GovernmentEmail);
             unrecordedCompany[owner.CompanyId] = -baseline.CompanyBalances[owner.CompanyId];
             unrecordedCompany[government.Id] = 300_000m;
