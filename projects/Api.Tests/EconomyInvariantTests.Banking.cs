@@ -56,6 +56,8 @@ public sealed partial class EconomyInvariantTests
             var owned = await db.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId).ToListAsync();
             owned.ForEach(account => account.Balance = 0m);
             owned.First(account => account.CurrencyCode == world.CityCurrency).Balance = bankCash;
+            // Cash in another currency must not be used for this deposit or the debt.
+            owned.First(account => account.CurrencyCode == world.ForeignCurrency).Balance = 7_000m;
             var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
             // An older central bank debt, so that unpaid interest on it is booked too.
             bank.CentralBankDebt = bankCash == 0 ? 1_000_000m : 0m;
@@ -90,7 +92,14 @@ public sealed partial class EconomyInvariantTests
         await AssertInvariantsAsync(factory, baseline, 909, 4);
 
         await using var verify = factory.Services.CreateAsyncScope();
-        var rows = await verify.ServiceProvider.GetRequiredService<AppDbContext>().LedgerEntries.AsNoTracking()
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(7_000m, await after.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId
+            && a.CurrencyCode == world.ForeignCurrency).SumAsync(a => a.Balance));
+        // The conservation check leaves deposit rows out, so their amounts are checked here.
+        var own = await after.LedgerEntries.AsNoTracking().Where(e => e.CompanyId == depositor.CompanyId).ToListAsync();
+        Assert.Equal(-50_000m, own.Where(e => e.Category == LedgerCategory.DepositMade).Sum(e => e.Amount));
+        Assert.Equal(deposit, own.Where(e => e.Category == LedgerCategory.DepositWithdrawn).Sum(e => e.Amount));
+        var rows = await after.LedgerEntries.AsNoTracking()
             .Where(e => e.Category == LedgerCategory.CentralBankBorrow).ToListAsync();
         Assert.Equal(bankCash < 50_000, rows.Count > 0);
         Assert.All(rows, row => Assert.True(row.Amount > 0m, "Central bank funding is money coming in."));

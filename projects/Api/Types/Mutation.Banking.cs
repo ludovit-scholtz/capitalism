@@ -223,7 +223,7 @@ public sealed partial class Mutation
             {
                 var reserveNeeded = bank.TotalDeposits * ReserveRatio;
                 var bankAccounts = await LoadActiveCompanyBankAccountsAsync(db, bank.CompanyId, httpContextAccessor.HttpContext.RequestAborted);
-                var surplusCash = CompanyBankingService.GetTotalBalance(bankAccounts) - reserveNeeded;
+                var surplusCash = CompanyBankingService.GetAvailableBalance(bankAccounts, cityCurrencyCode) - reserveNeeded;
                 var repayment = Math.Min(bank.CentralBankDebt, Math.Max(0m, surplusCash));
                 if (repayment > 0m)
                 {
@@ -385,7 +385,7 @@ public sealed partial class Mutation
         var payout = input.Amount;
         var bankAccounts = await LoadActiveCompanyBankAccountsAsync(db, bankCompany.Id, httpContextAccessor.HttpContext!.RequestAborted);
         // Only cash in the deposit's currency can be paid out; the central bank covers the rest.
-        var actualBankPay = Math.Min(payout, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode)));
+        var actualBankPay = Math.Min(payout, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)));
         var centralBankCoverage = payout - actualBankPay;
         BankAccount? destinationAccount = null;
         if (payout > 0m)
@@ -399,7 +399,8 @@ public sealed partial class Mutation
         }
 
         // Transfer cash back to depositor
-        CompanyBankingService.TryDebit(bankAccounts, actualBankPay, deposit.CurrencyCode);
+        // A deposit at the company's own bank is not cash the bank can pay itself from.
+        CompanyBankingService.TryDebit(bankAccounts, actualBankPay, deposit.CurrencyCode, deposit.Id);
         var bankLedgerAccount = CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode)
             ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts);
         if (centralBankCoverage > 0m)
