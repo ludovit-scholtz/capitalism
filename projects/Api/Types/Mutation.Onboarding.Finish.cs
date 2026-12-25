@@ -143,7 +143,7 @@ public sealed partial class Mutation
             await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [onboardingCityId]);
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex) when (!ex.IsAboutBankAccount())
         {
             throw new GraphQLException(
                 ErrorBuilder.New()

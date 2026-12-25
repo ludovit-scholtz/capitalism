@@ -464,7 +464,7 @@ public sealed partial class Mutation
                 await tx.CommitAsync();
             }
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex) when (!ex.IsAboutBankAccount())
         {
             if (tx is not null)
             {

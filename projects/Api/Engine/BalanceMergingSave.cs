@@ -24,12 +24,16 @@ public static class BalanceMergingSave
             catch (DbUpdateConcurrencyException ex)
                 when (attempt < MaxAttempts && ex.Entries.Any(entry => entry.Entity is BankAccount))
             {
-                await RebaseAsync(db, cancellationToken);
+                // An account deleted meanwhile cannot be merged, so trying again is pointless.
+                if (!await TryRebaseAsync(db, cancellationToken))
+                {
+                    throw;
+                }
             }
         }
     }
 
-    private static async Task RebaseAsync(AppDbContext db, CancellationToken cancellationToken)
+    private static async Task<bool> TryRebaseAsync(AppDbContext db, CancellationToken cancellationToken)
     {
         var entries = db.ChangeTracker.Entries<BankAccount>()
             .Where(entry => entry.State == EntityState.Modified)
@@ -41,10 +45,9 @@ public static class BalanceMergingSave
 
         foreach (var entry in entries)
         {
-            // A row that is gone cannot be merged; the next save reports it.
             if (!stored.TryGetValue(entry.Entity.Id, out var row))
             {
-                continue;
+                return false;
             }
 
             var balance = entry.Property(account => account.Balance);
@@ -68,5 +71,7 @@ public static class BalanceMergingSave
 
             balance.CurrentValue = merged;
         }
+
+        return true;
     }
 }

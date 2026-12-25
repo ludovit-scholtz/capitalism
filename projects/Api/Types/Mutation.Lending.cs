@@ -361,7 +361,7 @@ public sealed partial class Mutation
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex) when (!ex.IsAboutBankAccount())
         {
             db.ChangeTracker.Clear();
             var lenderBalancesAtCommit = await db.BankAccounts
