@@ -437,21 +437,19 @@ public sealed partial class Mutation
                 RecordedAtUtc = DateTime.UtcNow,
             });
 
-            if (actualBankPay > 0m)
+            // The whole payout, also the part the central bank funds: that part is booked as money coming in below.
+            db.LedgerEntries.Add(new LedgerEntry
             {
-                db.LedgerEntries.Add(new LedgerEntry
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = bankCompany.Id,
-                    BuildingId = bank.Id,
-                    BankAccountId = bankLedgerAccount?.Id,
-                    Category = LedgerCategory.BankAccountTransferOut,
-                    Description = $"Customer withdrawal paid to {depositorCompany?.Name ?? "customer"}",
-                    Amount = -actualBankPay,
-                    RecordedAtTick = currentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
-            }
+                Id = Guid.NewGuid(),
+                CompanyId = bankCompany.Id,
+                BuildingId = bank.Id,
+                BankAccountId = bankLedgerAccount?.Id,
+                Category = LedgerCategory.BankAccountTransferOut,
+                Description = $"Customer withdrawal paid to {depositorCompany?.Name ?? "customer"}",
+                Amount = -payout,
+                RecordedAtTick = currentTick,
+                RecordedAtUtc = DateTime.UtcNow,
+            });
         }
 
         // If bank couldn't fully pay from own cash, record central-bank emergency coverage
@@ -465,7 +463,7 @@ public sealed partial class Mutation
                 BankAccountId = bankLedgerAccount?.Id,
                 Category = LedgerCategory.CentralBankBorrow,
                 Description = $"Central bank emergency funding covering withdrawal shortfall of {centralBankCoverage:C0}",
-                Amount = -centralBankCoverage,
+                Amount = centralBankCoverage,
                 RecordedAtTick = currentTick,
                 RecordedAtUtc = DateTime.UtcNow,
             });

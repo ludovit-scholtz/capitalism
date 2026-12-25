@@ -177,7 +177,7 @@ public sealed class BankInterestPhase : ITickPhase
                         BankAccountId = bankFundingAccount?.Id,
                         Category = LedgerCategory.CentralBankBorrow,
                         Description = $"Central bank emergency funding for interest shortfall to {depositor.Name}",
-                        Amount = -shortfall,
+                        Amount = shortfall,
                         RecordedAtTick = context.CurrentTick,
                         RecordedAtUtc = DateTime.UtcNow,
                     });
