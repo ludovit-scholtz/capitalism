@@ -22,7 +22,7 @@ public sealed class UnitLeftoverStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId, pausedId;
+        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId, pausedId, onceId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -57,6 +57,19 @@ public sealed class UnitLeftoverStatusTests
             var paused = Unit(UnitType.PublicSales, 3, 2, recipe.ProductTypeId);
             paused.ConfiguredAtTick = 1;
             db.Add(paused);
+            // One delivery, sold the tick after, as sales run before deliveries.
+            var once = Unit(UnitType.PublicSales, 3, 4, recipe.ProductTypeId);
+            once.ConfiguredAtTick = 1;
+            db.Add(once);
+            foreach (var (at, inflow, outflow) in new[] { (tick - 10, 0.5m, 0m), (tick - 9, 0m, 0.5m) })
+            {
+                db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+                {
+                    Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = once.Id, ProductTypeId = recipe.ProductTypeId,
+                    Tick = at, InflowQuantity = inflow, OutflowQuantity = outflow,
+                });
+            }
+
             // Each delivery alone is below the trickle threshold; together they are not.
             for (var earlier = tick - 15; earlier <= tick - 6; earlier++)
             {
@@ -98,6 +111,7 @@ public sealed class UnitLeftoverStatusTests
             await db.SaveChangesAsync();
             (buildingId, scrapsId, fedByLinkId, sellerId) = (building.Id, scraps.Id, fedByLink.Id, seller.Id);
             (sharedId, unsoldId, crumbsId, pausedId) = (shared.Id, unsold.Id, crumbs.Id, paused.Id);
+            onceId = once.Id;
         }
 
         var result = await TestHelpers.ExecuteGraphQlAsync(
@@ -116,5 +130,7 @@ public sealed class UnitLeftoverStatusTests
         Assert.Equal("NO_INVENTORY", codes[crumbsId]);
         Assert.Equal(6, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == pausedId).GetProperty("idleTicks").GetInt32());
+        Assert.Equal(10, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
+            .Single(s => s.GetProperty("buildingUnitId").GetGuid() == onceId).GetProperty("idleTicks").GetInt32());
     }
 }

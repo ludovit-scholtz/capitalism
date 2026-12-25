@@ -74,7 +74,7 @@ public sealed partial class Query
 
             // It takes as many batches as the tick would let it: by level, power, staff and room for the output.
             var powered = (int)Math.Floor(GameConstants.ManufacturingBatches(factory.Level) * power);
-            var batches = (int)Math.Ceiling(powered * staffing);
+            var batches = (int)Math.Floor(powered * staffing); // what the tick takes at the least
             var space = GetUnitInventoryCapacity(factory) - stock[factory.Id].Sum(i => i.Quantity);
             var output = outputPerBatch.GetValueOrDefault(productId);
             if (output > 0m)

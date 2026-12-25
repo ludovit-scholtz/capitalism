@@ -40,8 +40,8 @@ public sealed partial class Query
     }
 
     /// <summary>
-    /// When a shelf that is now empty last held a whole unit, or received one. Judged on the net change of its stock, so a
-    /// slow seller counts, while neither the endless tiny sales of a remainder nor a trickle that is sold on arrival do.
+    /// When a shelf that is now empty last held a whole unit, received one, or was fed a real trickle. Judged on the net
+    /// change of its stock, so a slow seller counts, while the endless tiny sales of a remainder do not.
     /// </summary>
     private static long? LastTickHoldingAUnit(decimal stock, List<UnitMovement> history)
     {
@@ -59,10 +59,13 @@ public sealed partial class Query
         return null;
     }
 
+    /// <summary>Whether the delivery at <paramref name="tick"/> was part of a real trickle that then sold.</summary>
     private static bool WasTrickleFed(List<UnitMovement> history, long tick)
     {
-        var window = history.Where(h => h.Tick <= tick && h.Tick > tick - StatusWindowTicks).ToList();
-        return window.Sum(h => h.Inflow) >= SteadyTrickle && window.Sum(h => h.Outflow) >= SteadyTrickle;
+        // Sales run before deliveries in a tick, so what arrives sells in the ticks after.
+        var delivered = history.Where(h => h.Tick <= tick && h.Tick > tick - StatusWindowTicks).Sum(h => h.Inflow);
+        var sold = history.Where(h => h.Tick > tick - StatusWindowTicks && h.Tick < tick + StatusWindowTicks).Sum(h => h.Outflow);
+        return delivered >= SteadyTrickle && sold >= SteadyTrickle;
     }
 
     /// <summary>
