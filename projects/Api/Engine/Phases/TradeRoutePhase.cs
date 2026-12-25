@@ -178,7 +178,11 @@ public sealed class TradeRoutePhase : ITickPhase
             }
             else
             {
-                CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), totalRevenue, null, out revenueAccount);
+                // An account in the source city's currency is preferred, since the amount is not converted.
+                var sellerAccounts = context.GetCompanyBankAccounts(sellerCompany.Id);
+                var currency = context.CitiesById.GetValueOrDefault(sourceBuilding.CityId)?.CurrencyCode;
+                if (!CompanyBankingService.TryCredit(sellerAccounts, totalRevenue, currency, out revenueAccount))
+                    CompanyBankingService.TryCredit(sellerAccounts, totalRevenue, null, out revenueAccount);
             }
         }
 

@@ -105,10 +105,7 @@ public sealed class OperatingCostPhase : ITickPhase
 
             // ── Bank account check ──
             var hasAssignedAccount = building.BankAccountId.HasValue;
-            BankAccount? bankAccount = building.BankAccountId.HasValue
-                && context.BankAccountsById.TryGetValue(building.BankAccountId.Value, out var ba)
-                ? ba
-                : context.GetBuildingFundingAccount(building);
+            var bankAccount = context.GetBuildingFundingAccount(building);
 
             if (bankAccount is not null)
             {

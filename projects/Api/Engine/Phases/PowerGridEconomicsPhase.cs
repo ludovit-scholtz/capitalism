@@ -74,10 +74,8 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
                     ? outputMw / totalSupplyMw
                     : 1m / powerPlants.Count;
 
-                BankAccount? bankAccount = plant.BankAccountId.HasValue
-                    && context.BankAccountsById.TryGetValue(plant.BankAccountId.Value, out var ba)
-                    ? ba
-                    : null;
+                // Without an assigned account of its own the plant is settled from its company's account.
+                var bankAccount = context.GetBuildingFundingAccount(plant);
 
                 if (surplusMw > 0m)
                     ApplySurplusIncome(context, plant, company, bankAccount, city, surplusMw, capacityShare);

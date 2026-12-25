@@ -87,10 +87,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
 
                 // Credit seller's account.
                 var sellerPlant = listing.Building;
-                BankAccount? sellerAccount = sellerPlant.BankAccountId.HasValue
-                    && context.BankAccountsById.TryGetValue(sellerPlant.BankAccountId.Value, out var sa)
-                    ? sa
-                    : context.GetCompanyFundingAccount(listing.CompanyId, city.CurrencyCode);
+                var sellerAccount = context.GetBuildingFundingAccount(sellerPlant);
                 if (sellerAccount is not null)
                     sellerAccount.Balance += cost;
 
@@ -119,7 +116,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     BuildingId = buyer.Id,
                     BankAccountId = account.IdFor(buyer.CompanyId),
                     Category = LedgerCategory.SpotMarketEnergyCost,
-                    Description = $"Spot market: bought {purchasedKw:F1} kW for {accountCost:F2} {city.CurrencyCode}",
+                    Description = $"Spot market: bought {purchasedKw:F1} kW for {accountCost:F2} {city.CurrencyCode}" + (costByAccount.Count > 1 ? " (part payment)" : string.Empty),
                     Amount = -accountCost,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,

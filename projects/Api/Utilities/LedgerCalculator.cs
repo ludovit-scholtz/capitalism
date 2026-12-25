@@ -40,7 +40,8 @@ public static class LedgerCalculator
 
     /// <summary>
     /// Everything left out when judging whether a company earns money: besides <see cref="MoneyMovements"/>, buying
-    /// and selling buildings, upgrades and shares, which turn cash into an asset or back.
+    /// and selling buildings, upgrades and shares, which turn cash into an asset or back, and goods sales
+    /// through purchasing units, which are not counted as revenue yet.
     /// </summary>
     public static readonly string[] NotOperatingProfit =
     [
@@ -48,6 +49,7 @@ public static class LedgerCalculator
         LedgerCategory.PropertyPurchase, LedgerCategory.ConstructionCost, LedgerCategory.UnitUpgrade,
         LedgerCategory.BuildingAcquisition, LedgerCategory.BuildingSale,
         LedgerCategory.StockPurchase, LedgerCategory.StockSale,
+        LedgerCategory.GoodsSale,
     ];
 
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
