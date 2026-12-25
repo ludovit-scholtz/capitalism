@@ -17,6 +17,7 @@ internal sealed record EconomySnapshot(
     IReadOnlyDictionary<Guid, decimal> DepositAndClosedBalances,
     HashSet<Guid> KnownPersonTradeIds,
     HashSet<Guid> KnownDividendPaymentIds,
+    HashSet<Guid> KnownGoldTradeIds,
     IReadOnlyDictionary<Guid, decimal> GovernmentBalances);
 
 /// <summary>
@@ -39,6 +40,7 @@ internal static class EconomyInvariantChecker
             await DepositAndClosedBalancesAsync(db),
             personTradeIds.ToHashSet(),
             dividendIds.ToHashSet(),
+            (await db.GoldAmmTradeRecords.AsNoTracking().Select(t => t.Id).ToListAsync()).ToHashSet(),
             await GovernmentBalancesAsync(db));
     }
 
@@ -196,8 +198,8 @@ internal static class EconomyInvariantChecker
 
     /// <summary>
     /// For every player and currency, the change in open-wallet money since <paramref name="baseline"/> equals what the
-    /// records explain: personal share sales minus purchases, plus dividends received (all in USD).
-    /// Stock limit orders are explained by their trade records and reservations. Founder contributions, personal forex, gold swaps, personal bank
+    /// records explain: personal share sales minus purchases, plus dividends received (all in USD), and gold swaps in their own currency.
+    /// Stock limit orders are explained by their trade records and reservations. Founder contributions, personal forex, gold pool liquidity, personal bank
     /// deposits and their interest, and the year-end personal tax leave no record that separates them here, so a run that
     /// performs one of them states the amount it expects in <paramref name="unrecordedChanges"/>.
     /// </summary>
@@ -215,6 +217,8 @@ internal static class EconomyInvariantChecker
                 .Select(d => new { d.Id, PlayerId = d.RecipientPlayerId!.Value, d.TotalAmount })
                 .ToListAsync())
             .Where(d => !baseline.KnownDividendPaymentIds.Contains(d.Id));
+        var goldTrades = (await db.GoldAmmTradeRecords.AsNoTracking().ToListAsync())
+            .Where(t => !baseline.KnownGoldTradeIds.Contains(t.Id));
         var explained = trades
             .Select(t => (t.PlayerId, Amount: t.Direction switch
             {
@@ -225,6 +229,17 @@ internal static class EconomyInvariantChecker
             .Concat(dividends.Select(d => (d.PlayerId, Amount: d.TotalAmount)))
             .GroupBy(x => x.PlayerId)
             .ToDictionary(g => (g.Key, PersonalBankAccountService.SettlementCurrencyCode), g => g.Sum(x => x.Amount));
+        // A gold swap moves the player's money in the pool's currency: paid in for gold, or received for it.
+        foreach (var swap in goldTrades)
+        {
+            var key = (swap.PlayerId, swap.CurrencyCode);
+            explained[key] = explained.GetValueOrDefault(key) + swap.Direction switch
+            {
+                "FIAT_TO_GOLD" => -swap.InputAmount,
+                "GOLD_TO_FIAT" => swap.OutputAmount,
+                _ => throw new InvalidOperationException($"Unknown gold swap direction '{swap.Direction}' on trade {swap.Id}."),
+            };
+        }
 
         foreach (var (key, amount) in unrecordedChanges ?? new Dictionary<(Guid, string), decimal>())
         {
@@ -298,6 +313,9 @@ internal static class EconomyInvariantChecker
         var current = await CompanyBalancesAsync(db);
         var newEntries = await db.LedgerEntries.AsNoTracking()
             .Where(e => !baseline.KnownLedgerEntryIds.Contains(e.Id))
+            // A deposit account counts towards its owner's balance, so opening and withdrawing one only moves the
+            // company's money between its own accounts.
+            .Where(e => e.Category != LedgerCategory.DepositMade && e.Category != LedgerCategory.DepositWithdrawn)
             .Select(e => new { e.CompanyId, e.Amount })
             .ToListAsync();
         var ledgerDelta = newEntries.GroupBy(e => e.CompanyId).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));

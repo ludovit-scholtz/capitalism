@@ -122,23 +122,36 @@ public sealed class BankInterestPhase : ITickPhase
                     continue;
 
                 // Pay what the bank can from own cash; central bank covers the rest
-                var actualPaid = Math.Min(interestThisTick, Math.Max(0m, context.GetCompanyBankBalance(bankCompany.Id)));
+                var bankAccounts = context.GetCompanyBankAccounts(bankCompany.Id);
+                var actualPaid = Math.Min(interestThisTick, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode)));
                 var shortfall = interestThisTick - actualPaid;
 
-                CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(bankCompany.Id), actualPaid);
+                CompanyBankingService.TryDebit(bankAccounts, actualPaid, deposit.CurrencyCode);
                 deposit.Balance += interestThisTick;
                 deposit.TotalInterestPaid += interestThisTick;
 
-                if (shortfall > 0m)
-                {
-                    // Central bank covers the shortfall and records the debt
-                    bank.CentralBankDebt += shortfall;
-                }
-
-                // Ledger – bank pays deposit interest (expense)
                 var bankFundingAccount = context.GetBuildingFundingAccount(bank);
                 var depositorFundingAccount = context.GetCompanyFundingAccount(depositor.Id);
 
+                if (shortfall > 0m)
+                {
+                    // Bank is illiquid: the central bank covers the shortfall, recorded before the expense it funds.
+                    bank.CentralBankDebt += shortfall;
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = bank.CompanyId,
+                        BuildingId = bank.Id,
+                        BankAccountId = bankFundingAccount?.Id,
+                        Category = LedgerCategory.CentralBankBorrow,
+                        Description = $"Central bank emergency funding for interest shortfall to {depositor.Name}",
+                        Amount = shortfall,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
+                }
+
+                // Ledger – bank pays deposit interest (expense)
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
@@ -165,23 +178,6 @@ public sealed class BankInterestPhase : ITickPhase
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });
-
-                if (shortfall > 0m)
-                {
-                    // Bank is illiquid – record central-bank emergency funding
-                    context.Db.LedgerEntries.Add(new LedgerEntry
-                    {
-                        Id = Guid.NewGuid(),
-                        CompanyId = bank.CompanyId,
-                        BuildingId = bank.Id,
-                        BankAccountId = bankFundingAccount?.Id,
-                        Category = LedgerCategory.CentralBankBorrow,
-                        Description = $"Central bank emergency funding for interest shortfall to {depositor.Name}",
-                        Amount = -shortfall,
-                        RecordedAtTick = context.CurrentTick,
-                        RecordedAtUtc = DateTime.UtcNow,
-                    });
-                }
             }
         }
 
@@ -194,6 +190,10 @@ public sealed class BankInterestPhase : ITickPhase
             if (!context.CompaniesById.TryGetValue(bank.CompanyId, out var bankCompany))
                 continue;
 
+            // The debt is in the bank city's currency, so only cash in that currency pays it down.
+            var debtCurrency = context.CitiesById.GetValueOrDefault(bank.CityId)?.CurrencyCode;
+            var accounts = context.GetCompanyBankAccounts(bankCompany.Id);
+
             // Charge interest on central-bank debt each tick
             var cbInterest = decimal.Round(
                 bank.CentralBankDebt * (centralBankRatePercent / 100m) / GameConstants.TicksPerYear,
@@ -203,9 +203,25 @@ public sealed class BankInterestPhase : ITickPhase
             if (cbInterest > 0m)
             {
                 // Interest compounds onto the debt if bank can't afford it
-                var interestPaid = Math.Min(cbInterest, Math.Max(0m, context.GetCompanyBankBalance(bankCompany.Id)));
-                CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(bankCompany.Id), interestPaid);
+                var interestPaid = Math.Min(cbInterest, Math.Max(0m, CompanyBankingService.GetAvailableBalance(accounts, debtCurrency)));
+                CompanyBankingService.TryDebit(accounts, interestPaid, debtCurrency);
                 bank.CentralBankDebt += cbInterest - interestPaid; // unpaid interest compounds
+
+                // The unpaid part is lent by the central bank, so no cash leaves the bank for it.
+                if (cbInterest > interestPaid)
+                {
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = bank.CompanyId,
+                        BuildingId = bank.Id,
+                        Category = LedgerCategory.CentralBankBorrow,
+                        Description = "Unpaid central bank interest added to the debt",
+                        Amount = cbInterest - interestPaid,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
+                }
 
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
@@ -222,11 +238,11 @@ public sealed class BankInterestPhase : ITickPhase
 
             // Auto-repay central-bank debt with any surplus cash (above reserve requirement)
             var reserveNeeded = bank.TotalDeposits * 0.10m;
-            var surplusCash = context.GetCompanyBankBalance(bankCompany.Id) - reserveNeeded;
+            var surplusCash = CompanyBankingService.GetAvailableBalance(accounts, debtCurrency) - reserveNeeded;
             if (surplusCash > 0m && bank.CentralBankDebt > 0m)
             {
                 var repayment = Math.Min(surplusCash, bank.CentralBankDebt);
-                CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(bankCompany.Id), repayment);
+                CompanyBankingService.TryDebit(accounts, repayment, debtCurrency);
                 bank.CentralBankDebt -= repayment;
 
                 context.Db.LedgerEntries.Add(new LedgerEntry

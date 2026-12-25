@@ -24,6 +24,12 @@ public static class LedgerCalculator
         LedgerCategory.PropertyMaintenance,
     ];
 
+    /// <summary>
+    /// Central bank loans and their repayment are financing: they move cash but are neither profit nor loss,
+    /// so sums of income and costs leave them out.
+    /// </summary>
+    public static readonly string[] CentralBankFinancing = [LedgerCategory.CentralBankBorrow, LedgerCategory.CentralBankRepay];
+
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
     {
         return entries

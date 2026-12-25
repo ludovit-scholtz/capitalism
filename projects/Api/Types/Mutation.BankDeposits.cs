@@ -233,7 +233,8 @@ public sealed partial class Mutation
         var reserveRequirement = bank.TotalDeposits * ReserveRatio;
         var availableCash = company is null
             ? 0m
-            : await CompanyBankingService.GetTotalBalanceAsync(db, company.Id);
+            // Only cash in the bank city's currency can pay depositors and the central bank.
+            : await CompanyBankingService.GetCurrencyBalanceAsync(db, company.Id, currencyCode);
         var reserveShortfall = Math.Max(0m, reserveRequirement - availableCash);
         var centralBankRate = ComputeCentralBankRate(db);
 
