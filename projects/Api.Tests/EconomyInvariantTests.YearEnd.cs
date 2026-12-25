@@ -63,21 +63,36 @@ public sealed partial class EconomyInvariantTests
             }
         }
 
-        // What each player is about to pay: their reserve, as far as their wallet covers it.
+        // A company shareholder too, so dividends also reach a company account.
+        var holder = world.Players[0];
+        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: BuySharesInput!) { buyShares(input: $input) { __typename } }",
+            new
+            {
+                input = new
+                {
+                    companyId = world.Players[2].CompanyId, shareCount = 10m, tradeAccountType = "COMPANY",
+                    tradeAccountCompanyId = holder.CompanyId, bankAccountId = holder.AccountUsd,
+                },
+            },
+            holder.Token)));
+
+        // What each player is about to pay, worked out from their sales and not from the code under test.
         var personalTax = new Dictionary<(Guid, string), decimal>();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var reserved = await db.Players.AsNoTracking().Where(p => p.PersonalTaxReserve > 0m).ToListAsync();
-            var cash = await PersonalBankAccountService.GetSettlementBalancesByPlayerIdAsync(db, reserved.Select(p => p.Id));
-            foreach (var player in reserved)
+            var sales = await db.PersonTradeRecords.AsNoTracking().Where(t => t.Direction == TradeDirection.Sell).ToListAsync();
+            foreach (var sale in sales)
             {
-                personalTax[(player.Id, PersonalBankAccountService.SettlementCurrencyCode)] =
-                    -Math.Min(PersonalBankAccountService.GetGrossCash(player, cash), player.PersonalTaxReserve);
+                personalTax[(sale.PlayerId, PersonalBankAccountService.SettlementCurrencyCode)] =
+                    -decimal.Round(sale.TotalValue * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
             }
         }
 
         Assert.Equal(world.Players.Count, personalTax.Count);
+        Assert.All(personalTax.Values, tax => Assert.True(tax < 0m));
 
         for (var tick = 0; tick < 4; tick++)
         {
@@ -87,8 +102,11 @@ public sealed partial class EconomyInvariantTests
         await using var verifyScope = factory.Services.CreateAsyncScope();
         var verify = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.True((await verify.GameStates.AsNoTracking().SingleAsync()).CurrentTick > boundary);
-        Assert.Contains(await verify.LedgerEntries.AsNoTracking().ToListAsync(), e => e.Category == LedgerCategory.Tax);
-        Assert.Contains(await verify.DividendPayments.AsNoTracking().ToListAsync(), d => d.RecipientPlayerId != null);
+        var taxRows = await verify.LedgerEntries.AsNoTracking().Where(e => e.Category == LedgerCategory.Tax).ToListAsync();
+        Assert.All(world.Players, p => Assert.Contains(taxRows, e => e.CompanyId == p.CompanyId && e.Amount < 0m));
+        var dividends = await verify.DividendPayments.AsNoTracking().ToListAsync();
+        Assert.Equal(world.Players.Count, dividends.Where(d => d.RecipientPlayerId != null).Select(d => d.RecipientPlayerId).Distinct().Count());
+        Assert.Contains(dividends, d => d.RecipientCompanyId == holder.CompanyId);
         Assert.False(await verify.Players.AnyAsync(p => p.PersonalTaxReserve > 0m));
         var violations = await EconomyInvariantChecker.CheckAllAsync(verify, baseline, personalTax);
         Assert.True(violations.Count == 0, $"Invariants violated across the year boundary:\n{string.Join('\n', violations)}");
