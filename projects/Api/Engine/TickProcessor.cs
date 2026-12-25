@@ -133,7 +133,7 @@ public sealed partial class TickProcessor(
         var saveSw = Stopwatch.StartNew();
         try
         {
-            await db.SaveChangesAsync(ct);
+            await BalanceMergingSave.SaveAsync(db, ct);
         }
         finally
         {

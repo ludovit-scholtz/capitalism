@@ -2,6 +2,7 @@ using System.Data;
 using Api.Configuration;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
 using Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -141,6 +142,41 @@ public sealed class PostgresMigrationValidationTests
             await using var verify = CreateContext(database);
             Assert.Equal(cityCount, await verify.Cities.CountAsync());
             Assert.Empty(await verify.Database.GetPendingMigrationsAsync());
+        }
+        finally
+        {
+            await DropDatabaseAsync(database);
+        }
+    }
+
+    [PostgresFact]
+    public async Task ABalanceWrittenWhileTheTickRuns_IsKeptOnPostgres()
+    {
+        var database = NewDatabaseName();
+        try
+        {
+            await using (var seed = CreateContext(database))
+            {
+                await seed.Database.EnsureCreatedAsync();
+                var player = new Player { Id = Guid.NewGuid(), Email = "balance@pg.test", DisplayName = "B", PasswordHash = "x" };
+                seed.Players.Add(player);
+                seed.BankAccounts.Add(new BankAccount { Id = Guid.NewGuid(), PlayerId = player.Id, AccountNumber = "7777000011112222", CurrencyCode = "USD", Balance = 100m });
+                await seed.SaveChangesAsync();
+            }
+
+            await using var tick = CreateContext(database);
+            var held = await tick.BankAccounts.SingleAsync(a => a.AccountNumber == "7777000011112222");
+            await using (var player = CreateContext(database))
+            {
+                (await player.BankAccounts.SingleAsync(a => a.AccountNumber == "7777000011112222")).Balance += 50m;
+                await player.SaveChangesAsync();
+            }
+
+            held.Balance -= 30m;
+            await BalanceMergingSave.SaveAsync(tick, CancellationToken.None);
+
+            await using var verify = CreateContext(database);
+            Assert.Equal(120m, (await verify.BankAccounts.SingleAsync(a => a.AccountNumber == "7777000011112222")).Balance);
         }
         finally
         {

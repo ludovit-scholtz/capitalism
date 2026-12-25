@@ -76,7 +76,6 @@ public sealed partial class Mutation
         PurchaseLotInput input,
         [Service] AppDbContext db,
         [Service] IHttpContextAccessor httpContextAccessor,
-        [Service] IServiceScopeFactory scopeFactory,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
@@ -95,8 +94,7 @@ public sealed partial class Mutation
             .Include(candidate => candidate.City)
             .FirstOrDefaultAsync(candidate => candidate.Id == input.LotId);
         var cityCurrencyCode = lotPricingPreview?.City?.CurrencyCode ?? "EUR";
-        var fundingAccountPreview = await CompanyBankingService.EnsurePreferredAccountAsync(db, company.Id, cityCurrencyCode);
-        var balanceBeforePurchaseAttempt = fundingAccountPreview.Balance;
+        await CompanyBankingService.EnsurePreferredAccountAsync(db, company.Id, cityCurrencyCode);
 
         var (lot, building) = await PrepareLotPurchaseAsync(
             db,
@@ -142,19 +140,9 @@ public sealed partial class Mutation
             await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [lot.CityId]);
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex) when (!ex.IsAboutBankAccount())
         {
-            // In high-contention races, the losing request can hit concurrency after balance mutation.
-            // Restore the pre-attempt balance so only the winning company is charged.
-            await using var refundScope = scopeFactory.CreateAsyncScope();
-            var refundDb = refundScope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var fundingAccount = await CompanyBankingService.EnsurePreferredAccountAsync(refundDb, company.Id, cityCurrencyCode);
-            if (fundingAccount.Balance < balanceBeforePurchaseAttempt)
-            {
-                fundingAccount.Balance = balanceBeforePurchaseAttempt;
-                await refundDb.SaveChangesAsync();
-            }
-
+            // The lot went to someone else. The failed save charged nothing, so there is nothing to give back.
             throw new GraphQLException(
                 ErrorBuilder.New()
                     .SetMessage("This lot has already been purchased.")
