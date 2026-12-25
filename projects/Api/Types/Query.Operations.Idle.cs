@@ -12,10 +12,17 @@ public sealed partial class Query
 
     private const int HealthyUnitMaxIdleTicks = 5;
 
-    private sealed record UnitMovement(Guid UnitId, long Tick, decimal Inflow, decimal Outflow, decimal Consumed, decimal Produced);
+    private sealed record UnitMovement(Guid UnitId, long Tick, decimal Inflow, decimal Outflow, decimal Produced);
 
     /// <summary>Sales take a share of the remaining stock, so an emptied shelf keeps a remainder below one unit.</summary>
     private static bool IsSoldOut(decimal stock) => stock < 1m;
+
+    /// <summary>The least that must arrive or sell within the status window to count as supply rather than leftovers.</summary>
+    private const decimal SteadyTrickle = 0.1m;
+
+    private const int StatusWindowTicks = 5;
+
+    private const decimal SizeableDelivery = 0.5m;
 
     private static readonly HashSet<string?> IdleProblemCodes = ["NO_INVENTORY", "NO_INPUTS", "NO_DEMAND", "UNCONFIGURED"];
 
@@ -35,8 +42,8 @@ public sealed partial class Query
     }
 
     /// <summary>
-    /// When a shelf that is now empty last held a whole unit, or received one. Judged on the net change of its stock, so a
-    /// slow seller counts, while neither the endless tiny sales of a remainder nor a trickle that is sold on arrival do.
+    /// When a shelf that is now empty last held a whole unit, received one, or was fed a real trickle. Judged on the net
+    /// change of its stock, so a slow seller counts, while the endless tiny sales of a remainder do not.
     /// </summary>
     private static long? LastTickHoldingAUnit(decimal stock, List<UnitMovement> history)
     {
@@ -44,13 +51,33 @@ public sealed partial class Query
         foreach (var movement in history.OrderByDescending(h => h.Tick))
         {
             held += movement.Outflow - movement.Inflow; // what the shelf held before this tick
-            if (held >= 1m || movement.Inflow >= 1m)
+            // A steady trickle sold as it arrived was supply too, judged over the same window as the status.
+            if (held >= 1m || movement.Inflow >= 1m || (movement.Inflow > 0m && WasTrickleFed(history, movement.Tick)))
             {
                 return movement.Tick;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether the delivery at <paramref name="tick"/> was real supply that then sold: one of a regular run (another came
+    /// within the status window before it), or a sizeable part of a unit. An odd sliver does not restart the idle clock.
+    /// </summary>
+    private static bool WasTrickleFed(List<UnitMovement> history, long tick)
+    {
+        // Reaches one tick further back than the status window, so deliveries exactly a window apart form a run.
+        var deliveries = history.Where(h => h.Inflow > 0m && h.Tick <= tick && h.Tick >= tick - StatusWindowTicks).ToList();
+        var delivered = deliveries.Sum(h => h.Inflow);
+        if (delivered < SteadyTrickle || (deliveries.Count < 2 && delivered < SizeableDelivery))
+        {
+            return false;
+        }
+
+        // Sales run before deliveries in a tick, so what arrives sells in the ticks after.
+        var first = deliveries.Min(h => h.Tick);
+        return history.Where(h => h.Tick > first && h.Tick < tick + StatusWindowTicks).Sum(h => h.Outflow) >= SteadyTrickle;
     }
 
     /// <summary>

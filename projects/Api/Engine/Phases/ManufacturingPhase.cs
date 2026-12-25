@@ -34,7 +34,8 @@ public sealed class ManufacturingPhase : ITickPhase
             // Skip buildings suspended for insufficient funds (evaluated by OperatingCostPhase).
             if (building.IsSuspendedForFunds) continue;
 
-            foreach (var unit in units)
+            // Grid order, so that of two units sharing inputs the same one goes first, as the unit status assumes.
+            foreach (var unit in units.OrderBy(u => u.GridY).ThenBy(u => u.GridX))
             {
                 if (unit.UnitType != UnitType.Manufacturing) continue;
                 if (context.UnitsUnderUpgrade.Contains(unit.Id)) continue;
@@ -108,7 +109,7 @@ public sealed class ManufacturingPhase : ITickPhase
         }
 
         // Determine how many batches can actually run based on available inputs.
-        var possibleBatches = maxBatches;
+        var inputBatches = int.MaxValue;
         foreach (var recipe in recipes)
         {
             var ingredientId = recipe.ResourceTypeId ?? recipe.InputProductTypeId;
@@ -121,12 +122,14 @@ public sealed class ManufacturingPhase : ITickPhase
             var canMake = recipe.Quantity > 0m
                 ? (int)Math.Floor(available / recipe.Quantity)
                 : int.MaxValue;
-            possibleBatches = Math.Min(possibleBatches, canMake);
+            inputBatches = Math.Min(inputBatches, canMake);
         }
+
+        var possibleBatches = Math.Min(maxBatches, inputBatches);
 
         if (possibleBatches <= 0)
         {
-            NotifyInputHalt(context, building, unit, productType.Name);
+            if (inputBatches <= 0) NotifyInputHalt(context, building, unit, productType.Name); // else power or staff, not inputs
             return;
         }
 
