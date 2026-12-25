@@ -148,10 +148,11 @@ public sealed partial class Mutation
         }
 
         // The base capital stays in the bank; only what the account holds above it can be moved.
-        // A company that has sold the bank is free to take its money back.
+        // A company that has sold or demolished the bank is free to take its money back.
         if (fromAccount.IsBaseCapitalDeposit
             && fromAccount.Balance - input.Amount < GetBaseCapitalRequirement(fromAccount.CurrencyCode)
-            && await db.Buildings.AnyAsync(b => b.Id == fromAccount.BankBuildingId && b.CompanyId == fromAccount.CompanyId))
+            && await db.Buildings.AnyAsync(b =>
+                b.Id == fromAccount.BankBuildingId && b.CompanyId == fromAccount.CompanyId && b.DestroyedAtUtc == null))
         {
             throw new GraphQLException(
                 ErrorBuilder.New()

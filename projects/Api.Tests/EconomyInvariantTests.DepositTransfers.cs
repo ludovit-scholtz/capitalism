@@ -125,16 +125,29 @@ public sealed partial class EconomyInvariantTests
         Assert.Contains("BASE_CAPITAL_LOCKED", DescribeError(await TransferAsync(501m)));
         Assert.Null(DescribeError(await TransferAsync(500m)));
 
+        async Task SetDemolishedAsync(DateTime? atUtc)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).DestroyedAtUtc = atUtc;
+            await db.SaveChangesAsync();
+        }
+
+        // A demolished bank holds nothing back.
+        await SetDemolishedAsync(DateTime.UtcNow);
+        Assert.Null(DescribeError(await TransferAsync(1m)));
+        await SetDemolishedAsync(null);
+
         // After the bank is sold, the seller can take the rest.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
-            (bank.CompanyId, bank.TotalDeposits) = (world.Players[1].CompanyId, required + 7_000m);
+            (bank.CompanyId, bank.TotalDeposits) = (world.Players[1].CompanyId, required - 1m + 7_000m);
             await db.SaveChangesAsync();
         }
 
-        Assert.Null(DescribeError(await TransferAsync(required)));
+        Assert.Null(DescribeError(await TransferAsync(required - 1m)));
         Assert.Equal(7_000m, await TotalDepositsAsync(factory, world.BankBuildingId));
 
         var putBack = await TestHelpers.ExecuteGraphQlAsync(
