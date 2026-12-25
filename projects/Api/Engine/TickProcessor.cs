@@ -9,7 +9,7 @@ namespace Api.Engine;
 
 /// <summary>
 /// Orchestrates a single game tick: loads all data, runs each <see cref="ITickPhase"/>
-/// in order, then persists changes in a single SaveChanges call.
+/// in order, then persists changes in a single SaveChanges call. Stock orders are matched and saved after that.
 /// Designed to handle 20 000 buildings / 500 000 units in under one second.
 /// </summary>
 public sealed partial class TickProcessor(
