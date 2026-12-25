@@ -6,7 +6,7 @@ public sealed partial class AppDbInitializer
 {
     /// <summary>
     /// A building sold before the sale cleared its assigned account still points at the seller's one, which the new owner
-    /// must neither see nor spend.
+    /// must neither see nor spend. Its energy listing stayed on the market too, although it no longer sells.
     /// </summary>
     internal static async Task ClearForeignBuildingAccountsAsync(AppDbContext db)
     {
@@ -19,6 +19,15 @@ public sealed partial class AppDbInitializer
         {
             building.BankAccountId = null;
             building.ConcurrencyToken = Guid.NewGuid();
+        }
+
+        var listings = await db.EnergyListings
+            .Where(listing => listing.IsActive && listing.CompanyId != listing.Building.CompanyId)
+            .ToListAsync();
+        foreach (var listing in listings)
+        {
+            listing.IsActive = false;
+            listing.CancelledAtUtc = DateTime.UtcNow;
         }
 
         await db.SaveChangesAsync();

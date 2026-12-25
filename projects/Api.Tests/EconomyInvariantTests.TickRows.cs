@@ -49,8 +49,15 @@ public sealed partial class EconomyInvariantTests
             // Startup drops a building's link to another company's account.
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Buildings.Single(b => b.Id == receiver.Buildings[0]).BankAccountId = buyer.AccountA;
+            var listingId = Guid.NewGuid();
+            db.EnergyListings.Add(new EnergyListing
+            {
+                Id = listingId, BuildingId = receiver.Buildings[0], CompanyId = buyer.CompanyId,
+                CityId = db.Buildings.Single(b => b.Id == receiver.Buildings[0]).CityId, CapacityKw = 10m, IsActive = true,
+            });
             await db.SaveChangesAsync();
             await AppDbInitializer.ClearForeignBuildingAccountsAsync(db);
+            Assert.False((await db.EnergyListings.AsNoTracking().SingleAsync(l => l.Id == listingId)).IsActive);
             Assert.Null((await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == receiver.Buildings[0])).BankAccountId);
         }
 
