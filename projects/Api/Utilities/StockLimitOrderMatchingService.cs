@@ -12,7 +12,8 @@ public static class StockLimitOrderMatchingService
 
     /// <summary>
     /// One change to the order book at a time in this process: placing, cancelling, matching and closing a settlement
-    /// account each read the book and then write it. The concurrency tokens guard writers outside this gate.
+    /// account each read the book and then write it. The tokens rotated here make a writer outside the gate that checks
+    /// them fail instead of saving over these changes; it does not protect these paths from such a writer.
     /// </summary>
     public static async Task<IDisposable> LockOrderBookAsync(CancellationToken ct = default)
     {
@@ -199,6 +200,7 @@ public static class StockLimitOrderMatchingService
             if (buy.Status == LimitOrderStatus.Filled && buy.ReservedCashRemaining > 0m)
             {
                 buyerAccount.Balance += buy.ReservedCashRemaining;
+                buyerAccount.ConcurrencyToken = Guid.NewGuid();
                 buy.ReservedCashRemaining = 0m;
             }
 
@@ -301,18 +303,15 @@ public static class StockLimitOrderMatchingService
 
     public static void CancelOrderAndRelease(LimitOrder order, BankAccount settlementAccount, long currentTick)
     {
-        if (order.Side == LimitOrderSide.Buy && order.ReservedCashRemaining > 0m)
+        if (order.ReservedCashRemaining > 0m)
         {
             settlementAccount.Balance += order.ReservedCashRemaining;
+            settlementAccount.ConcurrencyToken = Guid.NewGuid();
             order.ReservedCashRemaining = 0m;
         }
 
         order.Status = LimitOrderStatus.Cancelled;
         order.ConcurrencyToken = Guid.NewGuid();
-        if (order.ReservedCashRemaining > 0m)
-        {
-            settlementAccount.ConcurrencyToken = Guid.NewGuid();
-        }
         order.UpdatedAtTick = currentTick;
         order.UpdatedAtUtc = DateTime.UtcNow;
     }

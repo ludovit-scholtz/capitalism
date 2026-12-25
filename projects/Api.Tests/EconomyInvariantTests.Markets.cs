@@ -220,6 +220,19 @@ public sealed partial class EconomyInvariantTests
     }
 
     [Fact]
+    public void CancellingABuyOrder_RotatesTheRefundedAccountsToken()
+    {
+        var account = NewAccount(Guid.NewGuid(), "USD", 40m);
+        var order = new LimitOrder { Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Open, ReservedCashRemaining = 60m };
+        var before = account.ConcurrencyToken;
+
+        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+
+        Assert.Equal((100m, 0m), (account.Balance, order.ReservedCashRemaining));
+        Assert.NotEqual(before, account.ConcurrencyToken);
+    }
+
+    [Fact]
     public async Task Checker_DetectsCashStrandedOnAClosedOrder()
     {
         await using var factory = new ApiWebApplicationFactory();

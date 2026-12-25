@@ -21,6 +21,7 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Choose a stock order's settlement account.** A limit order settles from the first USD account found, so a company with two can be refused for lack of funds although the other holds enough. Let the player pick.
 - [ ] **Reserve shares offered for sale.** A direct share sale ignores open sell orders, so offered shares can be sold twice and the order is then cancelled without notice. Count reservations when selling.
 - [ ] **Trade at the resting order's price.** A match always uses the sell limit, so a low incoming sell gets less than the waiting bid. Decide the price rule.
+- [ ] **Balance writes can overwrite each other.** Transfers, swaps and other money actions do not rotate the account token, so two writes of one balance can both succeed and one is lost. Rotate on every balance change and handle the conflicts, including in the tick.
 - [ ] **Starved units with leftovers.** Factory and B2B units report missing inputs or stock only at exactly zero, so a remainder smaller than one batch hides the problem from the advisor. Judge whether one batch can be made. Likewise a shop fed less than one unit in five ticks reads as out of stock although it sells what arrives.
 - [ ] **Multi-account abuse detection.** The admin dashboard flags only cross-player loans and equity stakes of 20% or more. Add shared IP/device clusters, one-way money funnels and referral loops, with evidence links and an audit-logged "reviewed" state.
 
