@@ -96,7 +96,8 @@ internal static class EconomyInvariantChecker
     public static async Task<List<string>> CheckAllAsync(
         AppDbContext db,
         EconomySnapshot? baseline = null,
-        IReadOnlyDictionary<(Guid PlayerId, string Currency), decimal>? unrecordedPersonalChanges = null)
+        IReadOnlyDictionary<(Guid PlayerId, string Currency), decimal>? unrecordedPersonalChanges = null,
+        IReadOnlyDictionary<Guid, decimal>? unrecordedCompanyChanges = null)
     {
         var violations = new List<string>();
         violations.AddRange(await CheckNoNegativeBalancesAsync(db));
@@ -106,7 +107,7 @@ internal static class EconomyInvariantChecker
         violations.AddRange(await CheckOrderReservationsAsync(db));
         if (baseline is not null)
         {
-            violations.AddRange(await CheckMoneyConservationAsync(db, baseline));
+            violations.AddRange(await CheckMoneyConservationAsync(db, baseline, unrecordedCompanyChanges));
             violations.AddRange(await CheckPersonalConservationAsync(db, baseline, unrecordedPersonalChanges));
             violations.AddRange(await CheckGovernmentAccountsUntouchedAsync(db, baseline));
         }
@@ -117,7 +118,7 @@ internal static class EconomyInvariantChecker
     public static async Task<List<string>> CheckNoNegativeBalancesAsync(AppDbContext db)
     {
         var negative = await db.BankAccounts.AsNoTracking()
-            .Where(a => !a.IsGovernmentAccount && a.Balance < 0m)
+            .Where(a => (!a.IsGovernmentAccount || a.CompanyId != null) && a.Balance < 0m)
             .Select(a => new { a.Id, a.Balance, a.CurrencyCode })
             .ToListAsync();
         return negative.Select(a => $"NEGATIVE_BALANCE account={a.Id} balance={a.Balance} {a.CurrencyCode}").ToList();
@@ -308,7 +309,11 @@ internal static class EconomyInvariantChecker
     /// equals the sum of its ledger entries recorded since then: no company gains or loses money
     /// without a visible bank-statement row. Only company-owned accounts are covered: player-owned and government accounts have no ledger and are covered by the two checks above.
     /// </summary>
-    public static async Task<List<string>> CheckMoneyConservationAsync(AppDbContext db, EconomySnapshot baseline)
+    /// <param name="unrecordedChanges">
+    /// What a run that moves company money without a statement row expects per company: only an account purge does.
+    /// </param>
+    public static async Task<List<string>> CheckMoneyConservationAsync(
+        AppDbContext db, EconomySnapshot baseline, IReadOnlyDictionary<Guid, decimal>? unrecordedChanges = null)
     {
         var current = await CompanyBalancesAsync(db);
         var newEntries = await db.LedgerEntries.AsNoTracking()
@@ -318,14 +323,14 @@ internal static class EconomyInvariantChecker
         var ledgerDelta = newEntries.GroupBy(e => e.CompanyId).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));
 
         var violations = new List<string>();
-        foreach (var companyId in current.Keys.Union(baseline.CompanyBalances.Keys))
+        foreach (var companyId in current.Keys.Union(baseline.CompanyBalances.Keys).Union(unrecordedChanges?.Keys ?? []))
         {
             var before = baseline.CompanyBalances.GetValueOrDefault(companyId);
             var after = current.GetValueOrDefault(companyId);
-            var expected = ledgerDelta.GetValueOrDefault(companyId);
+            var expected = ledgerDelta.GetValueOrDefault(companyId) + (unrecordedChanges?.GetValueOrDefault(companyId) ?? 0m);
             if (after - before != expected)
             {
-                violations.Add($"MONEY_NOT_CONSERVED company={companyId} balanceDelta={after - before} ledgerDelta={expected}");
+                violations.Add($"MONEY_NOT_CONSERVED company={companyId} balanceDelta={after - before} expectedDelta={expected}");
             }
         }
 

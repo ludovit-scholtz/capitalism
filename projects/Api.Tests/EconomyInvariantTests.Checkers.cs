@@ -105,5 +105,14 @@ public sealed partial class EconomyInvariantTests
         var violations = await EconomyInvariantChecker.CheckMoneyConservationAsync(db, baseline);
 
         Assert.Contains(violations, v => v.StartsWith("MONEY_NOT_CONSERVED"));
+
+        // A stated change explains exactly that amount, and one for a company that never got it is still reported.
+        var company = account.CompanyId!.Value;
+        Assert.Empty(await EconomyInvariantChecker.CheckMoneyConservationAsync(
+            db, baseline, new Dictionary<Guid, decimal> { [company] = 50m }));
+        Assert.Single(await EconomyInvariantChecker.CheckMoneyConservationAsync(
+            db, baseline, new Dictionary<Guid, decimal> { [company] = 40m }));
+        Assert.Equal(2, (await EconomyInvariantChecker.CheckMoneyConservationAsync(
+            db, baseline, new Dictionary<Guid, decimal> { [Guid.NewGuid()] = 1m })).Count);
     }
 }
