@@ -10,8 +10,15 @@ public sealed partial class TickProcessor
     /// Fills stock orders that cross, after the tick itself has been saved: players place and cancel orders,
     /// and a failure over an order must not throw the tick away. The caller holds the order book lock.
     /// </summary>
-    private async Task MatchStockOrdersAsync(long currentTick, CancellationToken ct)
+    private async Task MatchStockOrdersAsync(GameState gameState, CancellationToken ct)
     {
+        // Nothing trades once the final standings have been taken.
+        if (gameState.GameEnded)
+        {
+            return;
+        }
+
+        var currentTick = gameState.CurrentTick;
         List<Guid> companyIds;
         try
         {
