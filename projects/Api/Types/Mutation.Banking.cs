@@ -130,7 +130,7 @@ public sealed partial class Mutation
                 bank.DepositInterestRatePercent = 3m;   // 3% deposit rate
                 bank.LendingInterestRatePercent = 8m;   // 8% lending rate
 
-                bank.TotalDeposits = baseCapitalRequirement;
+                // The amount is counted into the total deposits below, once.
                 bank.BaseCapitalDeposited = true;
             }
             else

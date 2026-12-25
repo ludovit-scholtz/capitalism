@@ -189,6 +189,17 @@ public static class LedgerCalculator
             .Where(entry => entry.Category == LedgerCategory.LoanPenalty && entry.Amount < 0m)
             .Sum(entry => entry.Amount);
 
+    /// <summary>
+    /// The cash a bank gets and gives back: borrowing from the central bank and repaying it, and customers' deposits
+    /// and payouts. Those are the transfer rows filed under one of the company's own bank buildings.
+    /// </summary>
+    public static decimal GetBankFundingCashFlow(IReadOnlyCollection<LedgerEntry> entries, IReadOnlySet<Guid> ownBankIds)
+        => entries.Where(entry => entry.Category == LedgerCategory.CentralBankBorrow).Sum(entry => Math.Abs(entry.Amount))
+            - entries.Where(entry => entry.Category == LedgerCategory.CentralBankRepay).Sum(entry => Math.Abs(entry.Amount))
+            + entries.Where(entry => entry.Category is LedgerCategory.BankAccountTransferIn or LedgerCategory.BankAccountTransferOut
+                    && entry.BuildingId is { } buildingId && ownBankIds.Contains(buildingId))
+                .Sum(entry => entry.Amount);
+
     /// <summary>Loan interest expense paid by this company as a borrower.</summary>
     public static decimal GetTotalLoanInterestExpense(IEnumerable<LedgerEntry> entries)
     {

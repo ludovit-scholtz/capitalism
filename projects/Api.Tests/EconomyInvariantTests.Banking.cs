@@ -41,6 +41,7 @@ public sealed partial class EconomyInvariantTests
             baseline = await EconomyInvariantChecker.TakeSnapshotAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
 
+        var totalBefore = await TotalDepositsAsync(factory, world.BankBuildingId);
         var books = await ReadBooksAsync(factory);
         var opened = await TestHelpers.ExecuteGraphQlAsync(
             client,
@@ -104,6 +105,8 @@ public sealed partial class EconomyInvariantTests
             depositor.Token)));
         await AssertInvariantsAsync(factory, baseline, 909, 4);
         await AssertEachAccountMatchesItsRowsAsync(factory, books);
+        // What was deposited and earned has all left again.
+        Assert.Equal(totalBefore, await TotalDepositsAsync(factory, world.BankBuildingId));
 
         await using var verify = factory.Services.CreateAsyncScope();
         // The emptied deposit is closed: listed only when asked for, so that its statement can still be opened.
@@ -126,6 +129,52 @@ public sealed partial class EconomyInvariantTests
             .Where(e => e.Category == LedgerCategory.CentralBankBorrow).ToListAsync();
         Assert.Equal(bankCash < 50_000, rows.Count > 0);
         Assert.All(rows, row => Assert.True(row.Amount > 0m, "Central bank funding is money coming in."));
+
+        // The bank's cash flow from banking: the deposit in, the payout out, and what the central bank lent or got back.
+        var repaid = await after.LedgerEntries.AsNoTracking()
+            .Where(e => e.Category == LedgerCategory.CentralBankRepay).SumAsync(e => e.Amount);
+        var ledger = await TestHelpers.ExecuteGraphQlAsync(
+            client, "query($id: UUID!) { companyLedger(companyId: $id) { cashFromBanking } }",
+            new { id = bankOwner.CompanyId }, bankOwner.Token);
+        Assert.Equal(
+            50_000m - deposit + rows.Sum(row => row.Amount) + repaid,
+            ledger.GetProperty("data").GetProperty("companyLedger").GetProperty("cashFromBanking").GetDecimal());
+    }
+
+    [Fact]
+    public async Task TheDepositThatOpensABank_IsCountedOnce()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 911);
+        var depositor = world.Players[1];
+        var info = await TestHelpers.ExecuteGraphQlAsync(
+            client, "query($id: UUID!) { bankInfo(bankBuildingId: $id) { baseCapitalRequirement } }",
+            new { id = world.BankBuildingId }, depositor.Token);
+        var opening = info.GetProperty("data").GetProperty("bankInfo").GetProperty("baseCapitalRequirement").GetDecimal();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
+            (bank.BaseCapitalDeposited, bank.TotalDeposits) = (false, 0m);
+            (await db.BankAccounts.FirstAsync(a => a.CompanyId == depositor.CompanyId && a.CurrencyCode == world.CityCurrency)).Balance = opening;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
+            new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = depositor.CompanyId, amount = opening } },
+            depositor.Token)));
+
+        Assert.Equal(opening, await TotalDepositsAsync(factory, world.BankBuildingId));
+    }
+
+    private static async Task<decimal> TotalDepositsAsync(ApiWebApplicationFactory factory, Guid bankId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Buildings.Where(b => b.Id == bankId).Select(b => b.TotalDeposits).SingleAsync();
     }
 
     private sealed record Books(Dictionary<Guid, decimal> Balances, HashSet<Guid> Rows);

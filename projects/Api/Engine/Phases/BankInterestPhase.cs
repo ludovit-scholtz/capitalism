@@ -131,6 +131,7 @@ public sealed class BankInterestPhase : ITickPhase
                     context.GetCompanyFundingAccount(bank.CompanyId, deposit.CurrencyCode)?.Id);
                 deposit.Balance += interestThisTick;
                 deposit.TotalInterestPaid += interestThisTick;
+                bank.TotalDeposits += interestThisTick; // interest is owed to the depositor, and withdrawn with the rest
 
                 if (shortfall > 0m)
                 {

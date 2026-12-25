@@ -224,7 +224,9 @@ public sealed partial class Query
             CashFromInvestments = totalStockSaleCashIn - totalPropertyPurchases - totalStockPurchaseCashOut,
             CashFromBanking = totalLoanOriginations + totalDepositsWithdrawn
                 - totalDepositsMade - totalLoanRepaymentPrincipal
-                - LedgerCalculator.GetTotalLoanPenalties(entries),
+                - LedgerCalculator.GetTotalLoanPenalties(entries)
+                + LedgerCalculator.GetBankFundingCashFlow(
+                    entries, company.Buildings.Where(b => b.Type == BuildingType.Bank).Select(b => b.Id).ToHashSet()),
             FirstRecordedTick = entries.Count > 0 ? entries.Min(e => e.RecordedAtTick) : 0,
             LastRecordedTick = entries.Count > 0 ? entries.Max(e => e.RecordedAtTick) : 0,
             BuildingSummaries = buildingSummaries,
