@@ -447,8 +447,14 @@ public sealed partial class Mutation
                 RecordedAtUtc = DateTime.UtcNow,
             });
 
-            db.LedgerEntries.Add(DepositAccountRow(
-                deposit, -payout, currentTick, $"Withdrawal from {bank.Name}"));
+            // Deposits opened before both sides were recorded have no opening row, so a closing row
+            // on its own would leave the company statement out by the amount withdrawn.
+            if (await db.LedgerEntries.AnyAsync(e => e.BankAccountId == deposit.Id
+                    && e.Category == LedgerCategory.BankAccountTransferIn))
+            {
+                db.LedgerEntries.Add(DepositAccountRow(
+                    deposit, -payout, currentTick, $"Withdrawal from {bank.Name}"));
+            }
 
             // If bank couldn't fully pay from own cash, record central-bank emergency coverage
             if (centralBankCoverage > 0m)

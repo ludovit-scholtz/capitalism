@@ -39,7 +39,8 @@ const contextAccounts = computed<PlayerBankAccountSummary[]>(() => {
     filtered = accounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId)
   }
 
-  return filtered
+  // Open accounts first, so that the page never opens on a closed one while there is another.
+  return [...filtered].sort((a, b) => Number(a.isClosed ?? false) - Number(b.isClosed ?? false))
 })
 
 const selectedAccount = computed<PlayerBankAccountSummary | null>(() => contextAccounts.value.find((account) => account.id === routeAccountOrCompanyId.value) ?? null)

@@ -27,6 +27,13 @@ test('a deposit account statement names the transfers into it', async ({ page })
       isClosed: true,
     },
   ]
+  state.myBankAccounts.push({
+    ...state.myBankAccounts[0],
+    id: 'open-account',
+    accountNumber: '5555000099998888',
+    balance: 0,
+    isClosed: false,
+  })
   state.bankStatementRows['saving-co'] = [
     {
       id: 'deposit-in',
@@ -42,6 +49,8 @@ test('a deposit account statement names the transfers into it', async ({ page })
   ]
 
   await loginAs(page, state, player)
+  await page.goto('/bank-statement/saving-co')
+  await expect(page).toHaveURL(/open-account/)
   await page.goto('/bank-statement/deposit-account')
 
   // A closed account stays selectable so that its history can still be read.
