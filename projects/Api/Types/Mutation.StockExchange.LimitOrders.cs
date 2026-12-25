@@ -104,6 +104,8 @@ public sealed partial class Mutation
             UpdatedAtUtc = DateTime.UtcNow,
         };
         db.LimitOrders.Add(order);
+        // Matching reads the order book from the database, so the new order has to be on it first.
+        await db.SaveChangesAsync();
         await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick);
         await db.SaveChangesAsync();
         return await BuildLimitOrderResultAsync(db, order.Id);

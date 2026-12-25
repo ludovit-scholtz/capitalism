@@ -3594,6 +3594,7 @@ export default {
     confirmCloseAccount: 'Close this bank account? This action cannot be undone.',
     closeAccountSuccess: 'Account closed successfully.',
     closeAccountBlockedInUse: 'This account is still assigned to a building. Reassign the building to a different account first.',
+    closeAccountBlockedOpenOrders: 'This account has open stock orders. Cancel them before closing it.',
     closeAccountNonZeroHint: 'Transfer all remaining funds to another account before this account can be closed.',
     closeAccountBlockedActiveLoan: 'This account is still the scheduled repayment account for an active loan. Reassign the repayment account or fully repay the loan before closing.',
     accountReadyToClose: 'Ready to close — zero balance',

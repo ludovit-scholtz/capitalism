@@ -3583,6 +3583,7 @@ export default {
     confirmCloseAccount: 'Zrušiť tento bankový účet? Táto akcia sa nedá vrátiť.',
     closeAccountSuccess: 'Účet bol úspešne zrušený.',
     closeAccountBlockedInUse: 'Tento účet je stále priradený k budove. Najprv priraďte budovu k inému účtu.',
+    closeAccountBlockedOpenOrders: 'Na tomto účte sú otvorené burzové príkazy. Pred zatvorením ich zrušte.',
     closeAccountNonZeroHint: 'Pred zrušením účtu preveďte všetky zostávajúce prostriedky na iný účet.',
     closeAccountBlockedActiveLoan: 'Tento účet je stále účtom pre splácanie aktívneho úveru. Pred zrušením zmeňte účet splácania alebo úver úplne splaťte.',
     accountReadyToClose: 'Pripravený na zrušenie — nulový zostatok',

@@ -1,5 +1,7 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
+using HotChocolate;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Utilities;
@@ -133,6 +135,7 @@ public static class StockLimitOrderMatchingService
             }
 
             sellerAccount.Balance += tradeCost;
+            await ReservePersonalSaleTaxAsync(db, sell, tradeCost, ct);
             sellHolding.ShareCount = decimal.Round(sellHolding.ShareCount - tradeQuantity, 4, MidpointRounding.AwayFromZero);
             if (sellHolding.ShareCount <= 0m)
             {
@@ -201,6 +204,34 @@ public static class StockLimitOrderMatchingService
             }
         }
     }
+
+    /// <summary>A person's sale holds back the same share for the year-end tax as a direct share sale does.</summary>
+    private static async Task ReservePersonalSaleTaxAsync(AppDbContext db, LimitOrder sell, decimal proceeds, CancellationToken ct)
+    {
+        if (sell.OwnerPlayerId is not Guid playerId)
+        {
+            return;
+        }
+
+        var seller = await db.Players.FirstOrDefaultAsync(player => player.Id == playerId, ct);
+        if (seller is not null)
+        {
+            seller.PersonalTaxReserve += decimal.Round(proceeds * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
+        }
+    }
+
+    /// <summary>Whether a resting order still settles on the account, so closing it would strand the order's money.</summary>
+    public static Task<bool> HasOpenOrdersAsync(AppDbContext db, Guid bankAccountId, CancellationToken ct = default)
+        => db.LimitOrders.AsNoTracking().AnyAsync(
+            order => order.SettlementBankAccountId == bankAccountId
+                && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled),
+            ct);
+
+    public static IError OpenOrdersError()
+        => ErrorBuilder.New()
+            .SetMessage("This account still has open stock orders. Cancel them before closing the account.")
+            .SetCode("ACCOUNT_HAS_OPEN_ORDERS")
+            .Build();
 
     public static decimal ComputeReservedBuyCash(decimal limitPrice, int quantity)
         => decimal.Round(limitPrice * quantity, 4, MidpointRounding.AwayFromZero);

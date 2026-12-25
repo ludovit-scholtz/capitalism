@@ -1,5 +1,6 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
 using Api.Tests.Infrastructure;
 using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
@@ -66,18 +67,21 @@ public sealed partial class EconomyInvariantTests
         }
 
         await PlaceAsync(person, "SELL", 5m, 20);
-        var partly = await PlaceAsync(company, "BUY", 6m, 30); // 20 will fill at 5, 10 stay reserved
-        await PlaceAsync(company, "SELL", 8m, 10);
-        var crossing = await PlaceAsync(person, "BUY", 9m, 10); // crosses the company's offer
-        await TickAsync(factory);
-        await CheckAsync("a tick that matches orders");
+        var partly = await PlaceAsync(company, "BUY", 6m, 30);
+        // Placing fills what crosses at once: 20 at 5, the other 10 stay reserved, and the person's sale holds back tax.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            // Crossing orders are filled by the tick at the latest.
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var lastBuy = await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == crossing);
-            Assert.Equal(LimitOrderStatus.Filled, lastBuy.Status);
+            Assert.Equal(20, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == partly)).FilledQuantity);
+            var sellerId = (await db.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+            var seller = await db.Players.AsNoTracking().SingleAsync(p => p.Id == sellerId);
+            Assert.Equal(100m * GameConstants.PersonalStockSaleTaxRate, seller.PersonalTaxReserve);
         }
+
+        await PlaceAsync(company, "SELL", 8m, 10);
+        await PlaceAsync(person, "BUY", 9m, 10); // fills against the company's offer
+        await TickAsync(factory);
+        await CheckAsync("a tick with orders open");
 
         Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
             client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = partly }, company.Token)));
@@ -106,6 +110,46 @@ public sealed partial class EconomyInvariantTests
         Assert.Contains(trades, t => t.Direction == TradeDirection.Sell && t.ShareCount == 20m);
         Assert.Contains(trades, t => t.Direction == TradeDirection.Buy && t.ShareCount == 10m);
         Assert.False(await verify.LimitOrders.AnyAsync(o => o.ReservedCashRemaining != 0m));
+    }
+
+    [Fact]
+    public async Task ClosingAnAccountWithAnOpenBuyOrder_IsRefused()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 707);
+        var company = world.Players[1];
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // Exactly the order's cost in each USD account, so whichever it settles from is left empty.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == company.CompanyId && a.CurrencyCode == "USD").ToListAsync())
+            {
+                account.Balance = 60m;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: PlaceLimitOrderInput!) { placeLimitOrder(input: $input) { id } }",
+            new { input = new { stockSymbol = StockSymbolCodec.FromCompanyId(world.Players[2].CompanyId), side = "BUY", limitPrice = 6m, quantity = 10 } },
+            company.Token)));
+        Guid emptied;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            emptied = (await db.LimitOrders.AsNoTracking().SingleAsync()).SettlementBankAccountId;
+        }
+
+        var closed = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: CloseCompanyBankAccountInput!) { closeCompanyBankAccount(input: $input) { id } }",
+            new { input = new { bankAccountId = emptied } },
+            company.Token);
+
+        Assert.Equal("ACCOUNT_HAS_OPEN_ORDERS", DescribeError(closed));
     }
 
     [Fact]

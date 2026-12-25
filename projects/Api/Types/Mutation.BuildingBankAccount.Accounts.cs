@@ -176,6 +176,11 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, account.Id))
+        {
+            throw new GraphQLException(StockLimitOrderMatchingService.OpenOrdersError());
+        }
+
         var closedAtUtc = DateTime.UtcNow;
         account.ClosedAtUtc = closedAtUtc;
 

@@ -369,6 +369,12 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        // A withdrawal that empties the deposit closes the account.
+        if (input.Amount == deposit.Balance && await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, deposit.Id))
+        {
+            throw new GraphQLException(StockLimitOrderMatchingService.OpenOrdersError());
+        }
+
         var currentTick = await db.GameStates.AsNoTracking().Select(gs => gs.CurrentTick).FirstOrDefaultDeterministicAsync();
         var bank = deposit.BankBuilding!;
         var bankCompany = bank.Company!;
