@@ -44,7 +44,11 @@ public static class PersonalBankAccountService
                 .OrderBy(account => account.CreatedAtUtc)
                 .ToListAsync(cancellationToken);
 
-            return accountsInCurrency.FirstOrDefault(account => account.PlayerId == playerId);
+            // Callers change the balance, so hand out the tracked row: a change to the copy above would not be saved.
+            var found = accountsInCurrency.FirstOrDefault(account => account.PlayerId == playerId);
+            return found is null
+                ? null
+                : await db.BankAccounts.FirstOrDefaultAsync(account => account.Id == found.Id, cancellationToken);
         }
 
         return await db.BankAccounts
@@ -74,19 +78,6 @@ public static class PersonalBankAccountService
 
         if (existingAccount is not null)
         {
-            if (db.Entry(existingAccount).State == EntityState.Detached)
-            {
-                var trackedAccount = await db.BankAccounts.FirstOrDefaultAsync(
-                    account => account.Id == existingAccount.Id,
-                    cancellationToken);
-                if (trackedAccount is not null)
-                {
-                    return trackedAccount;
-                }
-
-                db.BankAccounts.Attach(existingAccount);
-            }
-
             return existingAccount;
         }
 
@@ -115,8 +106,21 @@ public static class PersonalBankAccountService
 
         if (UsePostgresCompatPath(db))
         {
-            var trackedAccount = await GetTrackedAccountAsync(db, playerId, normalizedCurrencyCode, cancellationToken);
-            return trackedAccount?.Balance ?? 0m;
+            // A balance read must not start tracking the row; one already tracked may hold unsaved changes.
+            var held = db.BankAccounts.Local.FirstOrDefault(
+                account => account.PlayerId == playerId && account.BankBuildingId == null
+                    && string.Equals(account.CurrencyCode, normalizedCurrencyCode, StringComparison.OrdinalIgnoreCase));
+            if (held is not null)
+            {
+                return held.Balance;
+            }
+
+            var wallets = await db.BankAccounts
+                .AsNoTracking()
+                .Where(account => account.PlayerId == playerId && account.BankBuildingId == null)
+                .ToListAsync(cancellationToken);
+            return wallets.FirstOrDefault(
+                account => string.Equals(account.CurrencyCode, normalizedCurrencyCode, StringComparison.OrdinalIgnoreCase))?.Balance ?? 0m;
         }
 
         return await db.BankAccounts
@@ -177,8 +181,7 @@ public static class PersonalBankAccountService
     {
         if (UsePostgresCompatPath(db))
         {
-            var trackedSettlementAccount = await GetTrackedAccountAsync(db, player.Id, SettlementCurrencyCode, cancellationToken);
-            return trackedSettlementAccount?.Balance ?? 0m;
+            return await GetTrackedBalanceAsync(db, player.Id, SettlementCurrencyCode, cancellationToken);
         }
 
         var settlementAccount = await db.BankAccounts

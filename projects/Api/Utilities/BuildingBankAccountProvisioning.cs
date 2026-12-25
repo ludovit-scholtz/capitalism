@@ -32,20 +32,9 @@ public static class BuildingBankAccountProvisioning
                 return trackedAssignedAccount;
             }
 
-            BankAccount? persistedAssignedAccount;
-
-            if (UsePostgresCompatPath(db))
-            {
-                var allAccounts = await db.BankAccounts
-                    .AsNoTracking()
-                    .ToListAsync(cancellationToken);
-                persistedAssignedAccount = allAccounts.FirstOrDefault(account => account.Id == building.BankAccountId.Value);
-            }
-            else
-            {
-                persistedAssignedAccount = await db.BankAccounts
-                    .FirstOrDefaultAsync(account => account.Id == building.BankAccountId.Value, cancellationToken);
-            }
+            // Tracked, so that a caller's charge to it is saved.
+            var persistedAssignedAccount = await db.BankAccounts
+                .FirstOrDefaultAsync(account => account.Id == building.BankAccountId.Value, cancellationToken);
 
             if (persistedAssignedAccount is not null)
             {
@@ -76,6 +65,8 @@ public static class BuildingBankAccountProvisioning
 
         var trackedAccount = db.BankAccounts.Local.FirstOrDefault(
             account => account.CompanyId == companyId
+                && account.ClosedAtUtc == null
+                && !account.IsBankDeposit
                 && string.Equals(account.CurrencyCode, normalizedCurrencyCode, StringComparison.OrdinalIgnoreCase));
 
         if (trackedAccount is not null)
@@ -89,7 +80,10 @@ public static class BuildingBankAccountProvisioning
         {
             var companyAccountsInCurrency = await db.BankAccounts
                 .AsNoTracking()
+                // Never a closed account or a bank deposit: what comes back is charged and paid into.
                 .Where(account => account.CompanyId.HasValue
+                    && account.ClosedAtUtc == null
+                    && (account.BankBuildingId == null || (account.DepositedAtTick == null && !account.IsBaseCapitalDeposit))
                     && account.CurrencyCode != null
                     && account.CurrencyCode.ToUpper() == normalizedCurrencyCode)
                 .OrderBy(account => account.CreatedAtUtc)
@@ -98,14 +92,18 @@ public static class BuildingBankAccountProvisioning
         }
         else
         {
-            existingAccount = await db.BankAccounts.FirstOrDefaultAsync(
-                account => account.CompanyId == companyId && account.CurrencyCode == normalizedCurrencyCode,
-                cancellationToken);
+            existingAccount = await db.BankAccounts
+                .Where(account => account.CompanyId == companyId && account.CurrencyCode == normalizedCurrencyCode
+                    && account.ClosedAtUtc == null
+                    && (account.BankBuildingId == null || (account.DepositedAtTick == null && !account.IsBaseCapitalDeposit)))
+                .OrderBy(account => account.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         if (existingAccount is not null)
         {
-            return existingAccount;
+            // The PostgreSQL path above read copies; a change to a copy would not be saved.
+            return await db.BankAccounts.FirstAsync(account => account.Id == existingAccount.Id, cancellationToken);
         }
 
         var resolvedBankBuildingId = await ResolveGovernmentBankBuildingIdAsync(
