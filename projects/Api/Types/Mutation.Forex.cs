@@ -123,6 +123,8 @@ public sealed partial class Mutation
                 }
 
                 // ── Personal wallet path (source) ──────────────────────────
+                // Load the wallet first: the debit then uses this row, so money leaving it meanwhile fails the save.
+                await PersonalBankAccountService.GetTrackedAccountAsync(db, playerId, fromCode);
                 var currentBalance = await Query.GetPersonalBalanceAsync(db, playerId, fromCode);
                 if (fromCode == PersonalBankAccountService.SettlementCurrencyCode)
                 {

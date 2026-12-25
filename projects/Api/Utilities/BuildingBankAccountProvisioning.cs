@@ -92,11 +92,12 @@ public static class BuildingBankAccountProvisioning
         }
         else
         {
-            existingAccount = await db.BankAccounts.FirstOrDefaultAsync(
-                account => account.CompanyId == companyId && account.CurrencyCode == normalizedCurrencyCode
+            existingAccount = await db.BankAccounts
+                .Where(account => account.CompanyId == companyId && account.CurrencyCode == normalizedCurrencyCode
                     && account.ClosedAtUtc == null
-                    && (account.BankBuildingId == null || (account.DepositedAtTick == null && !account.IsBaseCapitalDeposit)),
-                cancellationToken);
+                    && (account.BankBuildingId == null || (account.DepositedAtTick == null && !account.IsBaseCapitalDeposit)))
+                .OrderBy(account => account.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         if (existingAccount is not null)

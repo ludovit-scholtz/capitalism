@@ -122,6 +122,12 @@ public sealed class PersonalBankAccountPostgresTests
             await DebitAsync(async db => await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
                 db, await db.Buildings.SingleAsync(b => b.Id == building.Id)));
 
+            await using (var reader = new AppDbContext(options))
+            {
+                Assert.Equal(90m, await PersonalBankAccountService.GetTrackedBalanceAsync(reader, player.Id, "USD"));
+                Assert.Empty(reader.ChangeTracker.Entries());
+            }
+
             await using var verify = new AppDbContext(options);
             Assert.Equal(90m, (await verify.BankAccounts.SingleAsync(a => a.Id == wallet.Id)).Balance);
             Assert.Equal(80m, (await verify.BankAccounts.SingleAsync(a => a.Id == treasury.Id)).Balance);

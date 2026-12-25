@@ -171,6 +171,8 @@ public sealed partial class Mutation
 
     private static async Task AssertSufficientFiat(AppDbContext db, Guid playerId, string currencyCode, decimal required)
     {
+        // Load the wallet first: the debit then uses this row, so money leaving it meanwhile fails the save.
+        await PersonalBankAccountService.GetTrackedAccountAsync(db, playerId, currencyCode);
         var available = await Query.GetAvailableFiatAsync(db, playerId, currencyCode);
         if (available < required)
             throw new GraphQLException(ErrorBuilder.New().SetMessage($"Insufficient available {currencyCode}. Available: {available:F4}, required: {required:F4}.").SetCode("INSUFFICIENT_FUNDS").Build());
