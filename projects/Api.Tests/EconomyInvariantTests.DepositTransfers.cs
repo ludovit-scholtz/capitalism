@@ -104,7 +104,7 @@ public sealed partial class EconomyInvariantTests
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
         var world = await SeedWorldAsync(factory, client, 917);
-        var owner = world.Players[1];
+        var owner = world.Players[0];
         var required = Api.Types.Mutation.GetBaseCapitalRequirement(world.CityCurrency);
         var baseCapital = NewAccount(owner.CompanyId, world.CityCurrency, required + 500m);
         (baseCapital.BankBuildingId, baseCapital.IsBaseCapitalDeposit) = (world.BankBuildingId, true);
@@ -121,6 +121,40 @@ public sealed partial class EconomyInvariantTests
 
         Assert.Contains("BASE_CAPITAL_LOCKED", DescribeError(await TransferAsync(501m)));
         Assert.Null(DescribeError(await TransferAsync(500m)));
+
+        // After the bank is sold, the seller can take the rest.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CompanyId = world.Players[1].CompanyId;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Null(DescribeError(await TransferAsync(required)));
+    }
+
+    /// <summary>A bank company can hold a deposit at its own bank after buying it: money comes out, none goes in.</summary>
+    [Fact]
+    public async Task ADepositAtTheCompanysOwnBank_CannotBeToppedUp()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 919);
+        var owner = world.Players[0];
+        var deposit = NewAccount(owner.CompanyId, world.CityCurrency, 100m);
+        (deposit.BankBuildingId, deposit.DepositedAtTick) = (world.BankBuildingId, 0);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.BankAccounts.Add(deposit);
+            await db.SaveChangesAsync();
+        }
+
+        var refused = await TestHelpers.ExecuteGraphQlAsync(
+            client, TransferMutation,
+            new { input = new { fromBankAccountId = owner.AccountA, toBankAccountId = deposit.Id, amount = 10m } }, owner.Token);
+
+        Assert.Contains("DEPOSIT_TRANSFER_NOT_SUPPORTED", DescribeError(refused));
     }
 
     [Fact]

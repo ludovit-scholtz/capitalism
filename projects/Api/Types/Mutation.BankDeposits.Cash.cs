@@ -78,7 +78,8 @@ public sealed partial class Mutation
             bankAccounts, actualBankPay, amount, deposit.CurrencyCode,
             (CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
                 ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id))?.Id, deposit.Id);
-        bank.TotalDeposits -= amount;
+        // Some older balances were never counted in the total, which must not go negative for them.
+        bank.TotalDeposits = Math.Max(0m, bank.TotalDeposits - amount);
 
         if (centralBankCoverage > 0m)
         {
