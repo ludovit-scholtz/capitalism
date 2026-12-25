@@ -5,6 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { gqlRequest } from '@/lib/graphql'
 import { useAuthStore } from '@/stores/auth'
 import { formatMoney } from '@/lib/currencyFormat'
+import { bankBaseCapital, canBuyAndOpenBank, type FundingAccount } from '@/lib/bankPurchase'
+import { useReferralPurchaseDiscount } from '@/composables/useReferralPurchaseDiscount'
 import { nearestBuildingsForLot, syncSelectedLotId } from '@/lib/buyBuildingMap'
 import type { BuildingLot, City, CurrencyBalance, PurchaseLotResult } from '@/types'
 import L from 'leaflet'
@@ -46,7 +48,7 @@ const depositRatePercent = ref<number>(3)
 const lendingRatePercent = ref<number>(8)
 const selectedResourceFilter = ref<string>('')
 const playerBalances = ref<CurrencyBalance[]>([])
-const companyBankAccounts = ref<Array<{ id: string; currencyCode: string; balance: number; companyId: string | null; ownerType: string }>>([])
+const companyBankAccounts = ref<Array<FundingAccount & { id: string }>>([])
 const playerBuildings = ref<BuyBuildingPlayerBuilding[]>([])
 const hoveredLotId = ref('')
 const showMapOnMobile = ref(false)
@@ -101,21 +103,7 @@ const selectedCityObj = computed(() => props.cities.find((c) => c.id === selecte
 
 const selectedCityCurrencyCode = computed<string>(() => selectedCityObj.value?.currencyCode?.toUpperCase() ?? 'EUR')
 
-const bankBaseCapitalRequired = computed<number>(() => {
-  const cc = selectedCityCurrencyCode.value
-  switch (cc) {
-    case 'CZK':
-      return 240_000_000
-    case 'GBP':
-      return 8_600_000
-    case 'CNY':
-      return 72_000_000
-    case 'INR':
-      return 835_000_000
-    default:
-      return 10_000_000
-  }
-})
+const bankBaseCapitalRequired = computed<number>(() => bankBaseCapital(selectedCityCurrencyCode.value))
 
 const companyBankBalanceInCityCurrency = computed<number>(() => {
   if (!selectedCompany.value) return 0
@@ -123,7 +111,7 @@ const companyBankBalanceInCityCurrency = computed<number>(() => {
   return companyBankAccounts.value.filter((a) => a.ownerType === 'COMPANY' && a.companyId === selectedCompany.value!.id && a.currencyCode.toUpperCase() === cc).reduce((sum, a) => sum + a.balance, 0)
 })
 
-const companyHasBankCapital = computed<boolean>(() => !!selectedCompany.value && companyBankBalanceInCityCurrency.value >= bankBaseCapitalRequired.value)
+const companyHasBankCapital = computed<boolean>(() => !!selectedCompany.value && canBuyAndOpenBank(companyBankAccounts.value, selectedCompany.value.id, selectedCityCurrencyCode.value, selectedLotTotalCost.value, bankBaseCapitalRequired.value))
 
 const bankCapitalInsufficientMessage = computed<string>(() => t('buildings.bankCapitalInsufficient', { amount: formatCurrency(bankBaseCapitalRequired.value) }))
 
@@ -140,9 +128,10 @@ const CONSTRUCTION_COSTS: Record<string, number> = {
   POWER_PLANT: 80_000,
 }
 
+const referralDiscount = useReferralPurchaseDiscount()
 const selectedLotTotalCost = computed<number>(() => {
   if (!selectedLot.value || !props.selectedType) return 0
-  return selectedLot.value.price + (CONSTRUCTION_COSTS[props.selectedType] ?? 10_000)
+  return (selectedLot.value.price + (CONSTRUCTION_COSTS[props.selectedType] ?? 10_000)) * (1 - referralDiscount.value)
 })
 
 const availableLocalBalance = computed<number>(() => {
@@ -209,7 +198,7 @@ onMounted(async () => {
   try {
     const [balancesData, accountsData, companiesData] = await Promise.all([
       gqlRequest<{ playerCurrencyBalances: CurrencyBalance[] }>('{ playerCurrencyBalances { currencyCode currencySymbol balance } }'),
-      gqlRequest<{ myBankAccounts: Array<{ id: string; currencyCode: string; balance: number; companyId: string | null; ownerType: string }> }>('{ myBankAccounts { id currencyCode balance companyId ownerType } }'),
+      gqlRequest<{ myBankAccounts: Array<FundingAccount & { id: string }> }>('{ myBankAccounts { id currencyCode balance companyId ownerType canSettleTrades } }'),
       gqlRequest<{ myCompanies: Array<{ buildings: BuyBuildingPlayerBuilding[] }> }>(`{
         myCompanies {
           buildings {
@@ -234,9 +223,7 @@ onMounted(async () => {
   ensureLotMap()
 })
 
-onUnmounted(() => {
-  destroyLotMap()
-})
+onUnmounted(() => destroyLotMap())
 
 watch(
   [selectedCityId, () => props.selectedType],

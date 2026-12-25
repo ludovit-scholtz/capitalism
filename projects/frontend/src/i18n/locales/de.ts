@@ -1310,7 +1310,7 @@ export default {
     bankLendingRateHint: 'Jährlicher Satz für Kreditnehmer. Muss zwischen 0,1 % und 200 % liegen. Standard: 8 %.',
     bankCapitalRequirement: 'Erforderliches Grundkapital',
     bankCapitalSufficient: 'Unternehmen hat ausreichend Kapital',
-    bankCapitalInsufficient: 'Unzureichende Mittel — Ihr Unternehmen benötigt mindestens {amount}, um diese Bank zu eröffnen.',
+    bankCapitalInsufficient: 'Unzureichende Mittel — nach Bezahlung des Grundstücks müssen auf einem Firmenkonto noch {amount} liegen, um diese Bank zu eröffnen.',
     bankSetupRatesTitle: 'Zinssätze',
     fundingGapTitle: 'Keine {currency}-Mittel verfügbar',
     fundingGapText: 'Um Gebäude in {city} zu kaufen, benötigen Sie {currency}. Tauschen Sie zuerst EUR gegen {currency} auf der Forex-Seite.',
@@ -3563,7 +3563,7 @@ export default {
     actionAddDeposits: 'Mehr Einleger gewinnen, um den Reservepuffer zu verbessern.',
     actionReduceLending: 'Ausstehende Kreditprinzipale reduzieren, um Reservekapazität freizusetzen.',
     actionRecapitalize: 'Ihr Unternehmen sollte zusätzliche Mittel einzahlen, um die Zentralbankschuld zu tilgen.',
-    capitalRequirementInfo: 'Diese Bank benötigte eine Basiskapitaleinlage von 10.000.000 $ zur Aktivierung.',
+    capitalRequirementInfo: 'Das erforderliche Basiskapital für eine Bank in dieser Stadt beträgt {amount}.',
     // Collateral
     collateral: 'Sicherheit',
     collateralOptional: 'Gebäude als Sicherheit verpfänden (optional)',

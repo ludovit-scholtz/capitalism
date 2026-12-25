@@ -1308,7 +1308,7 @@ export default {
     bankLendingRateHint: 'Ročná sadzba účtovaná dlžníkom. Musí byť medzi 0,1 % a 200 %. Predvolená hodnota: 8 %.',
     bankCapitalRequirement: 'Požadovaný základný kapitál',
     bankCapitalSufficient: 'Spoločnosť má dostatok prostriedkov',
-    bankCapitalInsufficient: 'Nedostatok prostriedkov — vaša spoločnosť potrebuje aspoň {amount} na otvorenie tejto banky.',
+    bankCapitalInsufficient: 'Nedostatok prostriedkov — po zaplatení pozemku musí na jednom účte spoločnosti zostať {amount} na otvorenie tejto banky.',
     bankSetupRatesTitle: 'Úrokové sadzby',
     fundingGapTitle: 'Nemáte žiadne prostriedky v {currency}',
     fundingGapText: 'Na nákup budov v {city} potrebujete {currency}. Najprv si vymeňte EUR za {currency} na stránke Forex.',
@@ -3550,7 +3550,7 @@ export default {
     actionAddDeposits: 'Pritiahnite viac vkladateľov na zlepšenie rezervného vankúša.',
     actionReduceLending: 'Znížte nesplatenú istinu úverov na uvoľnenie rezervnej kapacity.',
     actionRecapitalize: 'Vaša spoločnosť by mala vložiť ďalšie prostriedky na vyrovnanie dlhu voči centrálnej banke.',
-    capitalRequirementInfo: 'Táto banka vyžadovala vklad základného kapitálu 10 000 000 $ na aktiváciu.',
+    capitalRequirementInfo: 'Požadovaný základný kapitál banky v tomto meste je {amount}.',
     // Collateral
     collateral: 'Zábezpeka',
     collateralOptional: 'Zálohovať budovu ako zábezpeku (voliteľné)',
