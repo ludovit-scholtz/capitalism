@@ -392,4 +392,55 @@ public sealed class StockLimitOrderIntegrationTests
         var sold = await SellAsync(1_000m);
         Assert.Equal(4_000m, sold.GetProperty("data").GetProperty("sellShares").GetProperty("ownedShareCount").GetDecimal());
     }
+
+    [Fact]
+    public async Task PlaceLimitOrder_SettlesFromTheChosenAccount()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var ownerToken = await RegisterAndGetTokenAsync(client, $"pick-owner-{Guid.NewGuid():N}@test.com", "Owner");
+        var companyId = await SeedPublicCompanyAsync(factory, await GetCurrentPlayerIdAsync(client, ownerToken), "Pick Corp");
+        var token = await RegisterAndGetTokenAsync(client, $"pick-buyer-{Guid.NewGuid():N}@test.com", "Buyer");
+        var buyerId = await GetCurrentPlayerIdAsync(client, token);
+        var emptyId = await EnsureUsdSettlementAccountAsync(factory, buyerId, 0m);
+        var fundedId = Guid.NewGuid();
+        var foreignId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.BankAccounts.Add(new BankAccount
+            {
+                Id = fundedId, PlayerId = buyerId, AccountNumber = "4444000011112222", CurrencyCode = "USD", Balance = 1_000m,
+            });
+            db.BankAccounts.Add(new BankAccount
+            {
+                Id = foreignId, CompanyId = companyId, AccountNumber = "4444000011113333", CurrencyCode = "USD",
+                Balance = 1_000m,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Task<System.Text.Json.JsonElement> PlaceAsync(Guid bankAccountId) => TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: PlaceLimitOrderInput!) { placeLimitOrder(input: $input) { status } }",
+            new
+            {
+                input = new
+                {
+                    stockSymbol = $"CMP-{companyId:N}".ToUpperInvariant(), side = "BUY", limitPrice = 10m, quantity = 5,
+                    bankAccountId,
+                },
+            },
+            token);
+
+        // Someone else's account is refused, and so is the player's own empty one.
+        Assert.True((await PlaceAsync(foreignId)).TryGetProperty("errors", out _));
+        Assert.True((await PlaceAsync(emptyId)).TryGetProperty("errors", out _));
+        Assert.False((await PlaceAsync(fundedId)).TryGetProperty("errors", out _));
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var accounts = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(950m, (await accounts.BankAccounts.SingleAsync(a => a.Id == fundedId)).Balance);
+        Assert.Equal(1_000m, (await accounts.BankAccounts.SingleAsync(a => a.Id == foreignId)).Balance);
+    }
 }

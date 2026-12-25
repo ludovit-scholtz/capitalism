@@ -259,6 +259,7 @@ async function placeLimitOrder() {
     await gqlRequest<{ placeLimitOrder: OpenLimitOrder }>(PLACE_LIMIT_ORDER_MUTATION, {
       input: {
         stockSymbol: stockSymbol.value,
+        bankAccountId: selectedSettlementBankAccountId.value || null,
         side: orderSide.value,
         limitPrice: Number(orderPrice.value),
         quantity: Math.floor(orderQuantity.value),
@@ -428,6 +429,7 @@ onMounted(() => {
             <label class="grid gap-1 text-sm font-medium text-body"><span>{{ t('stockExchange.orderPrice') }}</span><input v-model.number="orderPrice" type="number" min="0" step="0.0001" class="rounded-xl border border-divider bg-background px-3 py-2" /></label>
             <label class="grid gap-1 text-sm font-medium text-body"><span>{{ t('stockExchange.orderQuantity') }}</span><input v-model.number="orderQuantity" type="number" min="1" step="1" class="rounded-xl border border-divider bg-background px-3 py-2" /></label>
             <p class="text-sm text-muted">{{ t('stockExchange.orderEstimate') }} <strong>{{ formatCurrency(estimatedOrderNotional) }}</strong></p>
+            <p class="text-sm text-muted">{{ t('stockExchange.orderSettlementHint') }}</p>
             <button class="btn btn-primary" :disabled="orderLoading" @click="placeLimitOrder">{{ t('stockExchange.placeLimitOrder') }}</button>
             <p v-if="orderSuccess" class="text-sm text-success">{{ orderSuccess }}</p>
             <p v-if="orderError" class="text-sm text-danger">{{ orderError }}</p>

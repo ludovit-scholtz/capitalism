@@ -2700,6 +2700,7 @@ export default {
     orderPlaced: 'Limitorder wurde platziert.',
     orderCancelled: 'Limitorder wurde storniert.',
     orderActionFailed: 'Limitorder-Aktion fehlgeschlagen.',
+    orderSettlementHint: 'Aufträge werden über das im Handelsbereich gewählte Verrechnungskonto abgewickelt.',
     sharesReserved: 'Einige dieser Aktien bieten Sie in offenen Verkaufsaufträgen an. Stornieren Sie einen Auftrag oder verkaufen Sie weniger Aktien.',
     orderInvalidPrice: 'Geben Sie einen gültigen positiven Limitpreis ein.',
     orderInvalidQuantity: 'Geben Sie eine gültige positive Ordermenge ein.',

@@ -13,7 +13,8 @@ public sealed partial class Mutation
     public async Task<LimitOrderResult> PlaceLimitOrder(
         PlaceLimitOrderInput input,
         [Service] AppDbContext db,
-        [Service] IHttpContextAccessor httpContextAccessor)
+        [Service] IHttpContextAccessor httpContextAccessor,
+        [Service] ObjectAuthorizationService objectAuthorization)
     {
         if (input.Quantity <= 0)
         {
@@ -51,7 +52,10 @@ public sealed partial class Mutation
             throw CreateGovernmentSharesNotTradeableException();
         }
 
-        var settlementAccount = await ResolveDefaultUsdSettlementAccountAsync(db, player, account);
+        var settlementAccount = input.BankAccountId.HasValue
+            ? await ResolveTradeSettlementBankAccountAsync(
+                db, player, account, input.BankAccountId, "USD", objectAuthorization, httpContextAccessor.HttpContext.RequestAborted)
+            : await ResolveDefaultUsdSettlementAccountAsync(db, player, account);
         var limitPrice = decimal.Round(input.LimitPrice, 4, MidpointRounding.AwayFromZero);
         var quantity = input.Quantity;
         var ownerPlayerId = account.Company is null ? player.Id : (Guid?)null;
