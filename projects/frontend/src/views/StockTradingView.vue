@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { gqlRequest } from '@/lib/graphql'
+import { shareTradeErrorMessage } from '@/lib/shareTradeError'
 import { useAuthStore } from '@/stores/auth'
 import { getActiveAccountOption } from '@/lib/accountContext'
 import { computeStockPositionSummary, findStockListingByCompanyId, stockSymbolForListing } from '@/lib/stockTrading'
@@ -230,7 +231,7 @@ async function executeTrade(kind: 'buy' | 'sell') {
 
     await Promise.all([loadData(), auth.fetchMe()])
   } catch (reason: unknown) {
-    tradeError.value = reason instanceof Error ? reason.message : t('stockExchange.actionFailed')
+    tradeError.value = shareTradeErrorMessage(reason, t)
   } finally {
     actionLoading.value = false
   }

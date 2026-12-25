@@ -86,5 +86,6 @@
         "type": "int"
       }
     }
-  }
+  },
+  "stockSharesReserved": "Some of these shares are offered in your open sell orders. Cancel an order or sell fewer shares."
 }

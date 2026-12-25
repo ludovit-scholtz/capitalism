@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'stock_models.dart';
 import 'stock_service.dart';
+import 'trade_error_text.dart';
 
 class StockExchangeTradePanel extends StatefulWidget {
   const StockExchangeTradePanel({super.key, required this.listing, required this.stockService});
@@ -92,10 +93,10 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
           _feedbackIsError = false;
         });
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          _feedback = 'Could not complete this trade.';
+          _feedback = tradeErrorText(context, error, 'Could not complete this trade.');
           _feedbackIsError = true;
         });
       }

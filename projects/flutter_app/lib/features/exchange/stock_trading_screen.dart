@@ -16,6 +16,7 @@ import '../../core/utils/game_time.dart';
 import '../../core/widgets/sparkline_chart.dart';
 import 'stock_models.dart';
 import 'stock_service.dart';
+import 'trade_error_text.dart';
 
 class StockTradingScreen extends StatefulWidget {
   const StockTradingScreen({
@@ -126,9 +127,10 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         await _service.sellShares(companyId: listing.companyId, shareCount: shareCount);
       }
       await _load();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Trade failed. Please try again.')));
+        final message = tradeErrorText(context, error, 'Trade failed. Please try again.');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);

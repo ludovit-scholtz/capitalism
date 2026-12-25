@@ -79,7 +79,7 @@ public sealed partial class Mutation
                 companyId,
                 ownerPlayerId,
                 ownerCompanyId);
-            if (ownedShares < quantity + reservedShares)
+            if (ownedShares < (long)quantity + reservedShares)
             {
                 throw new GraphQLException(ErrorBuilder.New().SetMessage("Insufficient shares for this sell limit order.").SetCode("INSUFFICIENT_SHARES").Build());
             }

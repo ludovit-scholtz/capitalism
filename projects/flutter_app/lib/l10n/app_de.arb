@@ -52,5 +52,6 @@
   "chatHiddenFromOthers": "Nur Sie sehen diese Nachricht",
   "chatCharCounter": "{count}/{max}",
   "chatSignInRequired": "Zum Chatten anmelden.",
-  "chatUnreadBadge": "{count} ungelesene Chatnachrichten"
+  "chatUnreadBadge": "{count} ungelesene Chatnachrichten",
+  "stockSharesReserved": "Einige dieser Aktien bieten Sie in offenen Verkaufsaufträgen an. Stornieren Sie einen Auftrag oder verkaufen Sie weniger Aktien."
 }
