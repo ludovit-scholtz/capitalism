@@ -41,6 +41,7 @@ public sealed partial class EconomyInvariantTests
             baseline = await EconomyInvariantChecker.TakeSnapshotAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
 
+        var books = await ReadBooksAsync(factory);
         var opened = await TestHelpers.ExecuteGraphQlAsync(
             client,
             "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
@@ -49,6 +50,7 @@ public sealed partial class EconomyInvariantTests
         Assert.Null(DescribeError(opened));
         var depositId = opened.GetProperty("data").GetProperty("openBankAccount").GetProperty("id").GetGuid();
         await AssertInvariantsAsync(factory, baseline, 909, 0);
+        await AssertEachAccountMatchesItsRowsAsync(factory, books);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             // The bank's cash is set after the deposit arrived, then the books are opened again.
@@ -56,6 +58,12 @@ public sealed partial class EconomyInvariantTests
             var owned = await db.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId).ToListAsync();
             owned.ForEach(account => account.Balance = 0m);
             owned.First(account => account.CurrencyCode == world.CityCurrency).Balance = bankCash;
+            // A second account in the same currency, so that one payment can take money from both.
+            db.BankAccounts.Add(new BankAccount
+            {
+                Id = Guid.NewGuid(), CompanyId = bankOwner.CompanyId, CurrencyCode = world.CityCurrency,
+                Balance = bankCash == 20_000 ? 10_000m : 0m, AccountNumber = "7777777777777777", CreatedAtUtc = DateTime.UtcNow,
+            });
             // Cash in another currency must not be used for this deposit or the debt.
             owned.First(account => account.CurrencyCode == world.ForeignCurrency).Balance = 7_000m;
             var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
@@ -70,11 +78,16 @@ public sealed partial class EconomyInvariantTests
             baseline = await EconomyInvariantChecker.TakeSnapshotAsync(db);
         }
 
+        books = await ReadBooksAsync(factory);
         for (var tick = 1; tick <= 3; tick++)
         {
             await TickAsync(factory);
             await AssertInvariantsAsync(factory, baseline, 909, tick);
         }
+
+        // Interest lands in the deposit account. Rows of other tick phases are not all filed under an account.
+        await AssertEachAccountMatchesItsRowsAsync(factory, books, depositId);
+        books = await ReadBooksAsync(factory);
 
         decimal deposit;
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -90,12 +103,22 @@ public sealed partial class EconomyInvariantTests
             new { input = new { depositId, amount = deposit } },
             depositor.Token)));
         await AssertInvariantsAsync(factory, baseline, 909, 4);
+        await AssertEachAccountMatchesItsRowsAsync(factory, books);
 
         await using var verify = factory.Services.CreateAsyncScope();
+        // The emptied deposit is closed: listed only when asked for, so that its statement can still be opened.
+        foreach (var (arguments, listed) in new[] { ("", false), ("(includeClosed: true)", true) })
+        {
+            var mine = await TestHelpers.ExecuteGraphQlAsync(
+                client, $"{{ myBankAccounts{arguments} {{ id isClosed }} }}", null, depositor.Token);
+            Assert.Equal(listed, mine.GetProperty("data").GetProperty("myBankAccounts").EnumerateArray()
+                .Any(a => a.GetProperty("id").GetGuid() == depositId && a.GetProperty("isClosed").GetBoolean()));
+        }
+
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(7_000m, await after.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId
             && a.CurrencyCode == world.ForeignCurrency).SumAsync(a => a.Balance));
-        // The conservation check leaves deposit rows out, so their amounts are checked here.
+        // The amounts on the depositor's own statement rows.
         var own = await after.LedgerEntries.AsNoTracking().Where(e => e.CompanyId == depositor.CompanyId).ToListAsync();
         Assert.Equal(-50_000m, own.Where(e => e.Category == LedgerCategory.DepositMade).Sum(e => e.Amount));
         Assert.Equal(deposit, own.Where(e => e.Category == LedgerCategory.DepositWithdrawn).Sum(e => e.Amount));
@@ -103,6 +126,35 @@ public sealed partial class EconomyInvariantTests
             .Where(e => e.Category == LedgerCategory.CentralBankBorrow).ToListAsync();
         Assert.Equal(bankCash < 50_000, rows.Count > 0);
         Assert.All(rows, row => Assert.True(row.Amount > 0m, "Central bank funding is money coming in."));
+    }
+
+    private sealed record Books(Dictionary<Guid, decimal> Balances, HashSet<Guid> Rows);
+
+    private static async Task<Books> ReadBooksAsync(ApiWebApplicationFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return new Books(
+            await db.BankAccounts.AsNoTracking().Where(a => a.CompanyId != null).ToDictionaryAsync(a => a.Id, a => a.Balance),
+            (await db.LedgerEntries.AsNoTracking().Select(e => e.Id).ToListAsync()).ToHashSet());
+    }
+
+    /// <summary>A bank statement is the balance walked back through its rows, so each account must match its own.</summary>
+    private static async Task AssertEachAccountMatchesItsRowsAsync(
+        ApiWebApplicationFactory factory, Books books, Guid? onlyAccountId = null)
+    {
+        var now = await ReadBooksAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var rows = (await scope.ServiceProvider.GetRequiredService<AppDbContext>().LedgerEntries.AsNoTracking().ToListAsync())
+            .Where(e => !books.Rows.Contains(e.Id)).ToList();
+        if (onlyAccountId is null)
+        {
+            Assert.All(rows, row => Assert.True(row.BankAccountId.HasValue, $"{row.Category} is filed under no account."));
+        }
+
+        Assert.All(now.Balances.Where(a => onlyAccountId is null || a.Key == onlyAccountId), account => Assert.Equal(
+            account.Value - books.Balances.GetValueOrDefault(account.Key),
+            rows.Where(row => row.BankAccountId == account.Key).Sum(row => row.Amount)));
     }
 
     [Fact]

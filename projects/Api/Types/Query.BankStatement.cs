@@ -112,11 +112,8 @@ public sealed partial class Query
             .ToListAsync();
 
         var ledgerNetBalance = allEntries.Sum(e => e.Amount);
-        var hasLegacyUnscopedEntries = !accountId.HasValue && allEntries.Any(e => e.BankAccountId is null);
 
-        // Use authoritative account balances when accounts exist.
-        // Legacy/test data may not seed company bank accounts yet, so fall back to
-        // the ledger-derived net balance to keep statements stable for those cases.
+        // The accounts are authoritative. Data without company bank accounts falls back to the ledger sum.
         var activeCompanyAccounts = selectedAccount is null
             ? await db.BankAccounts
                 .AsNoTracking()
@@ -127,8 +124,6 @@ public sealed partial class Query
 
         var currentBalance = selectedAccount is not null
             ? selectedAccount.Balance
-            : hasLegacyUnscopedEntries
-                ? ledgerNetBalance
             : activeCompanyAccounts!.Count > 0
                 ? activeCompanyAccounts.Sum()
                 : ledgerNetBalance;

@@ -183,4 +183,7 @@ public sealed class PlayerBankAccountSummary
     /// Deposit accounts must be closed via the bank withdrawal flow; regular accounts via closeCompanyBankAccount.
     /// </summary>
     public bool IsDepositAccount { get; set; }
+
+    /// <summary>True when the account was closed. Only returned when closed accounts were asked for.</summary>
+    public bool IsClosed { get; set; }
 }

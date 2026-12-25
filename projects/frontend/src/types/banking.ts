@@ -403,6 +403,7 @@ export interface PlayerBankAccountSummary {
   ownerType: 'PERSON' | 'COMPANY'
   ownerDisplayName: string
   bankBuildingId: string | null
+  isClosed?: boolean
   cityId: string | null
   isDepositAccount: boolean
 }

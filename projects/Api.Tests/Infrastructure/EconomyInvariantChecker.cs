@@ -313,9 +313,6 @@ internal static class EconomyInvariantChecker
         var current = await CompanyBalancesAsync(db);
         var newEntries = await db.LedgerEntries.AsNoTracking()
             .Where(e => !baseline.KnownLedgerEntryIds.Contains(e.Id))
-            // A deposit account counts towards its owner's balance, so opening and withdrawing one only moves the
-            // company's money between its own accounts.
-            .Where(e => e.Category != LedgerCategory.DepositMade && e.Category != LedgerCategory.DepositWithdrawn)
             .Select(e => new { e.CompanyId, e.Amount })
             .ToListAsync();
         var ledgerDelta = newEntries.GroupBy(e => e.CompanyId).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));

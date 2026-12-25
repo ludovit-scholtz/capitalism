@@ -174,7 +174,7 @@ public sealed partial class Mutation
 
         db.BankAccounts.Add(deposit);
 
-        // Ledger: record the base capital transfer as an operating expense for the company
+        // Ledger: the base capital leaves the funding account and arrives in the deposit account.
         db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
@@ -187,6 +187,8 @@ public sealed partial class Mutation
             RecordedAtTick = currentTick,
             RecordedAtUtc = DateTime.UtcNow,
         });
+        db.LedgerEntries.Add(DepositAccountRow(
+            deposit, baseCapitalRequired, currentTick, $"Base capital of {bank.Name}"));
 
         await db.SaveChangesAsync();
 
@@ -194,6 +196,23 @@ public sealed partial class Mutation
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The deposit account's side of a move between the owner's own accounts. It carries no building,
+    /// so building and city views do not count it as revenue or cost.
+    /// </summary>
+    private static LedgerEntry DepositAccountRow(
+        BankAccount deposit, decimal amount, long tick, string description) => new()
+    {
+        Id = Guid.NewGuid(),
+        CompanyId = deposit.CompanyId!.Value,
+        BankAccountId = deposit.Id,
+        Category = amount >= 0m ? LedgerCategory.BankAccountTransferIn : LedgerCategory.BankAccountTransferOut,
+        Description = description,
+        Amount = amount,
+        RecordedAtTick = tick,
+        RecordedAtUtc = DateTime.UtcNow,
+    };
 
     internal static BankDepositSummary MapToDepositSummary(BankAccount d, Building bank, Company? depositorCompany, Player? depositorPlayer) => new()
     {

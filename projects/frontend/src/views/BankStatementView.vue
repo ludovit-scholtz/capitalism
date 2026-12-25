@@ -39,7 +39,8 @@ const contextAccounts = computed<PlayerBankAccountSummary[]>(() => {
     filtered = accounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId)
   }
 
-  return filtered
+  // Open accounts first, so that the page never opens on a closed one while there is another.
+  return [...filtered].sort((a, b) => Number(a.isClosed ?? false) - Number(b.isClosed ?? false))
 })
 
 const selectedAccount = computed<PlayerBankAccountSummary | null>(() => contextAccounts.value.find((account) => account.id === routeAccountOrCompanyId.value) ?? null)
@@ -70,7 +71,7 @@ const BANK_STATEMENT_QUERY = `
 
 const MY_BANK_ACCOUNTS_QUERY = `
   {
-    myBankAccounts {
+    myBankAccounts(includeClosed: true) {
       id
       accountNumber
       currencyCode
@@ -82,6 +83,7 @@ const MY_BANK_ACCOUNTS_QUERY = `
       ownerDisplayName
       bankBuildingId
       cityId
+      isClosed
     }
   }
 `
@@ -97,8 +99,9 @@ async function loadStatement() {
       accountId: selectedAccount.value.id,
       limit: pageSize.value,
       offset: (page.value - 1) * pageSize.value,
-      fromTick: fromTick.value ?? undefined,
-      toTick: toTick.value ?? undefined,
+      // An emptied number field holds an empty string, which the API does not accept as a tick.
+      fromTick: typeof fromTick.value === 'number' ? fromTick.value : undefined,
+      toTick: typeof toTick.value === 'number' ? toTick.value : undefined,
     })
     statement.value = result.bankStatement
   } catch (e: unknown) {
@@ -245,7 +248,7 @@ function goToNextPage() {
           @change="onAccountChange"
         >
           <option v-for="account in contextAccounts" :key="account.id" :value="account.id">
-            {{ account.ownerDisplayName }} · {{ account.accountNumber }} · {{ account.currencyCode }} · {{ formatAmount(account.balance, account.currencyCode) }}
+            {{ account.ownerDisplayName }} · {{ account.accountNumber }} · {{ account.currencyCode }} · {{ formatAmount(account.balance, account.currencyCode) }}{{ account.isClosed ? ` · ${t('bankStatement.closedAccount')}` : '' }}
           </option>
         </select>
         <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted" aria-hidden="true">
@@ -304,7 +307,12 @@ function goToNextPage() {
           class="w-28 px-3 py-2 border border-divider rounded-lg bg-card text-body text-sm focus:outline-none focus:border-brand"
         />
       </div>
-      <button v-if="fromTick !== null || toTick !== null" class="text-xs text-muted hover:text-bad transition-colors">
+      <button
+        v-if="fromTick !== null || toTick !== null"
+        type="button"
+        class="text-xs text-muted hover:text-bad transition-colors"
+        @click="fromTick = toTick = null"
+      >
         {{ t('common.clearFilter') }}
       </button>
     </div>

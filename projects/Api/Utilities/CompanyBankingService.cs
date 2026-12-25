@@ -44,6 +44,36 @@ public static class CompanyBankingService
         string currencyCode)
         => GetCandidateAccounts(accounts, currencyCode, null).ToList();
 
+    /// <summary>
+    /// Debits <paramref name="paid"/> and returns how to file <paramref name="total"/> on bank statements: one share per
+    /// account money was taken from. Whatever the accounts did not pay (central bank funding) goes on the first share,
+    /// or on <paramref name="fallbackAccountId"/> when nothing was taken.
+    /// </summary>
+    public static IReadOnlyList<(Guid? AccountId, decimal Amount)> DebitByAccount(
+        IEnumerable<BankAccount> accounts,
+        decimal paid,
+        decimal total,
+        string? currencyCode,
+        Guid? fallbackAccountId,
+        Guid? excludeAccountId = null)
+    {
+        var before = GetCandidateAccounts(accounts, currencyCode, excludeAccountId)
+            .Select(account => (Account: account, account.Balance))
+            .ToList();
+        var debited = TryDebit(accounts, paid, currencyCode, excludeAccountId) ? paid : 0m;
+        var shares = before
+            .Where(item => item.Balance > item.Account.Balance)
+            .Select(item => ((Guid?)item.Account.Id, Amount: item.Balance - item.Account.Balance))
+            .ToList();
+        if (shares.Count == 0)
+        {
+            return [(fallbackAccountId, total)];
+        }
+
+        shares[0] = (shares[0].Item1, shares[0].Amount + total - debited);
+        return shares;
+    }
+
     public static bool TryDebit(
         IEnumerable<BankAccount> accounts,
         decimal amount,
