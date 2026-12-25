@@ -91,7 +91,7 @@
   "projects/frontend/src/components/buildings/BuildingPowerPlantPanel.vue": 602,
   "projects/frontend/src/components/buildings/BuildingReadonlySidebar.vue": 1171,
   "projects/frontend/src/components/buildings/BuildingUnitGrid.vue": 578,
-  "projects/frontend/src/components/buildings/BuyBuildingSteps.vue": 1015,
+  "projects/frontend/src/components/buildings/BuyBuildingSteps.vue": 1003,
   "projects/frontend/src/components/buildings/UnitConfigurationTabView.vue": 592,
   "projects/frontend/src/components/cityMap/CityLotDetailPanel.vue": 1381,
   "projects/frontend/src/components/dashboard/DashboardMainContent.vue": 635,

@@ -3560,7 +3560,7 @@ export default {
     actionAddDeposits: 'Attract more depositors to improve the reserve buffer.',
     actionReduceLending: 'Reduce outstanding loan principal to free up reserve capacity.',
     actionRecapitalize: 'Your company should deposit additional funds to clear the central-bank debt.',
-    capitalRequirementInfo: 'This bank required a {amount} base capital deposit to activate.',
+    capitalRequirementInfo: 'The base capital required for a bank in this city is {amount}.',
     // Collateral
     collateral: 'Collateral',
     collateralOptional: 'Pledge a Building as Collateral (Optional)',

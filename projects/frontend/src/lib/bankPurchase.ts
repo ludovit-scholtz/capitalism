@@ -1,3 +1,14 @@
+/** The base capital a bank needs in a city's currency; mirrors the server's table. */
+export function bankBaseCapital(currencyCode: string): number {
+  const scaled: Record<string, number> = {
+    CZK: 240_000_000,
+    GBP: 8_600_000,
+    CNY: 72_000_000,
+    INR: 835_000_000,
+  }
+  return scaled[currencyCode] ?? 10_000_000
+}
+
 export interface FundingAccount {
   companyId: string | null
   ownerType: string
@@ -9,7 +20,8 @@ export interface FundingAccount {
 /**
  * Whether a company can buy a bank lot and then open the bank. The server takes the lot from the
  * largest account and the base capital from one account afterwards, so after paying for the lot a
- * single account must still hold the whole capital. Deposits cannot pay either.
+ * single account must still hold the whole capital. Deposits are left out: they are not meant to
+ * pay, although the server can still pick one (see ROADMAP).
  */
 export function canBuyAndOpenBank(
   accounts: FundingAccount[],

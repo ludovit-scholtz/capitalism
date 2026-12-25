@@ -3550,7 +3550,7 @@ export default {
     actionAddDeposits: 'Pritiahnite viac vkladateľov na zlepšenie rezervného vankúša.',
     actionReduceLending: 'Znížte nesplatenú istinu úverov na uvoľnenie rezervnej kapacity.',
     actionRecapitalize: 'Vaša spoločnosť by mala vložiť ďalšie prostriedky na vyrovnanie dlhu voči centrálnej banke.',
-    capitalRequirementInfo: 'Táto banka vyžadovala na aktiváciu vklad základného kapitálu {amount}.',
+    capitalRequirementInfo: 'Požadovaný základný kapitál banky v tomto meste je {amount}.',
     // Collateral
     collateral: 'Zábezpeka',
     collateralOptional: 'Zálohovať budovu ako zábezpeku (voliteľné)',

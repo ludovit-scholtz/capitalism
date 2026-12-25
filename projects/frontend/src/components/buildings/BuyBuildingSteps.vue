@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { gqlRequest } from '@/lib/graphql'
 import { useAuthStore } from '@/stores/auth'
 import { formatMoney } from '@/lib/currencyFormat'
-import { canBuyAndOpenBank, type FundingAccount } from '@/lib/bankPurchase'
+import { bankBaseCapital, canBuyAndOpenBank, type FundingAccount } from '@/lib/bankPurchase'
+import { useReferralPurchaseDiscount } from '@/composables/useReferralPurchaseDiscount'
 import { nearestBuildingsForLot, syncSelectedLotId } from '@/lib/buyBuildingMap'
 import type { BuildingLot, City, CurrencyBalance, PurchaseLotResult } from '@/types'
 import L from 'leaflet'
@@ -102,21 +103,7 @@ const selectedCityObj = computed(() => props.cities.find((c) => c.id === selecte
 
 const selectedCityCurrencyCode = computed<string>(() => selectedCityObj.value?.currencyCode?.toUpperCase() ?? 'EUR')
 
-const bankBaseCapitalRequired = computed<number>(() => {
-  const cc = selectedCityCurrencyCode.value
-  switch (cc) {
-    case 'CZK':
-      return 240_000_000
-    case 'GBP':
-      return 8_600_000
-    case 'CNY':
-      return 72_000_000
-    case 'INR':
-      return 835_000_000
-    default:
-      return 10_000_000
-  }
-})
+const bankBaseCapitalRequired = computed<number>(() => bankBaseCapital(selectedCityCurrencyCode.value))
 
 const companyBankBalanceInCityCurrency = computed<number>(() => {
   if (!selectedCompany.value) return 0
@@ -141,9 +128,10 @@ const CONSTRUCTION_COSTS: Record<string, number> = {
   POWER_PLANT: 80_000,
 }
 
+const referralDiscount = useReferralPurchaseDiscount()
 const selectedLotTotalCost = computed<number>(() => {
   if (!selectedLot.value || !props.selectedType) return 0
-  return selectedLot.value.price + (CONSTRUCTION_COSTS[props.selectedType] ?? 10_000)
+  return (selectedLot.value.price + (CONSTRUCTION_COSTS[props.selectedType] ?? 10_000)) * (1 - referralDiscount.value)
 })
 
 const availableLocalBalance = computed<number>(() => {

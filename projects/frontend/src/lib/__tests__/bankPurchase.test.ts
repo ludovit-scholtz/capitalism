@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canBuyAndOpenBank, type FundingAccount } from '../bankPurchase'
+import { bankBaseCapital, canBuyAndOpenBank, type FundingAccount } from '../bankPurchase'
 
 const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAccount => ({
   companyId: 'c1',
@@ -11,6 +11,14 @@ const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAc
 
 const check = (accounts: FundingAccount[], lotCost = 100) =>
   canBuyAndOpenBank(accounts, 'c1', 'CZK', lotCost, 1000)
+
+describe('bankBaseCapital', () => {
+  it('scales the capital to the currency', () => {
+    expect(bankBaseCapital('EUR')).toBe(10_000_000)
+    expect(bankBaseCapital('CZK')).toBe(240_000_000)
+    expect(bankBaseCapital('GBP')).toBe(8_600_000)
+  })
+})
 
 describe('canBuyAndOpenBank', () => {
   it('needs the lot on top of the capital', () => {

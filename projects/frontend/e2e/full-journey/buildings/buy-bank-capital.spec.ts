@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setupMockApi, makePlayer } from '../../helpers/mock-api'
+import { setupMockApi, makePlayer, loginAs } from '../../helpers/mock-api'
 
 test('keeps a bank purchase disabled when the capital would not survive paying for the lot', async ({
   page,
@@ -18,8 +18,6 @@ test('keeps a bank purchase disabled when the capital would not survive paying f
     ],
   })
   const state = setupMockApi(page, { players: [player] })
-  state.currentUserId = player.id
-  state.currentToken = `token-${player.id}`
   state.myBankAccounts = [
     {
       id: 'company-1-exact',
@@ -34,10 +32,7 @@ test('keeps a bank purchase disabled when the capital would not survive paying f
       cityId: 'city-ba',
     },
   ]
-  await page.addInitScript((token) => {
-    localStorage.setItem('auth_token', token)
-    localStorage.setItem('auth_expires', new Date(Date.now() + 7200000).toISOString())
-  }, `token-${player.id}`)
+  await loginAs(page, state, player)
 
   await page.goto('/buy-building/company-1?type=BANK')
   await page.locator('.ctx-trigger').click()

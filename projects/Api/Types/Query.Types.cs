@@ -194,6 +194,9 @@ public sealed class ReferralProgramSummary
 
     /// <summary>Flat referral discount percentage available to referred players.</summary>
     public decimal DiscountRate { get; set; }
+
+    /// <summary>Whether this player, having been referred, gets that discount on lot purchases.</summary>
+    public bool HasPurchaseDiscount { get; set; }
 }
 
 /// <summary>Tick-level boost datapoint for media-house campaign charts.</summary>

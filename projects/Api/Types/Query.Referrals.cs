@@ -19,12 +19,17 @@ public sealed partial class Query
             .AsNoTracking()
             .FirstOrDefaultAsync(code => code.CreatorPlayerId == userId);
 
+        var isReferred = await db.ReferralRegistrations
+            .AsNoTracking()
+            .AnyAsync(registration => registration.ReferredPlayerId == userId);
+
         return new ReferralProgramSummary
         {
             Code = referralCode?.Code,
             UsageCount = referralCode?.UsageCount ?? 0,
             CreatedAtUtc = referralCode?.CreatedAtUtc,
             DiscountRate = ReferralProgramConstants.PurchaseDiscountRate,
+            HasPurchaseDiscount = isReferred,
         };
     }
 }

@@ -3563,7 +3563,7 @@ export default {
     actionAddDeposits: 'Mehr Einleger gewinnen, um den Reservepuffer zu verbessern.',
     actionReduceLending: 'Ausstehende Kreditprinzipale reduzieren, um Reservekapazität freizusetzen.',
     actionRecapitalize: 'Ihr Unternehmen sollte zusätzliche Mittel einzahlen, um die Zentralbankschuld zu tilgen.',
-    capitalRequirementInfo: 'Diese Bank benötigte zur Aktivierung eine Basiskapitaleinlage von {amount}.',
+    capitalRequirementInfo: 'Das erforderliche Basiskapital für eine Bank in dieser Stadt beträgt {amount}.',
     // Collateral
     collateral: 'Sicherheit',
     collateralOptional: 'Gebäude als Sicherheit verpfänden (optional)',
