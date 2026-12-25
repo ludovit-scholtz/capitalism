@@ -89,4 +89,53 @@ public sealed class BankBalanceConcurrencyTests
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => BalanceMergingSave.SaveAsync(tick, CancellationToken.None));
         Assert.Equal(0m, (await ReadAsync(id)).Balance);
     }
+
+    private async Task<Guid> SeedBankAsync()
+    {
+        await using var db = new AppDbContext(_options);
+        var bank = new Building { Id = Guid.NewGuid(), Name = "Bank", Type = BuildingType.Bank, TotalDeposits = 100m };
+        db.Buildings.Add(bank);
+        await db.SaveChangesAsync();
+        return bank.Id;
+    }
+
+    private async Task SellAsync(Guid bankId, Guid buyerId)
+    {
+        await using var db = new AppDbContext(_options);
+        var bank = await db.Buildings.SingleAsync(building => building.Id == bankId);
+        (bank.CompanyId, bank.ConcurrencyToken, bank.TotalDeposits) = (buyerId, Guid.NewGuid(), 140m);
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task TickSave_KeepsASaleOfABankMadeMeanwhile()
+    {
+        var bankId = await SeedBankAsync();
+        var buyer = Guid.NewGuid();
+        await using var tick = new AppDbContext(_options);
+        var held = await tick.Buildings.SingleAsync(building => building.Id == bankId);
+        await SellAsync(bankId, buyer);
+
+        held.TotalDeposits += 3m;
+        held.CentralBankDebt += 2m;
+        await BalanceMergingSave.SaveAsync(tick, CancellationToken.None);
+
+        await using var db = new AppDbContext(_options);
+        var bank = await db.Buildings.AsNoTracking().SingleAsync(building => building.Id == bankId);
+        Assert.Equal((buyer, 143m, 2m), (bank.CompanyId, bank.TotalDeposits, bank.CentralBankDebt));
+    }
+
+    [Fact]
+    public async Task TickSave_DoesNotMergeOtherChangesToASoldBuilding()
+    {
+        var bankId = await SeedBankAsync();
+        await using var tick = new AppDbContext(_options);
+        var held = await tick.Buildings.SingleAsync(building => building.Id == bankId);
+        await SellAsync(bankId, Guid.NewGuid());
+
+        held.TotalDeposits += 3m;
+        held.Name = "Renamed by the tick";
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => BalanceMergingSave.SaveAsync(tick, CancellationToken.None));
+    }
 }
