@@ -401,8 +401,8 @@ public sealed partial class Mutation
         // Transfer cash back to depositor
         // A deposit at the company's own bank is not cash the bank can pay itself from.
         CompanyBankingService.TryDebit(bankAccounts, actualBankPay, deposit.CurrencyCode, deposit.Id);
-        var bankLedgerAccount = CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode)
-            ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts);
+        var bankLedgerAccount = CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
+            ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id);
         if (centralBankCoverage > 0m)
         {
             // Central bank injects the shortfall directly — bank owes it back
@@ -456,7 +456,7 @@ public sealed partial class Mutation
                 });
             }
 
-            // The whole payout, also the part the central bank funds: that part is booked as money coming in below.
+            // The whole payout, also the part the central bank funds: that part is booked as money coming in above.
             db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(),

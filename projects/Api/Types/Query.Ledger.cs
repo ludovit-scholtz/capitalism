@@ -136,7 +136,7 @@ public sealed partial class Query
         var currentCash = CompanyBankingService.GetTotalBalance(company);
 
         var buildingSummaries = entries
-            .Where(e => e.BuildingId.HasValue)
+            .Where(e => e.BuildingId.HasValue && !LedgerCalculator.CentralBankFinancing.Contains(e.Category))
             .GroupBy(e => e.BuildingId!.Value)
             .Select(g =>
             {
@@ -147,7 +147,7 @@ public sealed partial class Query
                     BuildingName = b?.Name ?? string.Empty,
                     BuildingType = b?.Type ?? string.Empty,
                     CurrencyCode = b?.City?.CurrencyCode ?? "EUR",
-                    Revenue = g.Where(LedgerCalculator.IsEarnedInflow).Sum(e => e.Amount),
+                    Revenue = g.Where(e => e.Amount > 0).Sum(e => e.Amount),
                     Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(e => e.Amount)),
                 };
             })
@@ -285,8 +285,7 @@ public sealed partial class Query
                 && e.BuildingId.HasValue
                 && e.RecordedAtTick >= startTick
                 && e.RecordedAtTick <= endTick
-                // Money borrowed from the central bank is not revenue.
-                && e.Category != LedgerCategory.CentralBankBorrow)
+                && !LedgerCalculator.CentralBankFinancing.Contains(e.Category))
             .Select(e => new { e.BuildingId, e.Amount, e.RecordedAtTick })
             .ToListAsync();
 
