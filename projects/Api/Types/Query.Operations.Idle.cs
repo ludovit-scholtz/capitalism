@@ -67,10 +67,10 @@ public sealed partial class Query
     /// </summary>
     private static bool WasTrickleFed(List<UnitMovement> history, long tick)
     {
-        var deliveries = history.Where(h => h.Inflow > 0m && h.Tick <= tick && h.Tick > tick - StatusWindowTicks).ToList();
+        // Reaches one tick further back than the status window, so deliveries exactly a window apart form a run.
+        var deliveries = history.Where(h => h.Inflow > 0m && h.Tick <= tick && h.Tick >= tick - StatusWindowTicks).ToList();
         var delivered = deliveries.Sum(h => h.Inflow);
-        var regular = history.Any(h => h.Inflow > 0m && h.Tick < tick && h.Tick >= tick - StatusWindowTicks);
-        if (delivered < SteadyTrickle || (!regular && delivered < SizeableDelivery))
+        if (delivered < SteadyTrickle || (deliveries.Count < 2 && delivered < SizeableDelivery))
         {
             return false;
         }

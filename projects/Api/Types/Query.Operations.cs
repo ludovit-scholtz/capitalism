@@ -340,7 +340,7 @@ public sealed partial class Query
                     s.BlockedReason = "This public sales unit is not configured with a product or resource type.";
                 }
                 // A shelf fed less than a unit in the window is not out of stock while it sells what arrives.
-                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m && !fedByTrickle)
+                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m && !(fedByTrickle && recentSold > 0m))
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";

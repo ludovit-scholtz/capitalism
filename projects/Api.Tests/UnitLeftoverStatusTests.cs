@@ -22,7 +22,7 @@ public sealed class UnitLeftoverStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId, pausedId, onceId, sparseId;
+        Guid buildingId, scrapsId, fedByLinkId, sharedId, sellerId, unsoldId, crumbsId, pausedId, onceId, sparseId, periodicId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -83,6 +83,24 @@ public sealed class UnitLeftoverStatusTests
                 }));
             }
 
+            // A delivery exactly every five ticks, each sold the tick after, is supply.
+            var periodic = Unit(UnitType.PublicSales, 3, 6, recipe.ProductTypeId);
+            db.Add(periodic);
+            foreach (var (at, inflow, outflow) in new[] { (tick - 10, 0.2m, 0m), (tick - 9, 0m, 0.2m), (tick - 5, 0.2m, 0m), (tick - 4, 0m, 0.2m), (tick, 0.2m, 0m) })
+            {
+                db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+                {
+                    Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = periodic.Id, ProductTypeId = recipe.ProductTypeId,
+                    Tick = at, InflowQuantity = inflow, OutflowQuantity = outflow,
+                });
+            }
+
+            db.PublicSalesRecords.Add(new PublicSalesRecord
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = periodic.Id, CompanyId = company.Id,
+                CityId = city.Id, ProductTypeId = recipe.ProductTypeId, Tick = tick - 4, QuantitySold = 0.2m,
+            });
+
             // Each delivery alone is below the trickle threshold; together they are not.
             for (var earlier = tick - 15; earlier <= tick - 6; earlier++)
             {
@@ -126,6 +144,7 @@ public sealed class UnitLeftoverStatusTests
             (sharedId, unsoldId, crumbsId, pausedId) = (shared.Id, unsold.Id, crumbs.Id, paused.Id);
             onceId = once.Id;
             sparseId = sparse.Id;
+            periodicId = periodic.Id;
         }
 
         var result = await TestHelpers.ExecuteGraphQlAsync(
@@ -142,6 +161,7 @@ public sealed class UnitLeftoverStatusTests
         Assert.Equal("NO_INPUTS", codes[sharedId]);
         Assert.Equal("NO_INVENTORY", codes[unsoldId]);
         Assert.Equal("NO_INVENTORY", codes[crumbsId]);
+        Assert.Null(codes[periodicId]);
         Assert.Equal("NO_INVENTORY", codes[sparseId]); // even just after one of its slivers
         Assert.Equal(6, result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == pausedId).GetProperty("idleTicks").GetInt32());
