@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Api.Data;
+using Api.Utilities;
 using Api.Data.Entities;
 using Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,7 @@ public sealed partial class StartAdditionalCompanyTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var tick = await db.GameStates.Select(g => g.CurrentTick).FirstAsync();
+            var tick = await db.GameStates.Select(g => g.CurrentTick).FirstOrDefaultDeterministicAsync();
             foreach (var (category, amount) in new[]
                      {
                          (LedgerCategory.LoanOrigination, 500_000m), (LedgerCategory.PropertyPurchase, -500_000m),
@@ -73,7 +74,7 @@ public sealed partial class StartAdditionalCompanyTests
             db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(), CompanyId = companyId, Category = financing, Description = "Financing",
-                Amount = 500_000m, RecordedAtTick = await db.GameStates.Select(g => g.CurrentTick).FirstAsync(),
+                Amount = 500_000m, RecordedAtTick = await db.GameStates.Select(g => g.CurrentTick).FirstOrDefaultDeterministicAsync(),
                 RecordedAtUtc = DateTime.UtcNow,
             });
             await db.SaveChangesAsync();

@@ -27,6 +27,8 @@ public sealed class LoanSettlementLedgerTests
         var rows = db.LedgerEntries.Local.ToList();
         Assert.Equal(principal, rows.Where(row => row.Category == LedgerCategory.LoanRepaymentPrincipal).Sum(row => row.Amount));
         Assert.DoesNotContain(rows, row => row.Amount == 0m);
+        // What the borrower paid as penalty still shows in its cash flow.
+        Assert.Equal(amount < 0 ? -penalty : 0m, LedgerCalculator.GetTotalLoanPenalties(rows));
         Assert.Equal(penalty, rows.Single(row => row.Category == penaltyCategory).Amount);
     }
 }
