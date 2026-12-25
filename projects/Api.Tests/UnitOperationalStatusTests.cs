@@ -144,7 +144,7 @@ public sealed class UnitOperationalStatusTests
         Assert.Equal(8, resumed.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == neverId).GetProperty("idleTicks").GetInt32());
 
-        // The tick restarts the clock in a stopped building: this one has no account to pay its costs from.
+        // The tick notes a stopped building (no account to pay from) and restarts its units' clocks once it runs again.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -152,8 +152,22 @@ public sealed class UnitOperationalStatusTests
             await processor.ProcessTickAsync();
             var building = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == buildingId);
             Assert.True(building.IsSuspendedForFunds);
+            Assert.Equal(101, building.StoppedSinceTick);
+
+            var account = new BankAccount
+            {
+                Id = Guid.NewGuid(), CompanyId = building.CompanyId, CurrencyCode = "EUR", Balance = 1_000_000m,
+                AccountNumber = "3333333333333333", CreatedAtUtc = DateTime.UtcNow,
+            };
+            db.BankAccounts.Add(account);
+            (await db.Buildings.SingleAsync(b => b.Id == buildingId)).BankAccountId = account.Id;
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            await processor.ProcessTickAsync();
+
+            Assert.Null((await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == buildingId)).StoppedSinceTick);
             var units = await db.BuildingUnits.AsNoTracking().Where(u => u.BuildingId == buildingId).ToListAsync();
-            Assert.All(units, u => Assert.Equal(101, u.ConfiguredAtTick));
+            Assert.All(units, u => Assert.Equal(102, u.ConfiguredAtTick));
         }
         Assert.Equal(5, statuses[marketingId].Idle); // it moves no resources, which is not a problem
     }

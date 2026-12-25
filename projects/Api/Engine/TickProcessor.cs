@@ -124,7 +124,7 @@ public sealed class TickProcessor(
         }
 
         context.UnitChanges?.MarkChangedUnits(db);
-        context.RestartIdleClockOfStoppedUnits(db);
+        context.TrackStoppedBuildings(db);
 
         var saveSw = Stopwatch.StartNew();
         try

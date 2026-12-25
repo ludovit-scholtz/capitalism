@@ -140,7 +140,8 @@ public sealed partial class Query
         var stopped = building.IsSuspendedForFunds
             || building.PowerStatus == PowerStatus.Offline
             || building.StaffingFactor <= 0m
-            || building.StrikeUntilTick >= currentTick;
+            || building.StrikeUntilTick >= currentTick
+            || building.StoppedSinceTick is not null; // the tick has not yet restarted the clocks
         var rebuilding = (await db.BuildingConfigurationPlans
                 .AsNoTracking()
                 .Where(plan => plan.BuildingId == buildingId)

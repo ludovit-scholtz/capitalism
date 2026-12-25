@@ -227,6 +227,7 @@ public sealed partial class Mutation
         }
 
         var remainingToDeduct = shipmentQuantity;
+        var shippedFromUnits = new List<Guid?>();
         foreach (var inventory in eligibleInventories)
         {
             if (remainingToDeduct <= 0m)
@@ -237,12 +238,16 @@ public sealed partial class Mutation
             var deduction = Math.Min(remainingToDeduct, inventory.Quantity);
             inventory.Quantity -= deduction;
             remainingToDeduct -= deduction;
+            if (deduction > 0m)
+            {
+                shippedFromUnits.Add(inventory.BuildingUnitId);
+            }
         }
 
         var currentTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultDeterministicAsync(cancellationToken);
         fulfillment.QuantityDelivered = decimal.Round(fulfillment.QuantityDelivered + shipmentQuantity, 4, MidpointRounding.AwayFromZero);
         fulfillment.LastShipmentTick = currentTick;
-        await UnitIdleClock.RestartIfEmptiedAsync(db, eligibleInventories.Select(i => (Guid?)i.BuildingUnitId), currentTick, cancellationToken);
+        await UnitIdleClock.RestartIfEmptiedAsync(db, shippedFromUnits, currentTick, cancellationToken);
 
         decimal? settledRevenue = null;
         var latePenaltyApplied = false;

@@ -90,7 +90,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("RecordedAtUtc");
 
-                    b.ToTable("AdminActionAuditLogs", (string)null);
+                    b.ToTable("AdminActionAuditLogs");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BankAccount", b =>
@@ -178,7 +178,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "BankBuildingId", "ClosedAtUtc");
 
-                    b.ToTable("BankAccounts", (string)null);
+                    b.ToTable("BankAccounts");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BankDepositRateHistory", b =>
@@ -229,7 +229,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BankBuildingId", "IsApplied");
 
-                    b.ToTable("BankDepositRateHistories", (string)null);
+                    b.ToTable("BankDepositRateHistories");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Brand", b =>
@@ -280,7 +280,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId");
 
-                    b.ToTable("Brands", (string)null);
+                    b.ToTable("Brands");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BrandQualityRecord", b =>
@@ -330,7 +330,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BuildingId", "RecordedAtTick");
 
-                    b.ToTable("BrandQualityRecords", (string)null);
+                    b.ToTable("BrandQualityRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Building", b =>
@@ -493,6 +493,9 @@ namespace Api.Data.Migrations
                         .HasColumnType("numeric(8,4)")
                         .HasDefaultValue(1m);
 
+                    b.Property<long?>("StoppedSinceTick")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("StrikeStartedAtTick")
                         .HasColumnType("bigint");
 
@@ -524,7 +527,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId");
 
-                    b.ToTable("Buildings", (string)null);
+                    b.ToTable("Buildings");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingConfigurationPlan", b =>
@@ -553,7 +556,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("BuildingId")
                         .IsUnique();
 
-                    b.ToTable("BuildingConfigurationPlans", (string)null);
+                    b.ToTable("BuildingConfigurationPlans");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingConfigurationPlanRemoval", b =>
@@ -587,7 +590,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BuildingConfigurationPlanId");
 
-                    b.ToTable("BuildingConfigurationPlanRemovals", (string)null);
+                    b.ToTable("BuildingConfigurationPlanRemovals");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingConfigurationPlanUnit", b =>
@@ -707,7 +710,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BuildingConfigurationPlanId");
 
-                    b.ToTable("BuildingConfigurationPlanUnits", (string)null);
+                    b.ToTable("BuildingConfigurationPlanUnits");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingDestructionRecord", b =>
@@ -752,7 +755,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("BuildingDestructionRecords", (string)null);
+                    b.ToTable("BuildingDestructionRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingLot", b =>
@@ -837,7 +840,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("ResourceTypeId");
 
-                    b.ToTable("BuildingLots", (string)null);
+                    b.ToTable("BuildingLots");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingOfferSecurityAuditLog", b =>
@@ -875,7 +878,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("OfferId", "OccurredAtUtc");
 
-                    b.ToTable("BuildingOfferSecurityAuditLogs", (string)null);
+                    b.ToTable("BuildingOfferSecurityAuditLogs");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingSaleOffer", b =>
@@ -935,7 +938,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BuildingId", "Status");
 
-                    b.ToTable("BuildingSaleOffers", (string)null);
+                    b.ToTable("BuildingSaleOffers");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingUnit", b =>
@@ -1046,7 +1049,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BuildingId");
 
-                    b.ToTable("BuildingUnits", (string)null);
+                    b.ToTable("BuildingUnits");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BuildingUnitResourceHistory", b =>
@@ -1097,7 +1100,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("BuildingUnitId", "Tick", "ResourceTypeId", "ProductTypeId")
                         .IsUnique();
 
-                    b.ToTable("BuildingUnitResourceHistories", (string)null);
+                    b.ToTable("BuildingUnitResourceHistories");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ChatMessage", b =>
@@ -1136,7 +1139,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CityId", "CreatedAtUtc");
 
-                    b.ToTable("ChatMessages", (string)null);
+                    b.ToTable("ChatMessages");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.City", b =>
@@ -1182,7 +1185,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Cities", (string)null);
+                    b.ToTable("Cities");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CityEconomicReport", b =>
@@ -1231,7 +1234,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CityId", "TaxCycleEnd");
 
-                    b.ToTable("CityEconomicReports", (string)null);
+                    b.ToTable("CityEconomicReports");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CityLaborMarket", b =>
@@ -1272,7 +1275,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("CityId");
 
-                    b.ToTable("CityLaborMarkets", (string)null);
+                    b.ToTable("CityLaborMarkets");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CityMarketReport", b =>
@@ -1312,7 +1315,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("CityId", "ReportType", "TickFrom")
                         .IsUnique();
 
-                    b.ToTable("CityMarketReports", (string)null);
+                    b.ToTable("CityMarketReports");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CityResource", b =>
@@ -1337,7 +1340,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("ResourceTypeId");
 
-                    b.ToTable("CityResources", (string)null);
+                    b.ToTable("CityResources");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CityUnlockRequirement", b =>
@@ -1358,7 +1361,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("CityId")
                         .IsUnique();
 
-                    b.ToTable("CityUnlockRequirements", (string)null);
+                    b.ToTable("CityUnlockRequirements");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CityWeatherForecast", b =>
@@ -1379,7 +1382,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CityId", "Tick");
 
-                    b.ToTable("CityWeatherForecasts", (string)null);
+                    b.ToTable("CityWeatherForecasts");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Company", b =>
@@ -1414,7 +1417,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId");
 
-                    b.ToTable("Companies", (string)null);
+                    b.ToTable("Companies");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CompanyCitySalarySetting", b =>
@@ -1440,7 +1443,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("CompanyId", "CityId")
                         .IsUnique();
 
-                    b.ToTable("CompanyCitySalarySettings", (string)null);
+                    b.ToTable("CompanyCitySalarySettings");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.CompanyCityUnlock", b =>
@@ -1468,7 +1471,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("CompanyId", "CityId")
                         .IsUnique();
 
-                    b.ToTable("CompanyCityUnlocks", (string)null);
+                    b.ToTable("CompanyCityUnlocks");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ContractBid", b =>
@@ -1505,7 +1508,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("ContractId", "CompanyId")
                         .IsUnique();
 
-                    b.ToTable("ContractBids", (string)null);
+                    b.ToTable("ContractBids");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ContractFulfillment", b =>
@@ -1544,7 +1547,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("ContractId")
                         .IsUnique();
 
-                    b.ToTable("ContractFulfillments", (string)null);
+                    b.ToTable("ContractFulfillments");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.DemandSeasonality", b =>
@@ -1577,7 +1580,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("ProductTypeId")
                         .IsUnique();
 
-                    b.ToTable("DemandSeasonalities", (string)null);
+                    b.ToTable("DemandSeasonalities");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.DividendPayment", b =>
@@ -1629,7 +1632,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("RecipientPlayerId", "RecordedAtTick");
 
-                    b.ToTable("DividendPayments", (string)null);
+                    b.ToTable("DividendPayments");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.DividendProposal", b =>
@@ -1691,7 +1694,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "Status", "VotingCloseTick");
 
-                    b.ToTable("DividendProposals", (string)null);
+                    b.ToTable("DividendProposals");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.DividendVote", b =>
@@ -1733,7 +1736,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("ProposalId", "VoterAccountId")
                         .IsUnique();
 
-                    b.ToTable("DividendVotes", (string)null);
+                    b.ToTable("DividendVotes");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.EconomicCycle", b =>
@@ -1764,7 +1767,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PhaseStartedTick");
 
-                    b.ToTable("EconomicCycles", (string)null);
+                    b.ToTable("EconomicCycles");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.EnergyListing", b =>
@@ -1811,7 +1814,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId");
 
-                    b.ToTable("EnergyListings", (string)null);
+                    b.ToTable("EnergyListings");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ExchangeOrder", b =>
@@ -1867,7 +1870,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("IsActive");
 
-                    b.ToTable("ExchangeOrders", (string)null);
+                    b.ToTable("ExchangeOrders");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ForexTradeRecord", b =>
@@ -1915,7 +1918,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId", "ExecutedAtTick");
 
-                    b.ToTable("ForexTradeRecords", (string)null);
+                    b.ToTable("ForexTradeRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.FxQuoteNonce", b =>
@@ -1951,7 +1954,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("FxQuoteNonces", (string)null);
+                    b.ToTable("FxQuoteNonces");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.FxRate", b =>
@@ -1989,7 +1992,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BaseCurrencyCode", "QuoteCurrencyCode", "RateDate");
 
-                    b.ToTable("FxRates", (string)null);
+                    b.ToTable("FxRates");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.FxRateHistory", b =>
@@ -2032,7 +2035,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("BaseCurrencyCode", "QuoteCurrencyCode", "GameTick");
 
-                    b.ToTable("FxRateHistories", (string)null);
+                    b.ToTable("FxRateHistories");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.FxSecurityAuditLog", b =>
@@ -2059,7 +2062,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("FxSecurityAuditLogs", (string)null);
+                    b.ToTable("FxSecurityAuditLogs");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.GameState", b =>
@@ -2117,7 +2120,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("GameStates", (string)null);
+                    b.ToTable("GameStates");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.GlobalEvent", b =>
@@ -2192,7 +2195,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("IsActive", "StartTick");
 
-                    b.ToTable("GlobalEvents", (string)null);
+                    b.ToTable("GlobalEvents");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.GoldAmmPool", b =>
@@ -2229,7 +2232,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("CurrencyCode")
                         .IsUnique();
 
-                    b.ToTable("GoldAmmPools", (string)null);
+                    b.ToTable("GoldAmmPools");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.GoldAmmPosition", b =>
@@ -2269,7 +2272,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("PoolId", "PlayerId")
                         .IsUnique();
 
-                    b.ToTable("GoldAmmPositions", (string)null);
+                    b.ToTable("GoldAmmPositions");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.GoldAmmTradeRecord", b =>
@@ -2322,7 +2325,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId", "ExecutedAtTick");
 
-                    b.ToTable("GoldAmmTradeRecords", (string)null);
+                    b.ToTable("GoldAmmTradeRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.GovernmentContract", b =>
@@ -2387,7 +2390,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CityId", "Status", "DeadlineTick");
 
-                    b.ToTable("GovernmentContracts", (string)null);
+                    b.ToTable("GovernmentContracts");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.InterCityTradeRoute", b =>
@@ -2480,7 +2483,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("Status", "ExpectedArrivalTick");
 
-                    b.ToTable("InterCityTradeRoutes", (string)null);
+                    b.ToTable("InterCityTradeRoutes");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Inventory", b =>
@@ -2526,7 +2529,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("ResourceTypeId");
 
-                    b.ToTable("Inventories", (string)null);
+                    b.ToTable("Inventories");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.InventorySpoilageRecord", b =>
@@ -2575,7 +2578,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "RecordedAtTick");
 
-                    b.ToTable("InventorySpoilageRecords", (string)null);
+                    b.ToTable("InventorySpoilageRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.LedgerEntry", b =>
@@ -2642,7 +2645,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "Category", "RecordedAtTick");
 
-                    b.ToTable("LedgerEntries", (string)null);
+                    b.ToTable("LedgerEntries");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.LimitOrder", b =>
@@ -2714,7 +2717,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "Status", "Side", "LimitPrice", "CreatedAtTick");
 
-                    b.ToTable("LimitOrders", (string)null);
+                    b.ToTable("LimitOrders");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.LimitOrderExecution", b =>
@@ -2760,7 +2763,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("StockSymbol", "ExecutedAtTick");
 
-                    b.ToTable("LimitOrderExecutions", (string)null);
+                    b.ToTable("LimitOrderExecutions");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Loan", b =>
@@ -2870,7 +2873,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("LenderCompanyId", "Status");
 
-                    b.ToTable("Loans", (string)null);
+                    b.ToTable("Loans");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.LoanCollateralSecurityAuditLog", b =>
@@ -2916,7 +2919,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId", "OccurredAtUtc");
 
-                    b.ToTable("LoanCollateralSecurityAuditLogs", (string)null);
+                    b.ToTable("LoanCollateralSecurityAuditLogs");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.LoanOffer", b =>
@@ -2965,7 +2968,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("LenderCompanyId", "IsActive");
 
-                    b.ToTable("LoanOffers", (string)null);
+                    b.ToTable("LoanOffers");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.MarketEvent", b =>
@@ -3016,7 +3019,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("EventType", "StartsAtTick", "ExpiresAtTick");
 
-                    b.ToTable("MarketEvents", (string)null);
+                    b.ToTable("MarketEvents");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.MarketTrendState", b =>
@@ -3043,7 +3046,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("CityId", "ItemId")
                         .IsUnique();
 
-                    b.ToTable("MarketTrendStates", (string)null);
+                    b.ToTable("MarketTrendStates");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.MediaHouseUnit", b =>
@@ -3088,7 +3091,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("TargetCompanyId");
 
-                    b.ToTable("MediaHouseUnits", (string)null);
+                    b.ToTable("MediaHouseUnits");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.MineDepletionRecord", b =>
@@ -3132,7 +3135,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("LotId");
 
-                    b.ToTable("MineDepletionRecords", (string)null);
+                    b.ToTable("MineDepletionRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.MineExtractionRecord", b =>
@@ -3164,7 +3167,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("BuildingId", "Tick")
                         .IsDescending(false, true);
 
-                    b.ToTable("MineExtractionRecords", (string)null);
+                    b.ToTable("MineExtractionRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.NpcCompany", b =>
@@ -3205,7 +3208,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("HomeCityId", "IsActive");
 
-                    b.ToTable("NpcCompanies", (string)null);
+                    b.ToTable("NpcCompanies");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.NpcDecisionLog", b =>
@@ -3237,7 +3240,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("NpcCompanyId", "Tick");
 
-                    b.ToTable("NpcDecisionLogs", (string)null);
+                    b.ToTable("NpcDecisionLogs");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PersonTradeRecord", b =>
@@ -3283,7 +3286,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("RecordedAtTick");
 
-                    b.ToTable("PersonTradeRecords", (string)null);
+                    b.ToTable("PersonTradeRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Player", b =>
@@ -3385,7 +3388,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
-                    b.ToTable("Players", (string)null);
+                    b.ToTable("Players");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PlayerAchievementBadge", b =>
@@ -3415,7 +3418,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("PlayerId", "BadgeType")
                         .IsUnique();
 
-                    b.ToTable("PlayerAchievementBadges", (string)null);
+                    b.ToTable("PlayerAchievementBadges");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PlayerApiKey", b =>
@@ -3464,7 +3467,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId");
 
-                    b.ToTable("PlayerApiKeys", (string)null);
+                    b.ToTable("PlayerApiKeys");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PlayerApiKeyAuditLog", b =>
@@ -3526,7 +3529,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId", "OccurredAtUtc");
 
-                    b.ToTable("PlayerApiKeyAuditLogs", (string)null);
+                    b.ToTable("PlayerApiKeyAuditLogs");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PlayerCampaignClaim", b =>
@@ -3566,7 +3569,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("PlayerId", "GoalCode")
                         .IsUnique();
 
-                    b.ToTable("PlayerCampaignClaims", (string)null);
+                    b.ToTable("PlayerCampaignClaims");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PlayerGoldBalance", b =>
@@ -3685,7 +3688,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId", "IsRead", "CreatedAtTick");
 
-                    b.ToTable("PlayerNotifications", (string)null);
+                    b.ToTable("PlayerNotifications");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PlayerRankSnapshot", b =>
@@ -3724,7 +3727,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("PlayerId", "SnapshotTick")
                         .IsUnique();
 
-                    b.ToTable("PlayerRankSnapshots", (string)null);
+                    b.ToTable("PlayerRankSnapshots");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PlayerSession", b =>
@@ -3766,7 +3769,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId", "LastSeenAtUtc");
 
-                    b.ToTable("PlayerSessions", (string)null);
+                    b.ToTable("PlayerSessions");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ProductRecipe", b =>
@@ -3796,7 +3799,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("ResourceTypeId");
 
-                    b.ToTable("ProductRecipes", (string)null);
+                    b.ToTable("ProductRecipes");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ProductResearchBudget", b =>
@@ -3820,7 +3823,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("ProductTypeId");
 
-                    b.ToTable("ProductResearchBudgets", (string)null);
+                    b.ToTable("ProductResearchBudgets");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ProductType", b =>
@@ -3892,7 +3895,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.ToTable("ProductTypes", (string)null);
+                    b.ToTable("ProductTypes");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.PublicSalesRecord", b =>
@@ -3963,7 +3966,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "Tick");
 
-                    b.ToTable("PublicSalesRecords", (string)null);
+                    b.ToTable("PublicSalesRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.RealWorldBillionaire", b =>
@@ -4026,7 +4029,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("CreatorPlayerId")
                         .IsUnique();
 
-                    b.ToTable("ReferralCodes", (string)null);
+                    b.ToTable("ReferralCodes");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ReferralRegistration", b =>
@@ -4052,7 +4055,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("ReferralCodeId", "ReferredPlayerId")
                         .IsUnique();
 
-                    b.ToTable("ReferralRegistrations", (string)null);
+                    b.ToTable("ReferralRegistrations");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.RentalIncomeRecord", b =>
@@ -4085,7 +4088,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("RentalIncomeRecords", (string)null);
+                    b.ToTable("RentalIncomeRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ResourceReplenishmentSchedule", b =>
@@ -4110,7 +4113,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("NextReplenishmentTick");
 
-                    b.ToTable("ResourceReplenishmentSchedules", (string)null);
+                    b.ToTable("ResourceReplenishmentSchedules");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.ResourceType", b =>
@@ -4165,7 +4168,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.ToTable("ResourceTypes", (string)null);
+                    b.ToTable("ResourceTypes");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.RevokedToken", b =>
@@ -4189,7 +4192,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("PlayerId", "RevokedAtUtc");
 
-                    b.ToTable("RevokedTokens", (string)null);
+                    b.ToTable("RevokedTokens");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.SharePriceHistoryEntry", b =>
@@ -4215,7 +4218,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "RecordedAtTick", "RecordedAtUtc");
 
-                    b.ToTable("SharePriceHistoryEntries", (string)null);
+                    b.ToTable("SharePriceHistoryEntries");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Shareholding", b =>
@@ -4250,7 +4253,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("CompanyId", "OwnerPlayerId");
 
-                    b.ToTable("Shareholdings", (string)null);
+                    b.ToTable("Shareholdings");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.SupplyContract", b =>
@@ -4362,7 +4365,7 @@ namespace Api.Data.Migrations
 
                     b.HasIndex("Status", "StartTick");
 
-                    b.ToTable("SupplyContracts", (string)null);
+                    b.ToTable("SupplyContracts");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.TickTimingRecord", b =>
@@ -4382,7 +4385,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Tick");
 
-                    b.ToTable("TickTimingRecords", (string)null);
+                    b.ToTable("TickTimingRecords");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.TutorialProgress", b =>
@@ -4415,7 +4418,7 @@ namespace Api.Data.Migrations
                     b.HasIndex("PlayerId", "Milestone")
                         .IsUnique();
 
-                    b.ToTable("TutorialProgresses", (string)null);
+                    b.ToTable("TutorialProgresses");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.VictoryNewsletter", b =>
@@ -4467,7 +4470,7 @@ namespace Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("VictoryNewsletters", (string)null);
+                    b.ToTable("VictoryNewsletters");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.BankAccount", b =>
