@@ -126,11 +126,13 @@ public sealed partial class EconomyInvariantTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CompanyId = world.Players[1].CompanyId;
+            var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
+            (bank.CompanyId, bank.TotalDeposits) = (world.Players[1].CompanyId, required + 7_000m);
             await db.SaveChangesAsync();
         }
 
         Assert.Null(DescribeError(await TransferAsync(required)));
+        Assert.Equal(7_000m, await TotalDepositsAsync(factory, world.BankBuildingId));
     }
 
     /// <summary>A bank company can hold a deposit at its own bank after buying it: money comes out, none goes in.</summary>

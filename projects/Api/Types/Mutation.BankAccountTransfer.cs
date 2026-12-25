@@ -177,12 +177,18 @@ public sealed partial class Mutation
             .FirstOrDefaultDeterministicAsync();
 
         var cancellationToken = httpContextAccessor.HttpContext.RequestAborted;
-        var fromName = fromAccount.Company?.Name ?? fromAccount.Player?.DisplayName ?? "customer";
-        var toName = toAccount.Company?.Name ?? toAccount.Player?.DisplayName ?? "customer";
+        // These names go on the bank owner's statement, so a player's display name is masked like anywhere else public.
+        var fromName = fromAccount.Company?.Name ?? PublicPlayerDisplayName.Resolve(fromAccount.Player);
+        var toName = toAccount.Company?.Name ?? PublicPlayerDisplayName.Resolve(toAccount.Player);
         if (IsCustomerDeposit(fromAccount))
         {
             var bank = await LoadDepositBankAsync(db, fromAccount, cancellationToken);
             await PayCustomerFromBankAsync(db, bank, fromAccount, input.Amount, currentTick, fromName, cancellationToken);
+        }
+
+        if (fromAccount.IsBaseCapitalDeposit)
+        {
+            await ReleaseSoldBankCapitalAsync(db, fromAccount, input.Amount, cancellationToken);
         }
 
         // Move the money.

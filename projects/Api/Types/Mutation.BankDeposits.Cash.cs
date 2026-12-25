@@ -18,6 +18,27 @@ public sealed partial class Mutation
             .Include(building => building.Company)
             .SingleAsync(building => building.Id == deposit.BankBuildingId, cancellationToken);
 
+    /// <summary>
+    /// Base capital a seller takes out of a sold bank stops counting in that bank's deposit total. Only the capital
+    /// itself was ever counted, not what the account holds above it.
+    /// </summary>
+    private static async Task ReleaseSoldBankCapitalAsync(
+        AppDbContext db,
+        BankAccount baseCapital,
+        decimal amount,
+        CancellationToken cancellationToken)
+    {
+        var bank = await LoadDepositBankAsync(db, baseCapital, cancellationToken);
+        if (bank.CompanyId == baseCapital.CompanyId)
+        {
+            return;
+        }
+
+        var required = GetBaseCapitalRequirement(baseCapital.CurrencyCode);
+        var released = Math.Min(baseCapital.Balance, required) - Math.Min(baseCapital.Balance - amount, required);
+        bank.TotalDeposits = Math.Max(0m, bank.TotalDeposits - released);
+    }
+
     /// <summary>The bank takes the cash for money added to a deposit. The caller moves the two account balances.</summary>
     private static async Task ReceiveCustomerCashAsync(
         AppDbContext db,
