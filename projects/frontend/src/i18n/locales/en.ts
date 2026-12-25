@@ -3757,6 +3757,7 @@ export default {
       centralBankRepay: 'CB Repay',
       transferIn: 'Transfer In',
       transferOut: 'Transfer Out',
+      mergerBalance: 'Merger Balance',
       stockPurchase: 'Stock Purchase',
       stockSale: 'Stock Sale',
       founderContribution: 'Founder Contribution',

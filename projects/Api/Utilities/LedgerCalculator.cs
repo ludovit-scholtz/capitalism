@@ -25,14 +25,29 @@ public static class LedgerCalculator
     ];
 
     /// <summary>
-    /// Central bank loans and repayments, deposits and transfers move money but are neither profit nor loss,
-    /// so sums of income and costs leave them out.
+    /// Loans and their repayment, money raised or contributed, merged cash, deposits and transfers move money but are
+    /// neither profit nor loss, so sums of income and costs leave them out.
     /// </summary>
     public static readonly string[] MoneyMovements =
     [
         LedgerCategory.CentralBankBorrow, LedgerCategory.CentralBankRepay,
         LedgerCategory.DepositMade, LedgerCategory.DepositWithdrawn,
         LedgerCategory.BankAccountTransferIn, LedgerCategory.BankAccountTransferOut,
+        LedgerCategory.LoanOrigination, LedgerCategory.LoanRepaymentPrincipal,
+        LedgerCategory.FounderContribution, LedgerCategory.IpoRaise, LedgerCategory.MergerBalance,
+        LedgerCategory.ForexSwapIn, LedgerCategory.ForexSwapOut, LedgerCategory.CampaignReward,
+    ];
+
+    /// <summary>
+    /// Everything left out when judging whether a company earns money: besides <see cref="MoneyMovements"/>, buying
+    /// and selling buildings, upgrades and shares, which turn cash into an asset or back.
+    /// </summary>
+    public static readonly string[] NotOperatingProfit =
+    [
+        .. MoneyMovements,
+        LedgerCategory.PropertyPurchase, LedgerCategory.ConstructionCost, LedgerCategory.UnitUpgrade,
+        LedgerCategory.BuildingAcquisition, LedgerCategory.BuildingSale,
+        LedgerCategory.StockPurchase, LedgerCategory.StockSale,
     ];
 
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
@@ -167,6 +182,12 @@ public static class LedgerCalculator
             .Where(entry => entry.Category == LedgerCategory.LoanInterestIncome)
             .Sum(entry => entry.Amount);
     }
+
+    /// <summary>Late-payment penalties this company paid as a borrower.</summary>
+    public static decimal GetTotalLoanPenalties(IEnumerable<LedgerEntry> entries)
+        => -entries
+            .Where(entry => entry.Category == LedgerCategory.LoanPenalty && entry.Amount < 0m)
+            .Sum(entry => entry.Amount);
 
     /// <summary>Loan interest expense paid by this company as a borrower.</summary>
     public static decimal GetTotalLoanInterestExpense(IEnumerable<LedgerEntry> entries)

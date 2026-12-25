@@ -15,7 +15,7 @@ namespace Api.Tests;
 /// ledger entry auditing, and context-switcher visibility of the new company.
 /// Each test uses an isolated factory to avoid shared-state interference.
 /// </summary>
-public sealed class StartAdditionalCompanyTests
+public sealed partial class StartAdditionalCompanyTests
 {
     // ── Shared GQL fragments ────────────────────────────────────────────────────
 
@@ -253,30 +253,6 @@ public sealed class StartAdditionalCompanyTests
         Assert.True(errors.GetArrayLength() > 0);
         var code = errors[0].GetProperty("extensions").GetProperty("code").GetString();
         Assert.Equal("COMPANY_TOO_YOUNG", code);
-    }
-
-    [Fact]
-    public async Task StartAdditionalCompany_WithUnprofitableFirstCompany_ReturnsNotProfitableError()
-    {
-        await using var factory = new ApiWebApplicationFactory();
-        var client = factory.CreateClient();
-        var token = await RegisterAsync(client, "unprofitable@test.com");
-        var playerId = await GetPlayerIdAsync(client, token);
-        var cityId = await GetBratislavaCityIdAsync(factory);
-
-        // Company is old enough but has NOT generated profit in last 365 ticks.
-        await SeedCompanyAsync(factory, playerId, ageTicks: 10_000);
-        // Do NOT seed profitable ledger entries.
-
-        var result = await ExecuteAsync(client,
-            StartAdditionalCompanyMutation,
-            new { input = new { companyName = "Second Corp", cityId, ipoRaiseTarget = 200_000m } },
-            token);
-
-        var errors = result.GetProperty("errors");
-        Assert.True(errors.GetArrayLength() > 0);
-        var code = errors[0].GetProperty("extensions").GetProperty("code").GetString();
-        Assert.Equal("COMPANY_NOT_PROFITABLE", code);
     }
 
     [Fact]

@@ -81,6 +81,9 @@ public static class LedgerCategory
     public const string FounderContribution = "FOUNDER_CONTRIBUTION";
     /// <summary>IPO public shareholder investment credited to the company account at formation.</summary>
     public const string IpoRaise = "IPO_RAISE";
+
+    /// <summary>Cash taken over from a company that was merged into this one.</summary>
+    public const string MergerBalance = "MERGER_BALANCE";
     /// <summary>
     /// Fuel procurement cost for thermal power plants (COAL/GAS).
     /// Charged each tick when FUEL_PURCHASE units procure fuel and store it in the plant's reserve.

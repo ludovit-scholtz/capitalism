@@ -223,7 +223,8 @@ public sealed partial class Query
                 - totalMarketingCosts - totalDepositInterestPaid - totalLoanInterestExpense - totalPropertyMaintenance,
             CashFromInvestments = totalStockSaleCashIn - totalPropertyPurchases - totalStockPurchaseCashOut,
             CashFromBanking = totalLoanOriginations + totalDepositsWithdrawn
-                - totalDepositsMade - totalLoanRepaymentPrincipal,
+                - totalDepositsMade - totalLoanRepaymentPrincipal
+                - LedgerCalculator.GetTotalLoanPenalties(entries),
             FirstRecordedTick = entries.Count > 0 ? entries.Min(e => e.RecordedAtTick) : 0,
             LastRecordedTick = entries.Count > 0 ? entries.Max(e => e.RecordedAtTick) : 0,
             BuildingSummaries = buildingSummaries,

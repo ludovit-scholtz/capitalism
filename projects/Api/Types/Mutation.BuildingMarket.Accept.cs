@@ -156,6 +156,7 @@ public sealed partial class Mutation
         var sellerNetProceeds = salePrice;
         BankAccount? lenderDebtCreditedAccount = null;
         decimal debtPaidInLoanCurrency = 0m;
+        decimal settledPenalty = 0m;
         // These are populated inside the collateral-loan block and reused when we write the settlement ledger rows.
         decimal debtPaidFromSale = 0m;
         string? debtCurrencyCode = null;
@@ -236,6 +237,7 @@ public sealed partial class Mutation
                 lenderDebtCreditedAccount.ConcurrencyToken = Guid.NewGuid();
             }
 
+            settledPenalty = collateralLoan.AccumulatedPenalty;
             collateralLoan.RemainingPrincipal = Math.Max(0m, collateralLoan.RemainingPrincipal - debtPaidInLoanCurrency);
             collateralLoan.CollateralBuildingId = null;
             collateralLoan.ConcurrencyToken = Guid.NewGuid();
@@ -386,7 +388,7 @@ public sealed partial class Mutation
 
         if (debtPaidInLoanCurrency > 0m)
         {
-            db.LedgerEntries.Add(new LedgerEntry
+            LoanSettlementLedger.Add(db.LedgerEntries, new LedgerEntry
             {
                 Id = Guid.NewGuid(),
                 CompanyId = sellerCompany.Id,
@@ -397,9 +399,9 @@ public sealed partial class Mutation
                 Amount = GetSellerDebtSettlementLedgerAmount(usesForcedSaleFx, debtPaidFromSale, debtPaidInLoanCurrency),
                 RecordedAtTick = currentTick,
                 RecordedAtUtc = nowUtc,
-            });
+            }, settledPenalty, debtPaidInLoanCurrency);
 
-            db.LedgerEntries.Add(new LedgerEntry
+            LoanSettlementLedger.Add(db.LedgerEntries, new LedgerEntry
             {
                 Id = Guid.NewGuid(),
                 CompanyId = collateralLoan!.LenderCompanyId,
@@ -410,7 +412,7 @@ public sealed partial class Mutation
                 Amount = debtPaidInLoanCurrency,
                 RecordedAtTick = currentTick,
                 RecordedAtUtc = nowUtc,
-            });
+            }, settledPenalty, debtPaidInLoanCurrency);
         }
 
         // Ledger: seller (income)

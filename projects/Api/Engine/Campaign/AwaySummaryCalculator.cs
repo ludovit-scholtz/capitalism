@@ -55,7 +55,8 @@ public static class AwaySummaryCalculator
         {
             if (RevenueCategories.Contains(row.Category)) revenue += row.AmountUsd;
             else if (CostCategories.Contains(row.Category)) costs += row.AmountUsd;
-            else if (row.Category == LedgerCategory.LoanRepaymentPrincipal) loanPayments++;
+            // Only money paid out: repayments received, and debt a foreclosure settled without cash, are not payments.
+            else if (row.Category == LedgerCategory.LoanRepaymentPrincipal && row.AmountUsd < 0m) loanPayments++;
         }
 
         return new AwaySummaryTotals(revenue, costs, revenue + costs, loanPayments);
