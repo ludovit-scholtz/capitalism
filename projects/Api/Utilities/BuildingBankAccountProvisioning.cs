@@ -65,6 +65,8 @@ public static class BuildingBankAccountProvisioning
 
         var trackedAccount = db.BankAccounts.Local.FirstOrDefault(
             account => account.CompanyId == companyId
+                && account.ClosedAtUtc == null
+                && !account.IsBankDeposit
                 && string.Equals(account.CurrencyCode, normalizedCurrencyCode, StringComparison.OrdinalIgnoreCase));
 
         if (trackedAccount is not null)
@@ -78,7 +80,10 @@ public static class BuildingBankAccountProvisioning
         {
             var companyAccountsInCurrency = await db.BankAccounts
                 .AsNoTracking()
+                // Never a closed account or a bank deposit: what comes back is charged and paid into.
                 .Where(account => account.CompanyId.HasValue
+                    && account.ClosedAtUtc == null
+                    && (account.BankBuildingId == null || (account.DepositedAtTick == null && !account.IsBaseCapitalDeposit))
                     && account.CurrencyCode != null
                     && account.CurrencyCode.ToUpper() == normalizedCurrencyCode)
                 .OrderBy(account => account.CreatedAtUtc)
@@ -88,7 +93,9 @@ public static class BuildingBankAccountProvisioning
         else
         {
             existingAccount = await db.BankAccounts.FirstOrDefaultAsync(
-                account => account.CompanyId == companyId && account.CurrencyCode == normalizedCurrencyCode,
+                account => account.CompanyId == companyId && account.CurrencyCode == normalizedCurrencyCode
+                    && account.ClosedAtUtc == null
+                    && (account.BankBuildingId == null || (account.DepositedAtTick == null && !account.IsBaseCapitalDeposit)),
                 cancellationToken);
         }
 

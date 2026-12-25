@@ -96,7 +96,18 @@ public sealed class PersonalBankAccountPostgresTests
                 Id = Guid.NewGuid(), CompanyId = company.Id, CityId = city.Id, Type = BuildingType.Factory, Name = "Plant",
                 BankAccountId = treasury.Id, BuiltAtUtc = DateTime.UtcNow,
             };
-            seed.AddRange(player, company, city, wallet, treasury, building);
+            // Older rows that must be passed over: the company's base capital and a closed account.
+            var deposit = Account(player.Id, building.Id, 100m);
+            deposit.PlayerId = null;
+            deposit.CompanyId = company.Id;
+            deposit.IsBaseCapitalDeposit = true;
+            deposit.CreatedAtUtc = DateTime.UtcNow.AddDays(-2);
+            var closed = Account(player.Id, null, 100m);
+            closed.PlayerId = null;
+            closed.CompanyId = company.Id;
+            closed.ClosedAtUtc = DateTime.UtcNow;
+            closed.CreatedAtUtc = DateTime.UtcNow.AddDays(-2);
+            seed.AddRange(player, company, city, wallet, treasury, building, deposit, closed);
             await seed.SaveChangesAsync();
 
             async Task DebitAsync(Func<AppDbContext, Task<BankAccount>> find)
