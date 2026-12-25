@@ -171,13 +171,12 @@ public sealed partial class Mutation
                     .Build());
         }
 
-        // Money put back into a sold bank's old capital account could be taken out again, lowering the total each time.
-        if (toAccount.IsBaseCapitalDeposit
-            && !await db.Buildings.AnyAsync(b => b.Id == toAccount.BankBuildingId && b.CompanyId == toAccount.CompanyId))
+        // Capital is paid in once, when the bank opens. Money added later could be counted out of the total again after a sale.
+        if (toAccount.IsBaseCapitalDeposit)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage("Money cannot be added to the capital account of a bank you have sold.")
+                    .SetMessage("Money cannot be added to a bank's capital account.")
                     .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
                     .Build());
         }
