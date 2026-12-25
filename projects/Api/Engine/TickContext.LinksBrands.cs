@@ -33,30 +33,9 @@ public sealed partial class TickContext
 
     /// <summary>Returns units that push resources INTO this unit (incoming links).</summary>
     public List<BuildingUnit> GetIncomingLinkedUnits(BuildingUnit unit)
-    {
-        if (!UnitsByBuildingPosition.TryGetValue(unit.BuildingId, out var posMap))
-            return [];
-
-        var incoming = new List<BuildingUnit>();
-        if (posMap.TryGetValue((unit.GridX - 1, unit.GridY), out var left) && left.LinkRight)
-            incoming.Add(left);
-        if (posMap.TryGetValue((unit.GridX + 1, unit.GridY), out var right) && right.LinkLeft)
-            incoming.Add(right);
-        if (posMap.TryGetValue((unit.GridX, unit.GridY - 1), out var up) && up.LinkDown)
-            incoming.Add(up);
-        if (posMap.TryGetValue((unit.GridX, unit.GridY + 1), out var down) && down.LinkUp)
-            incoming.Add(down);
-        if (posMap.TryGetValue((unit.GridX - 1, unit.GridY - 1), out var upLeft) && upLeft.LinkDownRight)
-            incoming.Add(upLeft);
-        if (posMap.TryGetValue((unit.GridX + 1, unit.GridY - 1), out var upRight) && upRight.LinkDownLeft)
-            incoming.Add(upRight);
-        if (posMap.TryGetValue((unit.GridX - 1, unit.GridY + 1), out var downLeft) && downLeft.LinkUpRight)
-            incoming.Add(downLeft);
-        if (posMap.TryGetValue((unit.GridX + 1, unit.GridY + 1), out var downRight) && downRight.LinkUpLeft)
-            incoming.Add(downRight);
-
-        return incoming;
-    }
+        => UnitsByBuildingPosition.TryGetValue(unit.BuildingId, out var posMap)
+            ? UnitLinks.Incoming(unit, posMap)
+            : [];
 
     /// <summary>Finds the best matching brand for a company and product.</summary>
     public Brand? FindBrand(Guid companyId, Guid? productTypeId, string? industry)

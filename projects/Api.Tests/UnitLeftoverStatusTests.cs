@@ -1,0 +1,81 @@
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+/// <summary>A remainder too small to use must not hide that a unit has run out.</summary>
+public sealed class UnitLeftoverStatusTests
+{
+    [Fact]
+    public async Task LeftoversSmallerThanABatch_ReadAsMissing_AndLinkedInputsCount()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var register = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: RegisterInput!) { register(input: $input) { token player { id } } }",
+            new { input = new { email = "leftover@example.com", displayName = "Left", password = "TestPass123!" } });
+        var payload = register.GetProperty("data").GetProperty("register");
+        var token = payload.GetProperty("token").GetString()!;
+        var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
+
+        Guid buildingId, scrapsId, fedByLinkId, sellerId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var city = await db.Cities.FirstAsync(c => c.Name == "Bratislava");
+            var recipe = await db.ProductRecipes.Where(r => r.ResourceTypeId != null)
+                .OrderBy(r => r.ProductTypeId).FirstAsync();
+            var ingredients = await db.ProductRecipes.Where(r => r.ProductTypeId == recipe.ProductTypeId).ToListAsync();
+            var company = new Company { Id = Guid.NewGuid(), PlayerId = playerId, Name = "Left Co", FoundedAtUtc = DateTime.UtcNow };
+            var building = new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = company.Id, CityId = city.Id, Type = BuildingType.Factory, Name = "Plant",
+                BuiltAtUtc = DateTime.UtcNow,
+            };
+            BuildingUnit Unit(string type, int x, int y, Guid? productId = null) => new()
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, UnitType = type, GridX = x, GridY = y, ProductTypeId = productId, Level = 1,
+            };
+            var scraps = Unit(UnitType.Manufacturing, 0, 0, recipe.ProductTypeId);
+            var fedByLink = Unit(UnitType.Manufacturing, 1, 2, recipe.ProductTypeId);
+            var storage = Unit(UnitType.Storage, 0, 2);
+            storage.LinkRight = true;
+            var seller = Unit(UnitType.B2BSales, 3, 3, recipe.ProductTypeId);
+            db.AddRange(company, building, scraps, fedByLink, storage, seller);
+            foreach (var ingredient in ingredients)
+            {
+                void Stock(BuildingUnit unit, decimal quantity) => db.Inventories.Add(new Inventory
+                {
+                    Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = unit.Id,
+                    ResourceTypeId = ingredient.ResourceTypeId, ProductTypeId = ingredient.InputProductTypeId, Quantity = quantity,
+                });
+                Stock(scraps, ingredient.Quantity / 2m);
+                Stock(storage, ingredient.Quantity);
+            }
+
+            db.Inventories.Add(new Inventory
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = seller.Id, ProductTypeId = recipe.ProductTypeId,
+                Quantity = 0.4m,
+            });
+            await db.SaveChangesAsync();
+            (buildingId, scrapsId, fedByLinkId, sellerId) = (building.Id, scraps.Id, fedByLink.Id, seller.Id);
+        }
+
+        var result = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "query($id: UUID!) { buildingUnitOperationalStatuses(buildingId: $id) { buildingUnitId blockedCode } }",
+            new { id = buildingId },
+            token);
+        var codes = result.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("buildingUnitId").GetGuid(), s => s.GetProperty("blockedCode").GetString());
+
+        Assert.Equal("NO_INPUTS", codes[scrapsId]);
+        Assert.Null(codes[fedByLinkId]);
+        Assert.Equal("NO_INVENTORY", codes[sellerId]);
+    }
+}

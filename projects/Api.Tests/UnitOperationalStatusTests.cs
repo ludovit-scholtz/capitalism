@@ -86,6 +86,11 @@ public sealed class UnitOperationalStatusTests
             Moved(toppedUp, 98, inflow: 10m);
             // Fed a trickle that sells as it arrives.
             for (var tick = 81; tick <= 100; tick++) Moved(starvedShelf, tick, inflow: 0.15m, outflow: 0.15m);
+            db.PublicSalesRecords.Add(new PublicSalesRecord
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = starvedShelf.Id, CompanyId = company.Id,
+                CityId = city.Id, ProductTypeId = product.Id, Tick = 100, QuantitySold = 0.15m,
+            });
             await db.SaveChangesAsync();
             (await db.GameStates.SingleAsync()).CurrentTick = 97;
             db.Add(justPlaced);
@@ -113,7 +118,7 @@ public sealed class UnitOperationalStatusTests
         Assert.Equal(1, statuses[slowId].Idle); // slow sales count until the last whole unit is gone
         Assert.Equal(("NO_INVENTORY", 3), statuses[newId]); // not two days old
         Assert.Equal(("NO_DEMAND", 0), statuses[restockedId]); // the empty spell is not a lack of demand
-        Assert.Equal(("NO_INVENTORY", 48), statuses[starvedShelfId]);
+        Assert.Equal((null, 0), statuses[starvedShelfId]); // sells what arrives, so not out of stock
         Assert.Equal(("NO_DEMAND", 40), statuses[toppedUpId]);
 
         // While the building is suspended, nothing has been idle for a reason the player could act on.

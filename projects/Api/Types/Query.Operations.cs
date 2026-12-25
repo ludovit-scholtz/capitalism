@@ -152,6 +152,7 @@ public sealed partial class Query
             .Select(planned => (planned.GridX, planned.GridY))
             .ToHashSet();
 
+        var unitsWithInputs = await LoadUnitsWithABatchOfInputsAsync(db, units);
         var result = new List<BuildingUnitOperationalStatus>();
 
         foreach (var unit in units)
@@ -165,8 +166,9 @@ public sealed partial class Query
 
             var status = DeriveUnitOperationalStatus(
                 unit, inventoryTotal, capacity, fillRatio, recentInflow,
-                recent.Sum(h => h.Consumed), recent.Sum(h => h.Produced),
+                recent.Sum(h => h.Produced),
                 recentSales.GetValueOrDefault(unit.Id),
+                unitsWithInputs.Contains(unit.Id),
                 GetIdleTicks(unit, inventoryTotal, history, currentTick));
 
             // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
@@ -226,9 +228,9 @@ public sealed partial class Query
         decimal capacity,
         decimal fillRatio,
         decimal recentInflow,
-        decimal recentConsumed,
         decimal recentProduced,
         decimal recentSold,
+        bool hasABatchOfInputs,
         int idleTicks)
     {
         var s = new BuildingUnitOperationalStatus { BuildingUnitId = unit.Id, IdleTicks = idleTicks };
@@ -277,11 +279,11 @@ public sealed partial class Query
                 {
                     s.Status = "ACTIVE";
                 }
-                else if (inventoryTotal <= 0m && recentConsumed <= 0m)
+                else if (!hasABatchOfInputs)
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INPUTS";
-                    s.BlockedReason = "No raw materials available. Ensure purchase units are linked to this manufacturing unit and are acquiring inputs from the exchange.";
+                    s.BlockedReason = "Not enough inputs for one batch. Ensure purchase units are linked to this manufacturing unit and are acquiring inputs from the exchange.";
                 }
                 else
                 {
@@ -313,7 +315,7 @@ public sealed partial class Query
                     s.BlockedCode = "UNCONFIGURED";
                     s.BlockedReason = "This B2B sales unit is not configured with a product or resource type.";
                 }
-                else if (inventoryTotal <= 0m)
+                else if (IsSoldOut(inventoryTotal) && recentInflow + recentProduced <= 0m)
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";
@@ -336,7 +338,8 @@ public sealed partial class Query
                     s.BlockedCode = "UNCONFIGURED";
                     s.BlockedReason = "This public sales unit is not configured with a product or resource type.";
                 }
-                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m)
+                // A shelf fed less than a unit in the window is not out of stock while it sells what arrives.
+                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m && (recentInflow <= 0m || recentSold <= 0m))
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";
