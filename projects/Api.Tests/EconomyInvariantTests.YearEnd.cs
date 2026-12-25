@@ -86,8 +86,9 @@ public sealed partial class EconomyInvariantTests
             var sales = await db.PersonTradeRecords.AsNoTracking().Where(t => t.Direction == TradeDirection.Sell).ToListAsync();
             foreach (var sale in sales)
             {
-                personalTax[(sale.PlayerId, PersonalBankAccountService.SettlementCurrencyCode)] =
-                    -decimal.Round(sale.TotalValue * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
+                var key = (sale.PlayerId, PersonalBankAccountService.SettlementCurrencyCode);
+                personalTax[key] = personalTax.GetValueOrDefault(key)
+                    - decimal.Round(sale.TotalValue * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
             }
         }
 
