@@ -1,6 +1,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { GraphQLError, gqlRequest } from '@/lib/graphql'
+import { gqlRequest } from '@/lib/graphql'
+import { shareTradeErrorMessage } from '@/lib/shareTradeError'
 import { useAuthStore } from '@/stores/auth'
 import { useTickRefresh } from '@/composables/useTickRefresh'
 import { useGameStateStore } from '@/stores/gameState'
@@ -431,11 +432,7 @@ export function useStockExchange() {
       }
       await Promise.all([loadData(true), auth.fetchMe()])
     } catch (reason: unknown) {
-      if (reason instanceof GraphQLError && reason.code === 'INVALID_CLIENT_OVERRIDE') {
-        errorByCompany.value[companyId] = t('stockExchange.actionFailed')
-      } else {
-        errorByCompany.value[companyId] = reason instanceof Error ? reason.message : t('stockExchange.actionFailed')
-      }
+      errorByCompany.value[companyId] = shareTradeErrorMessage(reason, t)
     } finally { actionLoadingKey.value = null }
   }
 

@@ -306,6 +306,18 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        // Shares offered in open sell orders stay with the order, or the same shares could be sold twice.
+        var offeredShares = await StockLimitOrderMatchingService.GetReservedSellSharesAsync(
+            db, targetCompany.Id, holding.OwnerPlayerId, holding.OwnerCompanyId);
+        if (holding.ShareCount - offeredShares < shareCount)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage($"{offeredShares} of your shares are offered in open sell orders. Cancel an order or sell fewer shares.")
+                    .SetCode("SHARES_RESERVED")
+                    .Build());
+        }
+
         var sharePrice = sharePrices.GetValueOrDefault(targetCompany.Id);
         var bidPrice = SharePriceCalculator.ComputeBidPrice(sharePrice);
         var totalValue = decimal.Round(bidPrice * shareCount, 4, MidpointRounding.AwayFromZero);
