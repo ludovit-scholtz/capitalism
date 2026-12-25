@@ -12,13 +12,15 @@ public sealed partial class Query
 
     private const int HealthyUnitMaxIdleTicks = 5;
 
-    private sealed record UnitMovement(Guid UnitId, long Tick, decimal Inflow, decimal Outflow, decimal Consumed, decimal Produced);
+    private sealed record UnitMovement(Guid UnitId, long Tick, decimal Inflow, decimal Outflow, decimal Produced);
 
     /// <summary>Sales take a share of the remaining stock, so an emptied shelf keeps a remainder below one unit.</summary>
     private static bool IsSoldOut(decimal stock) => stock < 1m;
 
     /// <summary>The least that must arrive or sell within the status window to count as supply rather than leftovers.</summary>
     private const decimal SteadyTrickle = 0.1m;
+
+    private const int StatusWindowTicks = 5;
 
     private static readonly HashSet<string?> IdleProblemCodes = ["NO_INVENTORY", "NO_INPUTS", "NO_DEMAND", "UNCONFIGURED"];
 
@@ -47,14 +49,20 @@ public sealed partial class Query
         foreach (var movement in history.OrderByDescending(h => h.Tick))
         {
             held += movement.Outflow - movement.Inflow; // what the shelf held before this tick
-            // A steady trickle sold as it arrived was supply too.
-            if (held >= 1m || movement.Inflow >= 1m || (movement.Inflow >= SteadyTrickle && movement.Outflow >= SteadyTrickle))
+            // A steady trickle sold as it arrived was supply too, judged over the same window as the status.
+            if (held >= 1m || movement.Inflow >= 1m || (movement.Inflow > 0m && WasTrickleFed(history, movement.Tick)))
             {
                 return movement.Tick;
             }
         }
 
         return null;
+    }
+
+    private static bool WasTrickleFed(List<UnitMovement> history, long tick)
+    {
+        var window = history.Where(h => h.Tick <= tick && h.Tick > tick - StatusWindowTicks).ToList();
+        return window.Sum(h => h.Inflow) >= SteadyTrickle && window.Sum(h => h.Outflow) >= SteadyTrickle;
     }
 
     /// <summary>

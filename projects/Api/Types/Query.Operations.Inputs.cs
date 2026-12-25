@@ -12,7 +12,7 @@ public sealed partial class Query
     /// the units linked into them, as the tick does. A remainder smaller than a batch is as good as nothing.
     /// </summary>
     private static async Task<HashSet<Guid>> LoadUnitsWithABatchOfInputsAsync(
-        AppDbContext db, Building building, List<BuildingUnit> units, HashSet<(int, int)> underUpgrade)
+        AppDbContext db, Building building, List<BuildingUnit> units, HashSet<(int, int)> underUpgrade, bool stopped)
     {
         var factories = units.Where(u => u.UnitType == UnitType.Manufacturing && u.ProductTypeId.HasValue).ToList();
         if (factories.Count == 0)
@@ -66,7 +66,8 @@ public sealed partial class Query
 
             ready.Add(factory.Id);
 
-            if (underUpgrade.Contains((factory.GridX, factory.GridY)))
+            // A stopped building consumes nothing.
+            if (stopped || underUpgrade.Contains((factory.GridX, factory.GridY)))
             {
                 continue;
             }

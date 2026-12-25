@@ -92,7 +92,7 @@ public sealed partial class Query
         // Statuses are judged on the last 5 ticks; how long a unit has been idle needs a longer look back.
         var gameState = await db.GameStates.AsNoTracking().FirstOrDefaultDeterministicAsync();
         var currentTick = gameState?.CurrentTick ?? 0L;
-        var windowStart = Math.Max(0L, currentTick - 4L);
+        var windowStart = Math.Max(0L, currentTick - (StatusWindowTicks - 1L));
         var idleWindowStart = Math.Max(0L, currentTick - (MaxReportedIdleTicks - 1L));
 
         var historyByUnit = (await db.BuildingUnitResourceHistories
@@ -105,11 +105,10 @@ public sealed partial class Query
                     g.Key.Tick,
                     Inflow = g.Sum(h => h.InflowQuantity),
                     Outflow = g.Sum(h => h.OutflowQuantity),
-                    Consumed = g.Sum(h => h.ConsumedQuantity),
                     Produced = g.Sum(h => h.ProducedQuantity),
                 })
                 .ToListAsync())
-            .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.Inflow, h.Outflow, h.Consumed, h.Produced))
+            .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.Inflow, h.Outflow, h.Produced))
             .ToLookup(h => h.UnitId);
 
         // Load recent public sales for PUBLIC_SALES units.
@@ -152,7 +151,7 @@ public sealed partial class Query
             .Select(planned => (planned.GridX, planned.GridY))
             .ToHashSet();
 
-        var unitsWithInputs = await LoadUnitsWithABatchOfInputsAsync(db, building, units, rebuilding);
+        var unitsWithInputs = await LoadUnitsWithABatchOfInputsAsync(db, building, units, rebuilding, stopped);
         var result = new List<BuildingUnitOperationalStatus>();
 
         foreach (var unit in units)

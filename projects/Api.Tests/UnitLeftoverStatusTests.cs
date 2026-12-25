@@ -57,11 +57,15 @@ public sealed class UnitLeftoverStatusTests
             var paused = Unit(UnitType.PublicSales, 3, 2, recipe.ProductTypeId);
             paused.ConfiguredAtTick = 1;
             db.Add(paused);
-            db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+            // Each delivery alone is below the trickle threshold; together they are not.
+            for (var earlier = tick - 15; earlier <= tick - 6; earlier++)
             {
-                Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = paused.Id, ProductTypeId = recipe.ProductTypeId,
-                Tick = tick - 6, InflowQuantity = 0.15m, OutflowQuantity = 0.15m,
-            });
+                db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
+                {
+                    Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = paused.Id, ProductTypeId = recipe.ProductTypeId,
+                    Tick = earlier, InflowQuantity = 0.05m, OutflowQuantity = 0.05m,
+                });
+            }
             void Delivered(BuildingUnit unit, decimal quantity) => db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
             {
                 Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = unit.Id, ProductTypeId = recipe.ProductTypeId,
