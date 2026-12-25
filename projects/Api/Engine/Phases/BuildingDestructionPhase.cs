@@ -155,7 +155,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 lenderAccount.Balance += debtPayoutInLoanCurrency;
                 lenderAccount.ConcurrencyToken = Guid.NewGuid();
 
-                context.Db.LedgerEntries.Add(new LedgerEntry
+                LoanSettlementLedger.Add(context.Db.LedgerEntries, new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = lenderCompany.Id,
@@ -166,7 +166,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
                     Amount = debtPayoutInLoanCurrency,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
-                });
+                }, loan.AccumulatedPenalty, debtPayoutInLoanCurrency);
             }
 
             // Credit any surplus back to the borrower's company bank accounts.

@@ -35,6 +35,19 @@ public static class LedgerCalculator
         LedgerCategory.BankAccountTransferIn, LedgerCategory.BankAccountTransferOut,
         LedgerCategory.LoanOrigination, LedgerCategory.LoanRepaymentPrincipal,
         LedgerCategory.FounderContribution, LedgerCategory.IpoRaise, LedgerCategory.MergerBalance,
+        LedgerCategory.ForexSwapIn, LedgerCategory.ForexSwapOut,
+    ];
+
+    /// <summary>
+    /// Everything left out when judging whether a company earns money: besides <see cref="MoneyMovements"/>, buying
+    /// and selling buildings, upgrades and shares, which turn cash into an asset or back.
+    /// </summary>
+    public static readonly string[] NotOperatingProfit =
+    [
+        .. MoneyMovements,
+        LedgerCategory.PropertyPurchase, LedgerCategory.ConstructionCost, LedgerCategory.UnitUpgrade,
+        LedgerCategory.BuildingAcquisition, LedgerCategory.BuildingSale,
+        LedgerCategory.StockPurchase, LedgerCategory.StockSale,
     ];
 
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)

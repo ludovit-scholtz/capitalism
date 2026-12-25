@@ -285,7 +285,7 @@ public sealed partial class Mutation
         var windowStart = currentTick - ProfitabilityWindowTicks;
         var netIncome = await db.LedgerEntries
             .Where(e => e.CompanyId == firstCompany.Id && e.RecordedAtTick >= windowStart
-                && !LedgerCalculator.MoneyMovements.Contains(e.Category))
+                && !LedgerCalculator.NotOperatingProfit.Contains(e.Category))
             .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
 
         if (netIncome <= 0m)

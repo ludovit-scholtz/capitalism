@@ -12,6 +12,42 @@ namespace Api.Tests;
 public sealed partial class StartAdditionalCompanyTests
 {
     /// <summary>Money a company borrowed, raised or was given is not profit, however much of it arrived.</summary>
+    /// <summary>Buying a building, with a loan or not, is not a loss: a company that earns money stays profitable.</summary>
+    [Fact]
+    public async Task StartAdditionalCompany_AfterBuyingProperty_StillCountsAsProfitable()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var token = await RegisterAsync(client, "investor@test.com");
+        var companyId = await SeedCompanyAsync(factory, await GetPlayerIdAsync(client, token), ageTicks: 10_000);
+        await SeedProfitableLedgerAsync(factory, companyId);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tick = await db.GameStates.Select(g => g.CurrentTick).FirstAsync();
+            foreach (var (category, amount) in new[]
+                     {
+                         (LedgerCategory.LoanOrigination, 500_000m), (LedgerCategory.PropertyPurchase, -500_000m),
+                     })
+            {
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(), CompanyId = companyId, Category = category, Description = category,
+                    Amount = amount, RecordedAtTick = tick, RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var result = await ExecuteAsync(client,
+            PrerequisitesQuery, token: token);
+
+        var prerequisites = result.GetProperty("data").GetProperty("additionalCompanyPrerequisites");
+        Assert.Equal(50_000m, prerequisites.GetProperty("netIncomeInWindow").GetDecimal());
+        Assert.True(prerequisites.GetProperty("profitabilityRequirementMet").GetBoolean());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(LedgerCategory.LoanOrigination)]

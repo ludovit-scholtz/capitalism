@@ -452,7 +452,7 @@ public sealed partial class Query
             var windowStart = currentTick - Mutation.ProfitabilityWindowTicksConst;
             netIncomeInWindow = await db.LedgerEntries
                 .Where(e => e.CompanyId == firstCompany.Id && e.RecordedAtTick >= windowStart
-                    && !LedgerCalculator.MoneyMovements.Contains(e.Category))
+                    && !LedgerCalculator.NotOperatingProfit.Contains(e.Category))
                 .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
             profitabilityRequirementMet = netIncomeInWindow > 0m;
         }
