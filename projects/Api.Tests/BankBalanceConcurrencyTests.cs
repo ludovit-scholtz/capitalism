@@ -89,4 +89,66 @@ public sealed class BankBalanceConcurrencyTests
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => BalanceMergingSave.SaveAsync(tick, CancellationToken.None));
         Assert.Equal(0m, (await ReadAsync(id)).Balance);
     }
+
+    private async Task<Guid> SeedBankAsync()
+    {
+        await using var db = new AppDbContext(_options);
+        var bank = new Building { Id = Guid.NewGuid(), Name = "Bank", Type = BuildingType.Bank, TotalDeposits = 100m };
+        db.Buildings.Add(bank);
+        await db.SaveChangesAsync();
+        return bank.Id;
+    }
+
+    /// <summary>A sale when a buyer is given, otherwise a change that keeps the owner, such as a pledge.</summary>
+    private async Task ChangeBankAsync(Guid bankId, Guid? buyerId = null)
+    {
+        await using var db = new AppDbContext(_options);
+        var bank = await db.Buildings.SingleAsync(building => building.Id == bankId);
+        (bank.CompanyId, bank.ConcurrencyToken, bank.TotalDeposits) = (buyerId ?? bank.CompanyId, Guid.NewGuid(), 140m);
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task TickSave_AddsItsChangeToABankPledgedMeanwhile()
+    {
+        var bankId = await SeedBankAsync();
+        await using var tick = new AppDbContext(_options);
+        var held = await tick.Buildings.SingleAsync(building => building.Id == bankId);
+        await ChangeBankAsync(bankId);
+
+        held.TotalDeposits += 3m;
+        held.CentralBankDebt += 2m;
+        await BalanceMergingSave.SaveAsync(tick, CancellationToken.None);
+
+        await using var db = new AppDbContext(_options);
+        var bank = await db.Buildings.AsNoTracking().SingleAsync(building => building.Id == bankId);
+        Assert.Equal((143m, 2m), (bank.TotalDeposits, bank.CentralBankDebt));
+    }
+
+    [Fact]
+    public async Task TickSave_DoesNotMoveOneOwnersResultToTheBuyer()
+    {
+        var bankId = await SeedBankAsync();
+        await using var tick = new AppDbContext(_options);
+        var held = await tick.Buildings.SingleAsync(building => building.Id == bankId);
+        await ChangeBankAsync(bankId, Guid.NewGuid());
+
+        held.CentralBankDebt -= 2m;
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => BalanceMergingSave.SaveAsync(tick, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TickSave_DoesNotMergeOtherChangesToABuilding()
+    {
+        var bankId = await SeedBankAsync();
+        await using var tick = new AppDbContext(_options);
+        var held = await tick.Buildings.SingleAsync(building => building.Id == bankId);
+        await ChangeBankAsync(bankId);
+
+        held.TotalDeposits += 3m;
+        held.Name = "Renamed by the tick";
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => BalanceMergingSave.SaveAsync(tick, CancellationToken.None));
+    }
 }

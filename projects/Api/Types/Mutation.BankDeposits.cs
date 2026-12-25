@@ -102,6 +102,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
+        // The tick adds interest to the bank's deposit total, so wait for it before reading that total.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
         var bank = await objectAuthorization.RequireOwnedAsync(

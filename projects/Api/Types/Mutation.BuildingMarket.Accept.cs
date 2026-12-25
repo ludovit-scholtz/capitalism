@@ -23,6 +23,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
+        // A running tick charges a bank's owner; the bank must not change hands until the tick has saved.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
         var offer = await db.BuildingSaleOffers
@@ -39,10 +41,7 @@ public sealed partial class Mutation
         if (offer is null)
         {
             throw objectAuthorization.Deny(
-                userId,
-                "building_sale_offer",
-                input.OfferId,
-                ObjectAuthorizationService.NotFoundReason);
+                userId, "building_sale_offer", input.OfferId, ObjectAuthorizationService.NotFoundReason);
         }
 
         var sellerCompany = offer.Building.Company;

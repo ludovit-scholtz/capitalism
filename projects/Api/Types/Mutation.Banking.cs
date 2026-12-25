@@ -62,6 +62,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
+        // The tick adds interest to the bank's deposit total, so wait for it before reading that total.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var depositorCompany = default(Company);
         var depositorPlayer = default(Player);
@@ -130,7 +132,7 @@ public sealed partial class Mutation
                 bank.DepositInterestRatePercent = 3m;   // 3% deposit rate
                 bank.LendingInterestRatePercent = 8m;   // 8% lending rate
 
-                bank.TotalDeposits = baseCapitalRequirement;
+                // The amount is counted into the total deposits below, once.
                 bank.BaseCapitalDeposited = true;
             }
             else
