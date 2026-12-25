@@ -155,7 +155,7 @@ public sealed partial class Mutation
             throw new GraphQLException(
                 ErrorBuilder.New()
                     .SetMessage(isCompanyDepositor
-                        ? "You already have an active bank account in this bank. Use forex transfer to fund it."
+                        ? "You already have an active bank account in this bank. Top up that account instead."
                         : "You already have an active bank account in this bank.")
                     .SetCode("ACCOUNT_ALREADY_EXISTS")
                     .Build());

@@ -182,6 +182,15 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (account.ClosedAtUtc.HasValue || account.IsBankDeposit)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("A building cannot use a closed account or a bank deposit.")
+                    .SetCode(account.IsBankDeposit ? "DEPOSIT_ACCOUNT" : "ACCOUNT_CLOSED")
+                    .Build());
+        }
+
         building.BankAccountId = account.Id;
         building.BankAccount = account;
 
