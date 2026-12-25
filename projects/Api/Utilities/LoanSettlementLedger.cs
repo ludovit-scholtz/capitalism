@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Api.Utilities;
 
 /// <summary>
-/// Statement rows for a loan settled out of a forced sale or foreclosure. Late-payment penalties sit inside the
+/// Statement rows for a loan settled out of a forced sale. Late-payment penalties sit inside the
 /// remaining principal, but unlike principal they are the borrower's expense and the lender's income.
 /// </summary>
 public static class LoanSettlementLedger

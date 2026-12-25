@@ -155,7 +155,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 lenderAccount.Balance += debtPayoutInLoanCurrency;
                 lenderAccount.ConcurrencyToken = Guid.NewGuid();
 
-                LoanSettlementLedger.Add(context.Db.LedgerEntries, new LedgerEntry
+                context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = lenderCompany.Id,
@@ -166,7 +166,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
                     Amount = debtPayoutInLoanCurrency,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
-                }, loan.AccumulatedPenalty, debtPayoutInLoanCurrency);
+                });
             }
 
             // Credit any surplus back to the borrower's company bank accounts.
@@ -213,7 +213,6 @@ public sealed class BuildingDestructionPhase : ITickPhase
 
             // Clear the collateral reference on the loan so we don't reprocess.
             loan.RemainingPrincipal = Math.Max(0m, debtOutstandingLoanCurrency - debtPayoutInLoanCurrency);
-            loan.AccumulatedPenalty = Math.Max(0m, loan.AccumulatedPenalty - debtPayoutInLoanCurrency);
             loan.CollateralBuildingId = null;
             loan.ConcurrencyToken = Guid.NewGuid();
             if (loan.RemainingPrincipal <= 0m)
