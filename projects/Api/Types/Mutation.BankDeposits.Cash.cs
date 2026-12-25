@@ -65,7 +65,10 @@ public sealed partial class Mutation
             return;
         }
 
-        var bankAccounts = await LoadActiveCompanyBankAccountsAsync(db, bank.CompanyId, cancellationToken);
+        // Money the bank company has deposited elsewhere is not cash: that bank would not learn it was spent.
+        var bankAccounts = (await LoadActiveCompanyBankAccountsAsync(db, bank.CompanyId, cancellationToken))
+            .Where(account => !IsCustomerDeposit(account))
+            .ToList();
         // Only cash in the deposit's currency can be paid out; the central bank covers the rest.
         var actualBankPay = Math.Min(amount, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)));
         var centralBankCoverage = amount - actualBankPay;

@@ -65,6 +65,10 @@ public sealed partial class EconomyInvariantTests
                 .ToListAsync();
             owned.ForEach(account => account.Balance = 0m);
             owned[0].Balance = bankCashBeforeTransferOut;
+            // The bank company's own deposit elsewhere is not cash it can pay with.
+            var elsewhere = NewAccount(bankOwner.CompanyId, world.CityCurrency, 100_000m);
+            (elsewhere.BankBuildingId, elsewhere.DepositedAtTick) = (Guid.NewGuid(), 0);
+            db.BankAccounts.Add(elsewhere);
             await db.SaveChangesAsync();
         }
 
@@ -78,10 +82,20 @@ public sealed partial class EconomyInvariantTests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var bank = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == world.BankBuildingId);
             Assert.Equal(bankCashBeforeTransferOut == 0 ? 25_000m : 0m, bank.CentralBankDebt);
+            Assert.Equal(100_000m, (await db.BankAccounts.AsNoTracking()
+                .SingleAsync(a => a.CompanyId == bankOwner.CompanyId && a.DepositedAtTick != null)).Balance);
         }
 
         await AssertInvariantsAsync(factory, baseline, 916, 2);
         await AssertEachAccountMatchesItsRowsAsync(factory, books);
+
+        // Two transfers that the deposit can only cover once: one wins, the bank pays once.
+        var competing = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => TestHelpers.ExecuteGraphQlAsync(
+            client, TransferMutation,
+            new { input = new { fromBankAccountId = depositId, toBankAccountId = depositor.AccountA, amount = 30_000m } }, depositor.Token)));
+        Assert.Single(competing, result => DescribeError(result) is null);
+        Assert.Equal(totalBefore - 45_000m, await TotalDepositsAsync(factory, world.BankBuildingId));
+        await AssertInvariantsAsync(factory, baseline, 916, 3);
     }
 
     [Fact]
