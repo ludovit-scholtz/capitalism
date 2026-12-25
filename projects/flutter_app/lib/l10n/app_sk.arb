@@ -52,5 +52,6 @@
   "chatHiddenFromOthers": "Túto správu vidíte iba vy",
   "chatCharCounter": "{count}/{max}",
   "chatSignInRequired": "Pre chat sa prihláste.",
-  "chatUnreadBadge": "{count} neprečítaných správ v chate"
+  "chatUnreadBadge": "{count} neprečítaných správ v chate",
+  "stockSharesReserved": "Časť týchto akcií ponúkate v otvorených predajných príkazoch. Zrušte príkaz alebo predajte menej akcií."
 }

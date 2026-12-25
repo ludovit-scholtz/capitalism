@@ -103,7 +103,7 @@
   "projects/frontend/src/components/profile/RankHistoryChart.vue": 585,
   "projects/frontend/src/components/stock/StockMarketListingRow.vue": 1339,
   "projects/frontend/src/composables/useBuildingDetail.ts": 4688,
-  "projects/frontend/src/composables/useStockExchange.ts": 620,
+  "projects/frontend/src/composables/useStockExchange.ts": 617,
   "projects/frontend/src/lib/__tests__/globalExchange.test.ts": 875,
   "projects/frontend/src/lib/__tests__/linkHelpers.test.ts": 700,
   "projects/frontend/src/lib/__tests__/onboardingHelpers.test.ts": 519,

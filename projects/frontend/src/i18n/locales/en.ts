@@ -2697,6 +2697,7 @@ export default {
     orderPlaced: 'Limit order placed.',
     orderCancelled: 'Limit order cancelled.',
     orderActionFailed: 'Limit-order action failed.',
+    sharesReserved: 'Some of these shares are offered in your open sell orders. Cancel an order or sell fewer shares.',
     orderInvalidPrice: 'Enter a valid positive limit price.',
     orderInvalidQuantity: 'Enter a valid positive order quantity.',
     orderBookTitle: 'Order book depth',

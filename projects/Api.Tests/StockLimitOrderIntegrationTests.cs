@@ -362,4 +362,34 @@ public sealed class StockLimitOrderIntegrationTests
         var settlement = await db.BankAccounts.AsNoTracking().FirstAsync(candidate => candidate.Id == ownerSettlementId);
         Assert.Equal(4_900m, settlement.Balance);
     }
+
+    [Fact]
+    public async Task SellShares_CannotSellSharesOfferedInOpenOrders()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var token = await RegisterAndGetTokenAsync(client, $"limit-offer-{Guid.NewGuid():N}@test.com", "Owner");
+        var ownerId = await GetCurrentPlayerIdAsync(client, token);
+        var companyId = await SeedPublicCompanyAsync(factory, ownerId, "Offered Corp");
+        await EnsureUsdSettlementAccountAsync(factory, ownerId, 1_000m);
+        var placed = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: PlaceLimitOrderInput!) { placeLimitOrder(input: $input) { status } }",
+            new { input = new { stockSymbol = $"CMP-{companyId:N}".ToUpperInvariant(), side = "SELL", limitPrice = 999m, quantity = 4_000 } },
+            token);
+        Assert.False(placed.TryGetProperty("errors", out _));
+
+        Task<System.Text.Json.JsonElement> SellAsync(decimal shareCount) => TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: SellSharesInput!) { sellShares(input: $input) { ownedShareCount } }",
+            new { input = new { companyId, shareCount, tradeAccountType = "PERSON" } },
+            token);
+
+        // 5,000 held and 4,000 offered leaves 1,000 free.
+        var refused = await SellAsync(1_001m);
+        Assert.Equal("SHARES_RESERVED", refused.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString());
+
+        var sold = await SellAsync(1_000m);
+        Assert.Equal(4_000m, sold.GetProperty("data").GetProperty("sellShares").GetProperty("ownedShareCount").GetDecimal());
+    }
 }
