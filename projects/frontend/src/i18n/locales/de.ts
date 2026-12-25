@@ -3760,6 +3760,7 @@ export default {
       centralBankRepay: 'ZB-Rückzahlung',
       transferIn: 'Eingehende Umbuchung',
       transferOut: 'Ausgehende Umbuchung',
+      mergerBalance: 'Fusionsguthaben',
       stockPurchase: 'Aktienkauf',
       stockSale: 'Aktienverkauf',
       founderContribution: 'Gründerbeitrag',

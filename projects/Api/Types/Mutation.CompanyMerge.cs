@@ -163,7 +163,7 @@ public sealed partial class Mutation
             {
                 Id = Guid.NewGuid(),
                 CompanyId = destinationCompany.Id,
-                Category = LedgerCategory.Other,
+                Category = LedgerCategory.MergerBalance,
                 Description = $"Merger: bank-account balances received from {targetCompany.Name}",
                 Amount = transferredBalances,
                 RecordedAtTick = currentTick,

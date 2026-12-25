@@ -3746,6 +3746,7 @@ export default {
       centralBankRepay: 'Splatenie CB',
       transferIn: 'Prevod dnu',
       transferOut: 'Prevod von',
+      mergerBalance: 'Zostatok zo zlúčenia',
       stockPurchase: 'Nákup akcií',
       stockSale: 'Predaj akcií',
       founderContribution: 'Vklad zakladateľa',

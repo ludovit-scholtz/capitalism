@@ -65,6 +65,7 @@ function categoryLabel(cat: string): string {
     IPO_RAISE: t('bankStatement.category.ipoRaise'),
     BANK_ACCOUNT_TRANSFER_IN: t('bankStatement.category.transferIn'),
     BANK_ACCOUNT_TRANSFER_OUT: t('bankStatement.category.transferOut'),
+    MERGER_BALANCE: t('bankStatement.category.mergerBalance'),
   }
 
   return map[cat] ?? cat
@@ -76,7 +77,7 @@ function isInterestCategory(cat: string): boolean {
 
 function categoryIcon(cat: string, amount: number): string {
   // These are money in or money out under the same or paired categories, so the sign decides.
-  if (['DIVIDEND', 'BANK_ACCOUNT_TRANSFER_IN', 'BANK_ACCOUNT_TRANSFER_OUT'].includes(cat)) {
+  if (['DIVIDEND', 'BANK_ACCOUNT_TRANSFER_IN', 'BANK_ACCOUNT_TRANSFER_OUT', 'MERGER_BALANCE'].includes(cat)) {
     return amount >= 0 ? '+' : '−'
   }
   if (isInterestCategory(cat)) {

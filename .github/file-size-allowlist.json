@@ -36,7 +36,7 @@
   "projects/Api.Tests/RentalIncomeTests.cs": 697,
   "projects/Api.Tests/ResearchQueryTests.cs": 553,
   "projects/Api.Tests/ResourceDepletionTests.cs": 726,
-  "projects/Api.Tests/StartAdditionalCompanyTests.cs": 544,
+  "projects/Api.Tests/StartAdditionalCompanyTests.cs": 520,
   "projects/Api.Tests/SupplyContractsIntegrationTests.cs": 541,
   "projects/Api.Tests/TickEngineIntegrationTests.cs": 7471,
   "projects/Api.Tests/TutorialProgressTests.cs": 525,
