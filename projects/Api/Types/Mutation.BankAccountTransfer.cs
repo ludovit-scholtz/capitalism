@@ -171,6 +171,17 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        // Money put back into a sold bank's old capital account could be taken out again, lowering the total each time.
+        if (toAccount.IsBaseCapitalDeposit
+            && !await db.Buildings.AnyAsync(b => b.Id == toAccount.BankBuildingId && b.CompanyId == toAccount.CompanyId))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Money cannot be added to the capital account of a bank you have sold.")
+                    .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
+                    .Build());
+        }
+
         var currentTick = await db.GameStates
             .AsNoTracking()
             .Select(gs => gs.CurrentTick)

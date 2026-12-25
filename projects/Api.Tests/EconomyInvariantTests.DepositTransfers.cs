@@ -69,6 +69,9 @@ public sealed partial class EconomyInvariantTests
             var elsewhere = NewAccount(bankOwner.CompanyId, world.CityCurrency, 100_000m);
             (elsewhere.BankBuildingId, elsewhere.DepositedAtTick) = (Guid.NewGuid(), 0);
             db.BankAccounts.Add(elsewhere);
+            var capitalElsewhere = NewAccount(bankOwner.CompanyId, world.CityCurrency, 50_000m);
+            (capitalElsewhere.BankBuildingId, capitalElsewhere.IsBaseCapitalDeposit) = (Guid.NewGuid(), true);
+            db.BankAccounts.Add(capitalElsewhere);
             await db.SaveChangesAsync();
         }
 
@@ -133,6 +136,11 @@ public sealed partial class EconomyInvariantTests
 
         Assert.Null(DescribeError(await TransferAsync(required)));
         Assert.Equal(7_000m, await TotalDepositsAsync(factory, world.BankBuildingId));
+
+        var putBack = await TestHelpers.ExecuteGraphQlAsync(
+            client, TransferMutation,
+            new { input = new { fromBankAccountId = owner.AccountA, toBankAccountId = baseCapital.Id, amount = 100m } }, owner.Token);
+        Assert.Contains("DEPOSIT_TRANSFER_NOT_SUPPORTED", DescribeError(putBack));
     }
 
     /// <summary>A bank company can hold a deposit at its own bank after buying it: money comes out, none goes in.</summary>
