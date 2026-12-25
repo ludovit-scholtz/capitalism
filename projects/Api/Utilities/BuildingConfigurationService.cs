@@ -247,7 +247,9 @@ public static partial class BuildingConfigurationService
                 }
 
                 // A link edit, or a new price on an empty shelf, keeps the clock: it cannot hide how long the shelf has been empty.
-                if (liveUnit.UnitType != pendingUnit.UnitType
+                // A cancelled change also restarts it: the unit could not run while it was pending.
+                if (pendingUnit.IsReverting
+                    || liveUnit.UnitType != pendingUnit.UnitType
                     || liveUnit.ProductTypeId != pendingUnit.ProductTypeId
                     || liveUnit.ResourceTypeId != pendingUnit.ResourceTypeId
                     || liveUnit.Level != pendingUnit.Level
