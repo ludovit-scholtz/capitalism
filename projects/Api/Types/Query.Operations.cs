@@ -166,12 +166,12 @@ public sealed partial class Query
                 unit, inventoryTotal, capacity, fillRatio, recentInflow,
                 recent.Sum(h => h.Consumed), recent.Sum(h => h.Produced),
                 recentSales.GetValueOrDefault(unit.Id),
-                GetIdleTicks(unit, inventoryTotal, history, currentTick, building.LastStoppedAtTick));
+                GetIdleTicks(unit, inventoryTotal, history, currentTick));
 
             // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
             if (stopped || rebuilding.Contains((unit.GridX, unit.GridY)) || !IdleProblemCodes.Contains(status.BlockedCode))
             {
-                status.IdleTicks = Math.Min(status.IdleTicks, HealthyUnitMaxIdleTicks);
+                status.IdleTicks = GetRecentIdleTicks(history, currentTick);
             }
 
             // Compute per-unit next-tick operating costs from game constants.

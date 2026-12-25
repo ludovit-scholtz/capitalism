@@ -90,6 +90,8 @@ public sealed partial class Mutation
         }
 
         unit.MinPrice = input.NewMinPrice;
+        // A new price starts a new wait for demand.
+        unit.ConfiguredAtTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultDeterministicAsync();
         await db.SaveChangesAsync();
 
         return unit;

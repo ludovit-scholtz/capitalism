@@ -346,10 +346,7 @@ public sealed partial class Mutation
 
         // ── Record ledger entries ─────────────────────────────────────────────────
         var currentTick = await GetCurrentTickAsync(db);
-        if (inventory.Quantity < 1m)
-        {
-            sourceUnit.ConfiguredAtTick = currentTick; // emptied by hand, not idle since its last movement
-        }
+        await UnitIdleClock.RestartIfEmptiedAsync(db, [sourceUnit.Id], currentTick);
 
         var company = sourceUnit.Building.Company;
 

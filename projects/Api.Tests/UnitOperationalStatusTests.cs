@@ -129,12 +129,13 @@ public sealed class UnitOperationalStatusTests
         Assert.All(halted.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray(),
             s => Assert.InRange(s.GetProperty("idleTicks").GetInt32(), 0, 5));
 
-        // Once it runs again after last being stopped at tick 92, idle time counts from there.
+        // A unit whose idle clock restarted at tick 92 is idle only since then.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var building = await db.Buildings.SingleAsync(b => b.Id == buildingId);
-            (building.IsSuspendedForFunds, building.LastStoppedAtTick) = (false, 92);
+            building.IsSuspendedForFunds = false;
+            (await db.BuildingUnits.SingleAsync(u => u.Id == neverId)).ConfiguredAtTick = 92;
             await db.SaveChangesAsync();
         }
 
@@ -143,7 +144,7 @@ public sealed class UnitOperationalStatusTests
         Assert.Equal(8, resumed.GetProperty("data").GetProperty("buildingUnitOperationalStatuses").EnumerateArray()
             .Single(s => s.GetProperty("buildingUnitId").GetGuid() == neverId).GetProperty("idleTicks").GetInt32());
 
-        // The tick records a stopped building: this one has no account to pay its costs from.
+        // The tick restarts the clock in a stopped building: this one has no account to pay its costs from.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -151,7 +152,8 @@ public sealed class UnitOperationalStatusTests
             await processor.ProcessTickAsync();
             var building = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == buildingId);
             Assert.True(building.IsSuspendedForFunds);
-            Assert.Equal(101, building.LastStoppedAtTick);
+            var units = await db.BuildingUnits.AsNoTracking().Where(u => u.BuildingId == buildingId).ToListAsync();
+            Assert.All(units, u => Assert.Equal(101, u.ConfiguredAtTick));
         }
         Assert.Equal(5, statuses[marketingId].Idle); // it moves no resources, which is not a problem
     }

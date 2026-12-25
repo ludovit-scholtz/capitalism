@@ -242,6 +242,7 @@ public sealed partial class Mutation
         var currentTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultDeterministicAsync(cancellationToken);
         fulfillment.QuantityDelivered = decimal.Round(fulfillment.QuantityDelivered + shipmentQuantity, 4, MidpointRounding.AwayFromZero);
         fulfillment.LastShipmentTick = currentTick;
+        await UnitIdleClock.RestartIfEmptiedAsync(db, eligibleInventories.Select(i => (Guid?)i.BuildingUnitId), currentTick, cancellationToken);
 
         decimal? settledRevenue = null;
         var latePenaltyApplied = false;
