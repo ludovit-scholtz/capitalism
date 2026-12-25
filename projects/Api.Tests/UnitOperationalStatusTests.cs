@@ -160,7 +160,8 @@ public sealed class UnitOperationalStatusTests
                 AccountNumber = "3333333333333333", CreatedAtUtc = DateTime.UtcNow,
             };
             db.BankAccounts.Add(account);
-            (await db.Buildings.SingleAsync(b => b.Id == buildingId)).BankAccountId = account.Id;
+            var stopped = await db.Buildings.SingleAsync(b => b.Id == buildingId);
+            (stopped.BankAccountId, stopped.StoppedSinceTick) = (account.Id, 90); // stopped long enough to matter
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
             await processor.ProcessTickAsync();

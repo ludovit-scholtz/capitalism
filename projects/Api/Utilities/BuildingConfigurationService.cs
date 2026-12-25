@@ -246,8 +246,14 @@ public static partial class BuildingConfigurationService
                     liveUnitsByPosition[(pendingUnit.GridX, pendingUnit.GridY)] = liveUnit;
                 }
 
-                // Whatever changed, the unit was out of action while the change applied.
-                liveUnit.ConfiguredAtTick = currentTick;
+                // A link or price edit keeps the clock, so it cannot hide how long a shelf has been empty.
+                if (liveUnit.UnitType != pendingUnit.UnitType
+                    || liveUnit.ProductTypeId != pendingUnit.ProductTypeId
+                    || liveUnit.ResourceTypeId != pendingUnit.ResourceTypeId
+                    || liveUnit.Level != pendingUnit.Level)
+                {
+                    liveUnit.ConfiguredAtTick = currentTick;
+                }
 
                 liveUnit.UnitType = pendingUnit.UnitType;
                 liveUnit.GridX = pendingUnit.GridX;

@@ -8,8 +8,14 @@ namespace Api.Engine;
 public sealed partial class TickContext
 {
     /// <summary>
-    /// Notes when a building stops running (suspended, on strike, without power or staff) and, on the tick it runs again,
-    /// restarts the idle clock of its units, so that the time it was stopped is not later read as idleness. Nothing is written
+    /// Shorter stops keep the clocks: they add less than the advisor's smallest threshold, and restarting after every brief
+    /// blackout would keep a lasting problem from ever being reported.
+    /// </summary>
+    private const long MinStopToRestartIdleClock = 6;
+
+    /// <summary>
+    /// Notes when a building stops running (suspended, on strike, without power or staff) and, on the tick it runs again after a
+    /// longer stop, restarts the idle clock of its units, so that the time it was stopped is not later read as idleness. Nothing is written
     /// while a building merely stays stopped, and only the clock column of a unit, so that a change the player makes to it
     /// while the tick runs is not overwritten. Call after the other unit changes were marked.
     /// </summary>
@@ -29,8 +35,9 @@ public sealed partial class TickContext
                 continue;
             }
 
+            var stoppedFor = CurrentTick - building.StoppedSinceTick.Value;
             building.StoppedSinceTick = null;
-            if (!UnitsByBuilding.TryGetValue(building.Id, out var units))
+            if (stoppedFor < MinStopToRestartIdleClock || !UnitsByBuilding.TryGetValue(building.Id, out var units))
             {
                 continue;
             }
