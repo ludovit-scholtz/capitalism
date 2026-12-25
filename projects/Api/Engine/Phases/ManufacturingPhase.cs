@@ -108,7 +108,7 @@ public sealed class ManufacturingPhase : ITickPhase
         }
 
         // Determine how many batches can actually run based on available inputs.
-        var possibleBatches = maxBatches;
+        var inputBatches = int.MaxValue;
         foreach (var recipe in recipes)
         {
             var ingredientId = recipe.ResourceTypeId ?? recipe.InputProductTypeId;
@@ -121,12 +121,14 @@ public sealed class ManufacturingPhase : ITickPhase
             var canMake = recipe.Quantity > 0m
                 ? (int)Math.Floor(available / recipe.Quantity)
                 : int.MaxValue;
-            possibleBatches = Math.Min(possibleBatches, canMake);
+            inputBatches = Math.Min(inputBatches, canMake);
         }
+
+        var possibleBatches = Math.Min(maxBatches, inputBatches);
 
         if (possibleBatches <= 0)
         {
-            if (maxBatches > 0) NotifyInputHalt(context, building, unit, productType.Name); // else power or staff, not inputs
+            if (inputBatches <= 0) NotifyInputHalt(context, building, unit, productType.Name); // else power or staff, not inputs
             return;
         }
 

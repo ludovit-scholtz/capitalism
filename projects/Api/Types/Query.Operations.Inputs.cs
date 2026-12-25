@@ -11,7 +11,8 @@ public sealed partial class Query
     /// The manufacturing units that hold enough of every ingredient for one batch, counting their own stock and that of
     /// the units linked into them, as the tick does. A remainder smaller than a batch is as good as nothing.
     /// </summary>
-    private static async Task<HashSet<Guid>> LoadUnitsWithABatchOfInputsAsync(AppDbContext db, List<BuildingUnit> units)
+    private static async Task<HashSet<Guid>> LoadUnitsWithABatchOfInputsAsync(
+        AppDbContext db, List<BuildingUnit> units, HashSet<(int, int)> underUpgrade)
     {
         var factories = units.Where(u => u.UnitType == UnitType.Manufacturing && u.ProductTypeId.HasValue).ToList();
         if (factories.Count == 0)
@@ -57,6 +58,16 @@ public sealed partial class Query
                 continue;
             }
 
+            ready.Add(factory.Id);
+
+            // A factory with no room for output, or being upgraded, takes nothing, so it leaves the batch to the next.
+            var capacity = GetUnitInventoryCapacity(factory);
+            if (underUpgrade.Contains((factory.GridX, factory.GridY))
+                || (capacity > 0m && stock[factory.Id].Sum(i => i.Quantity) / capacity >= 0.98m))
+            {
+                continue;
+            }
+
             foreach (var (id, quantity) in ingredients)
             {
                 var needed = quantity;
@@ -67,8 +78,6 @@ public sealed partial class Query
                     needed -= used;
                 }
             }
-
-            ready.Add(factory.Id);
         }
 
         return ready;

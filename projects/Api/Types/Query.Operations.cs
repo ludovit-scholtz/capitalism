@@ -152,7 +152,7 @@ public sealed partial class Query
             .Select(planned => (planned.GridX, planned.GridY))
             .ToHashSet();
 
-        var unitsWithInputs = await LoadUnitsWithABatchOfInputsAsync(db, units);
+        var unitsWithInputs = await LoadUnitsWithABatchOfInputsAsync(db, units, rebuilding);
         var result = new List<BuildingUnitOperationalStatus>();
 
         foreach (var unit in units)
