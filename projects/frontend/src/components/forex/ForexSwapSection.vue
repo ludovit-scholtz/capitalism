@@ -107,10 +107,12 @@ function findAccountById(id: string): PlayerBankAccountSummary | undefined {
   return props.contextScopedBankAccounts.find((a) => a.id === id)
 }
 
-const destinationAccounts = computed(() => props.contextScopedBankAccounts.filter((account) => !isPersonalDeposit(account)))
+// Money in a bank deposit cannot be swapped; an ordinary account at a government bank still can.
+const swappableAccounts = computed(() => props.contextScopedBankAccounts.filter((account) => account.canSettleTrades ?? !isPersonalDeposit(account)))
+const destinationAccounts = computed(() => swappableAccounts.value.filter((account) => !isPersonalDeposit(account)))
 
 function ensureScopedAccountSelections() {
-  const accounts = props.contextScopedBankAccounts
+  const accounts = swappableAccounts.value
   if (!accounts.some((account) => account.id === fromBankAccountId.value)) {
     const firstEur = accounts.find((account) => account.currencyCode === 'EUR')
     fromBankAccountId.value = firstEur?.id ?? accounts[0]?.id ?? ''
@@ -307,7 +309,7 @@ function swapCurrencies() {
       <div class="grid grid-cols-[1fr_2fr] gap-4 items-start">
         <div class="flex flex-col gap-1">
           <template v-if="hasBankAccounts">
-            <ForexBankAccountSelector v-model="fromBankAccountId" :accounts="contextScopedBankAccounts" :label="t('forex.sourceAccount')" id="from-bank-account" @update:model-value="() => { quote = null; showConfirm = false }" />
+            <ForexBankAccountSelector v-model="fromBankAccountId" :accounts="swappableAccounts" :label="t('forex.sourceAccount')" id="from-bank-account" @update:model-value="() => { quote = null; showConfirm = false }" />
           </template>
           <template v-else>
             <BankAccountSelector v-model="fromCurrency" :balances="toBalances" :label="t('forex.sourceCurrency')" id="from-currency" @update:model-value="() => { quote = null; showConfirm = false }" />

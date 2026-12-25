@@ -75,7 +75,7 @@ public sealed partial class Mutation
         if (input.RepaymentBankAccountId.HasValue)
         {
             var explicitAccount = loan.BorrowerCompany.BankAccounts.FirstOrDefault(
-                a => a.Id == input.RepaymentBankAccountId.Value && a.ClosedAtUtc == null);
+                a => a.Id == input.RepaymentBankAccountId.Value && a.ClosedAtUtc == null && !a.IsBankDeposit);
 
             if (explicitAccount is null)
             {
@@ -246,7 +246,8 @@ public sealed partial class Mutation
                 .FirstOrDefaultAsync(
                     a => a.Id == requestedBankAccountId.Value
                         && a.CompanyId == borrowerCompanyId
-                        && a.ClosedAtUtc == null,
+                        && a.ClosedAtUtc == null
+                        && (a.BankBuildingId == null || (a.DepositedAtTick == null && !a.IsBaseCapitalDeposit)),
                     cancellationToken);
 
             if (requestedAccount is null)

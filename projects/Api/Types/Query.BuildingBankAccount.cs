@@ -96,7 +96,8 @@ public sealed partial class Query
             .AsNoTracking()
             .ToListAsync();
 
-        return accounts.Select(a => new CompanyBankAccountSummary
+        // Deposits are left out: these accounts are offered for buildings and loan repayments.
+        return accounts.Where(a => !a.IsBankDeposit).Select(a => new CompanyBankAccountSummary
         {
             Id = a.Id,
             AccountNumber = a.AccountNumber,

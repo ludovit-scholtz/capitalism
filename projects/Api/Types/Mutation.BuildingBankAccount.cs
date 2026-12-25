@@ -182,6 +182,15 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (account.ClosedAtUtc.HasValue || account.IsBankDeposit)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("A building cannot use a closed account or a bank deposit.")
+                    .SetCode(account.IsBankDeposit ? "DEPOSIT_ACCOUNT" : "ACCOUNT_CLOSED")
+                    .Build());
+        }
+
         building.BankAccountId = account.Id;
         building.BankAccount = account;
 
@@ -233,7 +242,9 @@ public sealed partial class Mutation
 
         // Prevent duplicate accounts for the same company + currency.
         var existing = await db.BankAccounts
-            .AnyAsync(a => a.CompanyId == input.CompanyId && a.CurrencyCode == currencyCode);
+            // A deposit or a closed account is not a usable account, so it must not block opening one.
+            .AnyAsync(a => a.CompanyId == input.CompanyId && a.CurrencyCode == currencyCode && a.ClosedAtUtc == null
+                && (a.BankBuildingId == null || (a.DepositedAtTick == null && !a.IsBaseCapitalDeposit)));
 
         if (existing)
         {

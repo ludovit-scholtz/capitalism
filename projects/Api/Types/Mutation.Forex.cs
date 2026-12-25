@@ -109,6 +109,11 @@ public sealed partial class Mutation
                 if (!string.Equals(fromAccount.CurrencyCode, fromCode, StringComparison.OrdinalIgnoreCase))
                     throw new GraphQLException(ErrorBuilder.New().SetMessage($"Source bank account currency ({fromAccount.CurrencyCode}) does not match the requested from-currency ({fromCode}).").SetCode("CURRENCY_MISMATCH").Build());
 
+                if (fromAccount.ClosedAtUtc.HasValue)
+                    throw ClosedAccountError();
+                if (fromAccount.IsBankDeposit)
+                    throw DepositSwapError();
+
                 if (PersonalBankAccountService.GetSpendableBalance(player, fromAccount) < input.Amount)
                     throw new GraphQLException(ErrorBuilder.New().SetMessage("Insufficient funds.").SetCode("INSUFFICIENT_FUNDS").Build());
 
@@ -160,8 +165,10 @@ public sealed partial class Mutation
                 if (!string.Equals(toAccount.CurrencyCode, toCode, StringComparison.OrdinalIgnoreCase))
                     throw new GraphQLException(ErrorBuilder.New().SetMessage($"Destination bank account currency ({toAccount.CurrencyCode}) does not match the requested to-currency ({toCode}).").SetCode("CURRENCY_MISMATCH").Build());
 
-                if (toAccount.CompanyId is null && toAccount.BankBuildingId is not null)
-                    throw new GraphQLException(ErrorBuilder.New().SetMessage("Money cannot be swapped into a personal deposit account.").SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED").Build());
+                if (toAccount.ClosedAtUtc.HasValue)
+                    throw ClosedAccountError();
+                if (toAccount.IsBankDeposit || (toAccount.CompanyId is null && toAccount.BankBuildingId is not null))
+                    throw DepositSwapError();
 
                 toAccount.Balance += toAmount;
                 toCompanyAccount = toAccount.CompanyId.HasValue ? toAccount : null;
@@ -393,4 +400,14 @@ public sealed partial class Mutation
         return await db.BankAccounts
             .FirstOrDefaultAsync(account => account.Id == bankAccountId && account.PlayerId == player.Id && account.CompanyId == null);
     }
+
+    internal static GraphQLException ClosedAccountError() => new(ErrorBuilder.New()
+        .SetMessage("That account is closed.")
+        .SetCode("ACCOUNT_CLOSED")
+        .Build());
+
+    internal static GraphQLException DepositSwapError() => new(ErrorBuilder.New()
+        .SetMessage("Money in a bank deposit cannot be swapped. Withdraw or top up the deposit instead.")
+        .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
+        .Build());
 }

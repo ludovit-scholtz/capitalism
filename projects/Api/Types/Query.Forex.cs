@@ -59,6 +59,10 @@ public sealed partial class Query
                     await BankAccountDenialClassifier.ClassifyAsync(db, input.FromBankAccountId.Value, playerId));
             if (!string.Equals(account.CurrencyCode, fromCode, StringComparison.OrdinalIgnoreCase))
                 throw new GraphQLException(ErrorBuilder.New().SetMessage($"Source bank account currency ({account.CurrencyCode}) does not match the requested from-currency ({fromCode}).").SetCode("CURRENCY_MISMATCH").Build());
+            if (account.ClosedAtUtc.HasValue)
+                throw Mutation.ClosedAccountError();
+            if (account.IsBankDeposit)
+                throw Mutation.DepositSwapError();
             availableBalance = PersonalBankAccountService.GetSpendableBalance(player, account);
         }
         else
@@ -83,8 +87,10 @@ public sealed partial class Query
                     await BankAccountDenialClassifier.ClassifyAsync(db, input.ToBankAccountId.Value, playerId));
             if (!string.Equals(toAccount.CurrencyCode, toCode, StringComparison.OrdinalIgnoreCase))
                 throw new GraphQLException(ErrorBuilder.New().SetMessage($"Destination bank account currency ({toAccount.CurrencyCode}) does not match the requested to-currency ({toCode}).").SetCode("CURRENCY_MISMATCH").Build());
-            if (toAccount.CompanyId is null && toAccount.BankBuildingId is not null)
-                throw new GraphQLException(ErrorBuilder.New().SetMessage("Money cannot be swapped into a personal deposit account.").SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED").Build());
+            if (toAccount.ClosedAtUtc.HasValue)
+                throw Mutation.ClosedAccountError();
+            if (toAccount.IsBankDeposit || (toAccount.CompanyId is null && toAccount.BankBuildingId is not null))
+                throw Mutation.DepositSwapError();
         }
 
         // Issue a single-use quote nonce and persist it for execution-time validation.

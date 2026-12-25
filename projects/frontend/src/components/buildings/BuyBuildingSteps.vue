@@ -108,7 +108,7 @@ const bankBaseCapitalRequired = computed<number>(() => bankBaseCapital(selectedC
 const companyBankBalanceInCityCurrency = computed<number>(() => {
   if (!selectedCompany.value) return 0
   const cc = selectedCityCurrencyCode.value
-  return companyBankAccounts.value.filter((a) => a.ownerType === 'COMPANY' && a.companyId === selectedCompany.value!.id && a.currencyCode.toUpperCase() === cc).reduce((sum, a) => sum + a.balance, 0)
+  return companyBankAccounts.value.filter((a) => a.ownerType === 'COMPANY' && a.companyId === selectedCompany.value!.id && a.currencyCode.toUpperCase() === cc && a.canSettleTrades !== false).reduce((sum, a) => sum + a.balance, 0)
 })
 
 const companyHasBankCapital = computed<boolean>(() => !!selectedCompany.value && canBuyAndOpenBank(companyBankAccounts.value, selectedCompany.value.id, selectedCityCurrencyCode.value, selectedLotTotalCost.value, bankBaseCapitalRequired.value))
@@ -138,7 +138,7 @@ const availableLocalBalance = computed<number>(() => {
   const cc = selectedCityCurrencyCode.value
   if (cc === 'EUR') return 0
   if (selectedCompany.value) {
-    return companyBankAccounts.value.filter((a) => a.ownerType === 'COMPANY' && a.companyId === selectedCompany.value!.id && a.currencyCode.toUpperCase() === cc).reduce((sum, a) => sum + a.balance, 0)
+    return companyBankAccounts.value.filter((a) => a.ownerType === 'COMPANY' && a.companyId === selectedCompany.value!.id && a.currencyCode.toUpperCase() === cc && a.canSettleTrades !== false).reduce((sum, a) => sum + a.balance, 0)
   }
   return playerBalances.value.find((b) => b.currencyCode === cc)?.balance ?? 0
 })

@@ -173,13 +173,15 @@ public static class CompanyBankingService
             .Where(account => account.CompanyId == companyId
                 && account.ClosedAtUtc == null
                 && account.CurrencyCode == currencyCode
+                // Never a bank deposit: what comes back is charged for purchases and paid into.
+                && (account.BankBuildingId == null || (account.DepositedAtTick == null && !account.IsBaseCapitalDeposit))
                 && (!excludeAccountId.HasValue || account.Id != excludeAccountId.Value))
-            .OrderBy(account => account.IsBaseCapitalDeposit)
-            .ThenBy(account => account.BankBuildingId.HasValue)
             .ToListAsync(cancellationToken);
 
         return candidates
             .OrderByDescending(account => account.Balance)
+            .ThenBy(account => account.CreatedAtUtc)
+            .ThenBy(account => account.Id)
             .FirstOrDefault();
     }
 

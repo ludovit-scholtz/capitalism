@@ -22,6 +22,8 @@ test('transfer does not offer a personal deposit as a destination', async ({ pag
   state.myBankAccounts = [account('wallet', '3000000000000001', null), account('deposit', '3000000000000002', 'bank-1')]
   await loginAs(page, state, player)
   await page.goto('/forex')
+  await expect(page.locator('#from-bank-account option[value="wallet"]')).toHaveCount(1)
+  await expect(page.locator('#from-bank-account option[value="deposit"]')).toHaveCount(0)
   await page.getByRole('tab', { name: 'Transfer' }).click()
 
   await page.locator('#bank-transfer-from').selectOption('deposit')

@@ -39,7 +39,7 @@ const _myBankAccountsQuery = r'''
   query MyBankAccounts {
     myBankAccounts {
       id accountNumber currencyCode currencySymbol balance companyId companyName
-      ownerType ownerDisplayName bankBuildingId cityId isDepositAccount
+      ownerType ownerDisplayName bankBuildingId cityId isDepositAccount canSettleTrades
     }
   }
 ''';
