@@ -8,7 +8,7 @@ namespace Api.Engine;
 /// <summary>
 /// The tick holds its accounts for as long as it runs, so a player can move money in the meantime. Instead of
 /// overwriting that, or losing the whole tick, the tick's change to each balance is added to what is stored now.
-/// The same goes for a bank's deposit total and central bank debt, when a bank building was sold or pledged meanwhile.
+/// The same goes for a bank's deposit total and central bank debt, when its building changed meanwhile but not its owner.
 /// </summary>
 public static class BalanceMergingSave
 {
@@ -85,7 +85,9 @@ public static class BalanceMergingSave
 
         foreach (var entry in entries)
         {
-            if (!stored.TryGetValue(entry.Entity.Id, out var row))
+            // The tick charged or repaid the old owner's accounts, so a bank that changed hands cannot take its result.
+            if (!stored.TryGetValue(entry.Entity.Id, out var row)
+                || row.CompanyId != entry.Property(building => building.CompanyId).OriginalValue)
             {
                 return false;
             }
