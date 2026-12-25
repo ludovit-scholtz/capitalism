@@ -1,6 +1,7 @@
 using Api.Data;
 using Api.Data.Entities;
 using Api.Tests.Infrastructure;
+using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -161,12 +162,19 @@ public sealed partial class EconomyInvariantTests
             await db.SaveChangesAsync();
         }
 
-        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
-            client,
-            "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
-            new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = depositor.CompanyId, amount = opening } },
-            depositor.Token)));
+        // A running tick holds this lock while it adds interest to the deposit total, so a deposit has to wait for it.
+        Task<System.Text.Json.JsonElement> deposit;
+        using (await StockLimitOrderMatchingService.LockOrderBookAsync())
+        {
+            deposit = TestHelpers.ExecuteGraphQlAsync(
+                client,
+                "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
+                new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = depositor.CompanyId, amount = opening } },
+                depositor.Token);
+            Assert.NotSame(deposit, await Task.WhenAny(deposit, Task.Delay(TimeSpan.FromSeconds(1))));
+        }
 
+        Assert.Null(DescribeError(await deposit));
         Assert.Equal(opening, await TotalDepositsAsync(factory, world.BankBuildingId));
     }
 

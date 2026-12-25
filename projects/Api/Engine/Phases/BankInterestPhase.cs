@@ -115,7 +115,7 @@ public sealed class BankInterestPhase : ITickPhase
                 var annualRate = (deposit.DepositInterestRatePercent ?? 0m) / 100m;
                 var interestThisTick = decimal.Round(
                     deposit.Balance * annualRate / GameConstants.TicksPerYear,
-                    4,
+                    2, // money is stored in cents: the balance, the bank's cash and its deposit total must move alike
                     MidpointRounding.AwayFromZero);
 
                 if (interestThisTick <= 0m)

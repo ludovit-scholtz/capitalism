@@ -191,13 +191,14 @@ public static class LedgerCalculator
 
     /// <summary>
     /// The cash a bank gets and gives back: borrowing from the central bank and repaying it, and customers' deposits
-    /// and payouts. Those are the transfer rows filed under one of the company's own bank buildings.
+    /// and payouts. Those are the transfer rows filed under a bank building, still owned or not. The only other
+    /// transfer rows with a building are the two sides of funding a building account, which cancel out.
     /// </summary>
-    public static decimal GetBankFundingCashFlow(IReadOnlyCollection<LedgerEntry> entries, IReadOnlySet<Guid> ownBankIds)
+    public static decimal GetBankFundingCashFlow(IReadOnlyCollection<LedgerEntry> entries)
         => entries.Where(entry => entry.Category == LedgerCategory.CentralBankBorrow).Sum(entry => Math.Abs(entry.Amount))
             - entries.Where(entry => entry.Category == LedgerCategory.CentralBankRepay).Sum(entry => Math.Abs(entry.Amount))
             + entries.Where(entry => entry.Category is LedgerCategory.BankAccountTransferIn or LedgerCategory.BankAccountTransferOut
-                    && entry.BuildingId is { } buildingId && ownBankIds.Contains(buildingId))
+                    && entry.BuildingId != null)
                 .Sum(entry => entry.Amount);
 
     /// <summary>Loan interest expense paid by this company as a borrower.</summary>

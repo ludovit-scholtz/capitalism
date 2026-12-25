@@ -34,6 +34,8 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             return new PlayerAccountPurgeResult(false, 0, 0, 0);
         }
 
+        // A purge rewrites bank deposit totals, which a running tick also adds interest to.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var player = await db.Players.FirstOrDefaultAsync(p => p.Email.ToLower() == normalizedEmail, cancellationToken);
         if (player is null)
         {

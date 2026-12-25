@@ -225,8 +225,7 @@ public sealed partial class Query
             CashFromBanking = totalLoanOriginations + totalDepositsWithdrawn
                 - totalDepositsMade - totalLoanRepaymentPrincipal
                 - LedgerCalculator.GetTotalLoanPenalties(entries)
-                + LedgerCalculator.GetBankFundingCashFlow(
-                    entries, company.Buildings.Where(b => b.Type == BuildingType.Bank).Select(b => b.Id).ToHashSet()),
+                + LedgerCalculator.GetBankFundingCashFlow(entries),
             FirstRecordedTick = entries.Count > 0 ? entries.Min(e => e.RecordedAtTick) : 0,
             LastRecordedTick = entries.Count > 0 ? entries.Max(e => e.RecordedAtTick) : 0,
             BuildingSummaries = buildingSummaries,
