@@ -63,10 +63,10 @@ const activeTradeAccountCash = computed(() =>
 const activeSettlementAccounts = computed(() => {
   if (activeTradeAccountType.value === 'COMPANY') {
     const activeCompanyId = activeTradeAccount.value?.companyId ?? auth.player?.activeCompanyId ?? null
-    return myBankAccounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId && !account.isDepositAccount && account.currencyCode === 'USD')
+    return myBankAccounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId && (account.canSettleTrades ?? !account.isDepositAccount) && account.currencyCode === 'USD')
   }
 
-  return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && !account.isDepositAccount && account.currencyCode === 'USD')
+  return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && (account.canSettleTrades ?? !account.isDepositAccount) && account.currencyCode === 'USD')
 })
 
 const stockPosition = computed(() =>

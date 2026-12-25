@@ -211,6 +211,7 @@ public sealed partial class Query
             BankBuildingId = ResolveBankBuildingId(a),
             CityId = ResolveCityId(a),
             IsDepositAccount = a.BankBuildingId.HasValue,
+            CanSettleTrades = !a.IsBankDeposit,
             IsClosed = a.ClosedAtUtc.HasValue,
         }).ToList();
 

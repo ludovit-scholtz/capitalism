@@ -118,7 +118,7 @@ public sealed partial class Mutation
 
         // A deposit is the bank's to keep track of: trading from it would leave the bank's totals wrong
         // (and could spend a bank's own base capital), and personal proceeds would escape the tax reserve.
-        if (settlementAccount.BankBuildingId.HasValue)
+        if (settlementAccount.IsBankDeposit)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()

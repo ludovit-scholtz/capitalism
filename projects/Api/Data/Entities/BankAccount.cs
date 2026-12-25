@@ -93,6 +93,12 @@ public sealed class BankAccount
     public DateTime? ClosedAtUtc { get; set; }
 
     /// <summary>
+    /// True for money actually deposited with a bank. <see cref="BankBuildingId"/> alone does not say so:
+    /// a company's ordinary account held at a government bank carries it too.
+    /// </summary>
+    public bool IsBankDeposit => BankBuildingId.HasValue && (DepositedAtTick.HasValue || IsBaseCapitalDeposit);
+
+    /// <summary>
     /// Cumulative interest paid out over the life of this deposit account.
     /// Always zero for non-deposit accounts.
     /// </summary>

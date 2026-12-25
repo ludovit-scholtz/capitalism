@@ -211,8 +211,11 @@ public sealed partial class Mutation
                 .Where(candidate =>
                     candidate.CompanyId == account.Company.Id
                     && candidate.ClosedAtUtc == null
-                    && candidate.CurrencyCode == "USD")
-                // An ordinary account before a bank deposit, then the oldest.
+                    && candidate.CurrencyCode == "USD"
+                    // Never a bank deposit (see BankAccount.IsBankDeposit).
+                    && (candidate.BankBuildingId == null
+                        || (candidate.DepositedAtTick == null && !candidate.IsBaseCapitalDeposit)))
+                // An account outside any bank first, then the oldest.
                 .OrderBy(candidate => candidate.BankBuildingId != null)
                 .ThenBy(candidate => candidate.CreatedAtUtc)
                 .ThenBy(candidate => candidate.Id)

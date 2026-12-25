@@ -184,6 +184,9 @@ public sealed class PlayerBankAccountSummary
     /// </summary>
     public bool IsDepositAccount { get; set; }
 
+    /// <summary>False for money deposited with a bank, which cannot pay for or receive share trades.</summary>
+    public bool CanSettleTrades { get; set; }
+
     /// <summary>True when the account was closed. Only returned when closed accounts were asked for.</summary>
     public bool IsClosed { get; set; }
 }
