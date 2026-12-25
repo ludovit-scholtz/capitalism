@@ -179,7 +179,8 @@ public sealed class TradeRoutePhase : ITickPhase
             else
             {
                 // An account in the source city's currency is preferred, since the amount is not converted.
-                var sellerAccounts = context.GetCompanyBankAccounts(sellerCompany.Id);
+                // Never into a deposit: the bank would not receive the cash.
+                var sellerAccounts = context.GetCompanyBankAccounts(sellerCompany.Id).Where(account => !account.IsBankDeposit).ToList();
                 var currency = context.CitiesById.GetValueOrDefault(sourceBuilding.CityId)?.CurrencyCode;
                 if (!CompanyBankingService.TryCredit(sellerAccounts, totalRevenue, currency, out revenueAccount))
                     CompanyBankingService.TryCredit(sellerAccounts, totalRevenue, null, out revenueAccount);

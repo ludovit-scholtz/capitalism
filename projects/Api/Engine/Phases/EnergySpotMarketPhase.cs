@@ -58,7 +58,6 @@ public sealed class EnergySpotMarketPhase : ITickPhase
             var demandKw = buyer.PowerConsumption * 1000m; // MW → kW
             var maxBid = buyer.MaxEnergyBidPrice!.Value;
             decimal purchasedKw = 0m;
-            decimal totalCost = 0m;
 
             // Listings can be paid from different accounts; each gets its own cost row.
             var costByAccount = new Dictionary<BankAccount, decimal>();
@@ -83,7 +82,6 @@ public sealed class EnergySpotMarketPhase : ITickPhase
 
                 buyerAccount.Balance -= cost;
                 costByAccount[buyerAccount] = costByAccount.GetValueOrDefault(buyerAccount) + cost;
-                totalCost += cost;
                 purchasedKw += allocateKw;
                 listing.AvailableKw -= allocateKw;
 

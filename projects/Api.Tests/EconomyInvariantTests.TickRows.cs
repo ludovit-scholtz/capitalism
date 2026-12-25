@@ -39,8 +39,6 @@ public sealed partial class EconomyInvariantTests
                 DestinationBuildingUnitId = destination.Id, ResourceTypeId = world.ResourceTypeId, Quantity = 10m,
                 PricePerUnit = 120_000m, ScheduledDepartureTick = tick, ExpectedArrivalTick = tick, Status = TradeRouteStatus.InTransit,
             });
-            // As after a sale: the source building still points at another company's account, which must not be paid.
-            (await db.Buildings.SingleAsync(b => b.Id == shipper.Buildings[0])).BankAccountId = buyer.AccountB;
             await db.SaveChangesAsync();
         }
 
@@ -59,6 +57,14 @@ public sealed partial class EconomyInvariantTests
             await AppDbInitializer.ClearForeignBuildingAccountsAsync(db);
             Assert.False((await db.EnergyListings.AsNoTracking().SingleAsync(l => l.Id == listingId)).IsActive);
             Assert.Null((await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == receiver.Buildings[0])).BankAccountId);
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // As after a sale: the source building still points at another company's account, which must not be paid.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Buildings.SingleAsync(b => b.Id == shipper.Buildings[0])).BankAccountId = buyer.AccountB;
+            await db.SaveChangesAsync();
         }
 
         var books = await ReadBooksAsync(factory);
