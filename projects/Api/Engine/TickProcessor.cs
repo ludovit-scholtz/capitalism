@@ -12,7 +12,7 @@ namespace Api.Engine;
 /// in order, then persists changes in a single SaveChanges call.
 /// Designed to handle 20 000 buildings / 500 000 units in under one second.
 /// </summary>
-public sealed class TickProcessor(
+public sealed partial class TickProcessor(
     AppDbContext db,
     IEnumerable<ITickPhase> phases,
     ILogger<TickProcessor> logger,
@@ -136,6 +136,8 @@ public sealed class TickProcessor(
             saveSw.Stop();
             phaseMs[SaveEntryName] = saveSw.ElapsedMilliseconds;
         }
+
+        await MatchStockOrdersAsync(gameState.CurrentTick, ct);
 
         sw.Stop();
         var totalMs = ctxSw.ElapsedMilliseconds + sw.ElapsedMilliseconds;

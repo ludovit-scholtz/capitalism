@@ -37,6 +37,7 @@ public sealed partial class Mutation
         }
 
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
         var player = await db.Players.FirstOrDefaultAsync(candidate => candidate.Id == userId)
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("Player not found.").SetCode("PLAYER_NOT_FOUND").Build());
         var account = await ResolveActiveTradingAccountAsync(db, player, httpContextAccessor.HttpContext.User);
@@ -104,7 +105,7 @@ public sealed partial class Mutation
             UpdatedAtUtc = DateTime.UtcNow,
         };
         db.LimitOrders.Add(order);
-        // Conflicts with a concurrent closing of the account, so that no order is left on a closed one.
+        // A transfer that read the balance before the reservation must not save over it.
         settlementAccount.ConcurrencyToken = Guid.NewGuid();
         // Matching reads the order book from the database, so the new order has to be on it first.
         await db.SaveChangesAsync();
@@ -130,6 +131,7 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
         var player = await db.Players
             .Include(candidate => candidate.Companies)
             .FirstOrDefaultAsync(candidate => candidate.Id == userId)

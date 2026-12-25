@@ -92,6 +92,7 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync();
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
         var account = await db.BankAccounts

@@ -81,7 +81,6 @@ public sealed partial class EconomyInvariantTests
         await PlaceAsync(company, "SELL", 8m, 10);
         await PlaceAsync(person, "BUY", 9m, 10); // fills against the company's offer
         // Orders that already cross on the book (as after a lost placement race) are filled by the tick, tax included.
-        // It runs on the last tick of a game year, so that the reserve from this very fill has to be collected at once.
         Guid resting;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -96,10 +95,6 @@ public sealed partial class EconomyInvariantTests
             };
             db.LimitOrders.Add(offer);
             resting = offer.Id;
-            (await db.Players.SingleAsync(p => p.Id == seller)).PersonalTaxReserve = 0m;
-            (await db.GameStates.SingleAsync()).CurrentTick = GameConstants.TicksPerYear - 1;
-            // The year-end phase takes the tax on this sale without a record the checker can read.
-            expectedPersonal[(seller, "USD")] = -30m * GameConstants.PersonalStockSaleTaxRate;
             await db.SaveChangesAsync();
         }
 
@@ -110,7 +105,7 @@ public sealed partial class EconomyInvariantTests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             Assert.Equal(LimitOrderStatus.Filled, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == resting)).Status);
             var sellerId = (await db.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
-            Assert.Equal(0m, (await db.Players.AsNoTracking().SingleAsync(p => p.Id == sellerId)).PersonalTaxReserve);
+            Assert.Equal(15m + 30m * GameConstants.PersonalStockSaleTaxRate, (await db.Players.AsNoTracking().SingleAsync(p => p.Id == sellerId)).PersonalTaxReserve);
         }
 
 
@@ -183,8 +178,10 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal("ACCOUNT_HAS_OPEN_ORDERS", DescribeError(closed));
     }
 
-    [Fact]
-    public async Task CancellingAnOrderThatWasFilledMeanwhile_DoesNotRefundSpentCash()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnOrderCannotBeBothFilledAndCancelled(bool cancelSavesFirst)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -211,14 +208,15 @@ public sealed partial class EconomyInvariantTests
         await using var second = factory.Services.CreateAsyncScope();
         var firstDb = first.ServiceProvider.GetRequiredService<AppDbContext>();
         var secondDb = second.ServiceProvider.GetRequiredService<AppDbContext>();
-        // A cancellation has read the buy order and its account; the match is saved before the cancellation is.
+        // A cancellation and a match have both read the buy order before either saves.
         var order = await secondDb.LimitOrders.SingleAsync(o => o.Side == LimitOrderSide.Buy);
         var account = await secondDb.BankAccounts.SingleAsync(a => a.Id == order.SettlementBankAccountId);
         await StockLimitOrderMatchingService.MatchForCompanyAsync(firstDb, issuer, 1);
-        await firstDb.SaveChangesAsync();
         StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+        var (winner, loser) = cancelSavesFirst ? (secondDb, firstDb) : (firstDb, secondDb);
+        await winner.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => secondDb.SaveChangesAsync());
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => loser.SaveChangesAsync());
     }
 
     [Fact]

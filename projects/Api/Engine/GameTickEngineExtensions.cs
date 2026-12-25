@@ -42,7 +42,6 @@ internal static class GameTickEngineExtensions
         services.AddScoped<ITickPhase, QualityDecayPhase>();
         services.AddScoped<ITickPhase, RentPhase>();
         services.AddScoped<ITickPhase, NpcCompanyPhase>();
-        services.AddScoped<ITickPhase, StockLimitOrderMatchingPhase>();
         services.AddScoped<ITickPhase, LoanRepaymentPhase>();
         services.AddScoped<ITickPhase, BuildingDestructionPhase>();
         services.AddScoped<ITickPhase, PlayerAlertPhase>();

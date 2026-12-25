@@ -8,6 +8,23 @@ namespace Api.Utilities;
 
 public static class StockLimitOrderMatchingService
 {
+    private static readonly SemaphoreSlim OrderBookGate = new(1, 1);
+
+    /// <summary>
+    /// One change to the order book at a time in this process: placing, cancelling, matching and closing a settlement
+    /// account each read the book and then write it. The concurrency tokens guard writers outside this gate.
+    /// </summary>
+    public static async Task<IDisposable> LockOrderBookAsync(CancellationToken ct = default)
+    {
+        await OrderBookGate.WaitAsync(ct);
+        return new OrderBookLock();
+    }
+
+    private sealed class OrderBookLock : IDisposable
+    {
+        public void Dispose() => OrderBookGate.Release();
+    }
+
     public static async Task MatchForCompanyAsync(AppDbContext db, Guid companyId, long currentTick, CancellationToken ct = default)
     {
         var buyOrders = await db.LimitOrders
@@ -135,6 +152,9 @@ public static class StockLimitOrderMatchingService
             }
 
             sellerAccount.Balance += tradeCost;
+            // A transfer or trade that read either balance before this fill must not save over it.
+            buyerAccount.ConcurrencyToken = Guid.NewGuid();
+            sellerAccount.ConcurrencyToken = Guid.NewGuid();
             await ReservePersonalSaleTaxAsync(db, sell, tradeCost, ct);
             sellHolding.ShareCount = decimal.Round(sellHolding.ShareCount - tradeQuantity, 4, MidpointRounding.AwayFromZero);
             if (sellHolding.ShareCount <= 0m)
@@ -218,6 +238,7 @@ public static class StockLimitOrderMatchingService
         var seller = await db.Players.FindAsync([playerId], ct);
         if (seller is not null)
         {
+            seller.ConcurrencyToken = Guid.NewGuid();
             seller.PersonalTaxReserve += decimal.Round(proceeds * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
         }
     }
@@ -281,6 +302,8 @@ public static class StockLimitOrderMatchingService
         }
 
         order.Status = LimitOrderStatus.Cancelled;
+        order.ConcurrencyToken = Guid.NewGuid();
+        settlementAccount.ConcurrencyToken = Guid.NewGuid();
         order.UpdatedAtTick = currentTick;
         order.UpdatedAtUtc = DateTime.UtcNow;
     }
