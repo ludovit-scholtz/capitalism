@@ -173,10 +173,11 @@ public sealed partial class EconomyInvariantTests
 
     /// <summary>The government takes over as much of the owner's cash as it now owes depositors, if there is that much.</summary>
     [Theory]
-    [InlineData(1_000_000, 50_000)]
-    [InlineData(20_000, 20_000)]
-    [InlineData(0, 0)]
-    public async Task PurgingABankOwner_KeepsInvariants(int ownerCash, int handedOver)
+    [InlineData(1_000_000, 0, 50_000)]
+    [InlineData(20_000, 0, 20_000)]
+    [InlineData(0, 50_000, 50_000)] // all of the cash is reserved by an open buy order
+    [InlineData(0, 0, 0)]
+    public async Task PurgingABankOwner_KeepsInvariants(int ownerCash, int reserved, int handedOver)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -203,7 +204,17 @@ public sealed partial class EconomyInvariantTests
                 .Where(a => a.CompanyId == owner.CompanyId && a.BankBuildingId == null)
                 .ToListAsync();
             cash.ForEach(account => account.Balance = 0m);
-            cash.First(account => account.CurrencyCode == world.CityCurrency).Balance = ownerCash;
+            var paying = cash.First(account => account.CurrencyCode == world.CityCurrency);
+            paying.Balance = ownerCash;
+            if (reserved > 0)
+            {
+                db.LimitOrders.Add(new LimitOrder
+                {
+                    Id = Guid.NewGuid(), CompanyId = depositor.CompanyId, OwnerCompanyId = owner.CompanyId,
+                    Quantity = 1, LimitPrice = reserved, SettlementBankAccountId = paying.Id, ReservedCashRemaining = reserved,
+                });
+            }
+
             await db.SaveChangesAsync();
         }
 
