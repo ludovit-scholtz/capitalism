@@ -1,0 +1,152 @@
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Api.Utilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+public sealed partial class EconomyInvariantTests
+{
+    /// <summary>
+    /// Stock limit orders between a person and a company (full fill, partial fill, open reservation, cancellation) and a
+    /// forex swap between a player's own currencies, with the invariants checked after every step.
+    /// </summary>
+    [Fact]
+    public async Task LimitOrdersAndPersonalForex_KeepInvariants()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 606);
+        var (person, company, forex) = (world.Players[0], world.Players[1], world.Players[3]);
+        var issuer = world.Players[2].CompanyId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // An order settles from the first USD account it finds; the seeded company has two when the city currency is not USD.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == company.CompanyId && a.CurrencyCode == "USD").ToListAsync())
+            {
+                account.Balance = 200_000m;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        EconomySnapshot baseline;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            baseline = await EconomyInvariantChecker.TakeSnapshotAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        }
+
+        await ActAsPersonAsync(factory, person.CompanyId);
+        await ActAsPersonAsync(factory, forex.CompanyId);
+        await BuySharesAsync(client, person, issuer, "PERSON");
+        await BuySharesAsync(client, company, issuer, "COMPANY");
+
+        var expectedPersonal = new Dictionary<(Guid, string), decimal>();
+        async Task CheckAsync(string step)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var violations = await EconomyInvariantChecker.CheckAllAsync(db, baseline, expectedPersonal);
+            Assert.True(violations.Count == 0, $"Invariants violated after {step}:\n{string.Join('\n', violations)}");
+        }
+
+        async Task<Guid> PlaceAsync(PlayerSlot player, string side, decimal price, int quantity)
+        {
+            var result = await TestHelpers.ExecuteGraphQlAsync(
+                client,
+                "mutation($input: PlaceLimitOrderInput!) { placeLimitOrder(input: $input) { id } }",
+                new { input = new { stockSymbol = StockSymbolCodec.FromCompanyId(issuer), side, limitPrice = price, quantity } },
+                player.Token);
+            Assert.Null(DescribeError(result));
+            await CheckAsync($"{side} {quantity} @ {price}");
+            return result.GetProperty("data").GetProperty("placeLimitOrder").GetProperty("id").GetGuid();
+        }
+
+        await PlaceAsync(person, "SELL", 5m, 20);
+        var partly = await PlaceAsync(company, "BUY", 6m, 30); // 20 fill at 5, 10 stay reserved
+        await PlaceAsync(company, "SELL", 8m, 10);
+        await PlaceAsync(person, "BUY", 9m, 10); // fills against the company's offer
+        await TickAsync(factory);
+        await CheckAsync("a tick with orders open");
+
+        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = partly }, company.Token)));
+        await CheckAsync("cancelling the partly filled order");
+
+        var swap = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: ExecuteForexSwapInput!) { executeForexSwap(input: $input) { __typename } }",
+            new { input = new { fromCurrencyCode = "USD", toCurrencyCode = "EUR", amount = 100m } },
+            forex.Token);
+        Assert.Null(DescribeError(swap));
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var verify = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var forexPlayerId = (await verify.Companies.AsNoTracking().SingleAsync(c => c.Id == forex.CompanyId)).PlayerId;
+        var record = await verify.ForexTradeRecords.AsNoTracking().SingleAsync(r => r.PlayerId == forexPlayerId);
+        Assert.Equal(100m, record.FromAmount);
+        Assert.True(record.ToAmount > 0m);
+        expectedPersonal[(forexPlayerId, "USD")] = -record.FromAmount;
+        expectedPersonal[(forexPlayerId, "EUR")] = record.ToAmount;
+        await CheckAsync("the personal forex swap");
+
+        // The orders really traded: both fills are on record for the person, and nothing is left reserved.
+        var personPlayerId = (await verify.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+        var trades = await verify.PersonTradeRecords.AsNoTracking().Where(t => t.PlayerId == personPlayerId).ToListAsync();
+        Assert.Contains(trades, t => t.Direction == TradeDirection.Sell && t.ShareCount == 20m);
+        Assert.Contains(trades, t => t.Direction == TradeDirection.Buy && t.ShareCount == 10m);
+        Assert.False(await verify.LimitOrders.AnyAsync(o => o.ReservedCashRemaining != 0m));
+    }
+
+    [Fact]
+    public async Task Checker_DetectsCashStrandedOnAClosedOrder()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.LimitOrders.Add(new LimitOrder
+        {
+            Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Filled,
+            SettlementBankAccountId = Guid.NewGuid(), ReservedCashRemaining = 3m,
+        });
+        await db.SaveChangesAsync();
+
+        var violations = await EconomyInvariantChecker.CheckOrderReservationsAsync(db);
+
+        Assert.Contains(violations, v => v.StartsWith("ORDER_RESERVATION_STRANDED"));
+    }
+
+    private static async Task ActAsPersonAsync(ApiWebApplicationFactory factory, Guid companyId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var playerId = (await db.Companies.SingleAsync(c => c.Id == companyId)).PlayerId;
+        var player = await db.Players.SingleAsync(p => p.Id == playerId);
+        player.ActiveAccountType = AccountContextType.Person;
+        player.ActiveCompanyId = null;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task BuySharesAsync(HttpClient client, PlayerSlot buyer, Guid issuer, string accountType)
+    {
+        var result = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: BuySharesInput!) { buyShares(input: $input) { __typename } }",
+            new
+            {
+                input = new
+                {
+                    companyId = issuer,
+                    shareCount = 50m,
+                    tradeAccountType = accountType,
+                    tradeAccountCompanyId = accountType == "COMPANY" ? buyer.CompanyId : (Guid?)null,
+                    bankAccountId = accountType == "COMPANY" ? buyer.AccountUsd : (Guid?)null,
+                },
+            },
+            buyer.Token);
+        Assert.Null(DescribeError(result));
+    }
+}
