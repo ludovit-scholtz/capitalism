@@ -45,7 +45,8 @@ public static class StockLimitOrderMatchingService
             .ThenBy(order => order.CreatedAtUtc)
             .ToListAsync(ct);
 
-        if (buyOrders.Count == 0 || sellOrders.Count == 0)
+        // Nothing crosses unless the best bid reaches the best ask.
+        if (buyOrders.Count == 0 || sellOrders.Count == 0 || buyOrders[0].LimitPrice < sellOrders[0].LimitPrice)
         {
             return;
         }
@@ -59,8 +60,9 @@ public static class StockLimitOrderMatchingService
         var shareholdings = await db.Shareholdings
             .Where(holding => holding.CompanyId == companyId)
             .ToListAsync(ct);
+        var accountIds = buyOrders.Concat(sellOrders).Select(order => order.SettlementBankAccountId).Distinct().ToList();
         var bankAccounts = await db.BankAccounts
-            .Where(account => account.ClosedAtUtc == null)
+            .Where(account => accountIds.Contains(account.Id) && account.ClosedAtUtc == null)
             .ToDictionaryAsync(account => account.Id, ct);
 
         var buyIndex = 0;

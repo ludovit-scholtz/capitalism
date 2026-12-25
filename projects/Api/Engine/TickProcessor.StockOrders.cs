@@ -12,26 +12,27 @@ public sealed partial class TickProcessor
     /// </summary>
     private async Task MatchStockOrdersAsync(long currentTick, CancellationToken ct)
     {
-        try
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
+        var companyIds = await db.LimitOrders.AsNoTracking()
+            .Where(order => order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled)
+            .Select(order => order.CompanyId)
+            .Distinct()
+            .ToListAsync(ct);
+        foreach (var companyId in companyIds)
         {
-            using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
-            var companyIds = await db.LimitOrders.AsNoTracking()
-                .Where(order => order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled)
-                .Select(order => order.CompanyId)
-                .Distinct()
-                .ToListAsync(ct);
-            foreach (var companyId in companyIds)
+            try
             {
                 // Matching must see the rows as they are now, not as the tick loaded them.
                 db.ChangeTracker.Clear();
                 await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick, ct);
                 await db.SaveChangesAsync(ct);
             }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            db.ChangeTracker.Clear();
-            logger.LogWarning(ex, "Tick {Tick} – stock order matching failed; open orders wait for the next tick.", currentTick);
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // One company's failure must not stop the others; its open orders wait for the next tick.
+                db.ChangeTracker.Clear();
+                logger.LogWarning(ex, "Tick {Tick} – stock order matching failed for company {CompanyId}.", currentTick, companyId);
+            }
         }
     }
 }

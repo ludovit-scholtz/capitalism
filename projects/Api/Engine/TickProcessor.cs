@@ -137,7 +137,9 @@ public sealed partial class TickProcessor(
             phaseMs[SaveEntryName] = saveSw.ElapsedMilliseconds;
         }
 
+        var matchSw = Stopwatch.StartNew();
         await MatchStockOrdersAsync(gameState.CurrentTick, ct);
+        phaseMs["StockOrderMatching"] = matchSw.ElapsedMilliseconds;
 
         sw.Stop();
         var totalMs = ctxSw.ElapsedMilliseconds + sw.ElapsedMilliseconds;

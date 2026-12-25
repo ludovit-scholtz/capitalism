@@ -114,10 +114,12 @@ public sealed partial class Mutation
             await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick);
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Another request took the other side first. The order is placed and rests until the next tick.
+            // The order is committed, so reporting a failure would invite a second one. It rests until the next tick.
             db.ChangeTracker.Clear();
+            httpContextAccessor.HttpContext.RequestServices.GetRequiredService<ILogger<Mutation>>()
+                .LogWarning(ex, "Matching the new stock order {OrderId} failed.", order.Id);
         }
 
         return await BuildLimitOrderResultAsync(db, order.Id);
@@ -160,7 +162,17 @@ public sealed partial class Mutation
 
         var currentTick = await GetCurrentTickAsync(db);
         StockLimitOrderMatchingService.CancelOrderAndRelease(order, settlementAccount, currentTick);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The order or its account changed at the same moment. Please try again.")
+                .SetCode("CONCURRENT_MODIFICATION")
+                .Build());
+        }
 
         return await BuildLimitOrderResultAsync(db, order.Id);
     }
