@@ -67,6 +67,9 @@ public sealed class TaxPhase : ITickPhase
         // the player is never permanently soft-locked out of further purchases.
         var playersWithReserve = context.Db.Players
             .Where(p => p.PersonalTaxReserve > 0m)
+            .ToList()
+            // A sale filled earlier in this tick has reserved tax that the database does not show yet.
+            .Union(context.Db.Players.Local.Where(p => p.PersonalTaxReserve > 0m))
             .ToList();
         var personalCashByPlayerId = await PersonalBankAccountService.GetSettlementBalancesByPlayerIdAsync(
             context.Db,

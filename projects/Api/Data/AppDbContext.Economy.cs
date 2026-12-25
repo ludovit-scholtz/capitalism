@@ -136,6 +136,7 @@ public sealed partial class AppDbContext
         modelBuilder.Entity<LimitOrder>(e =>
         {
             e.HasKey(o => o.Id);
+            e.Property(o => o.ConcurrencyToken).IsConcurrencyToken();
             e.Property(o => o.StockSymbol).HasMaxLength(40);
             e.Property(o => o.Side).HasMaxLength(10);
             e.Property(o => o.Status).HasMaxLength(20);

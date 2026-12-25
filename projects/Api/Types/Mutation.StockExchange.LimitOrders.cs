@@ -104,10 +104,21 @@ public sealed partial class Mutation
             UpdatedAtUtc = DateTime.UtcNow,
         };
         db.LimitOrders.Add(order);
+        // Conflicts with a concurrent closing of the account, so that no order is left on a closed one.
+        settlementAccount.ConcurrencyToken = Guid.NewGuid();
         // Matching reads the order book from the database, so the new order has to be on it first.
         await db.SaveChangesAsync();
-        await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick);
-        await db.SaveChangesAsync();
+        try
+        {
+            await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another request took the other side first. The order is placed and rests until the next tick.
+            db.ChangeTracker.Clear();
+        }
+
         return await BuildLimitOrderResultAsync(db, order.Id);
     }
 
@@ -170,10 +181,15 @@ public sealed partial class Mutation
         else
         {
             usdAccount = await db.BankAccounts
-                .FirstOrDefaultAsync(candidate =>
+                .Where(candidate =>
                     candidate.CompanyId == account.Company.Id
                     && candidate.ClosedAtUtc == null
-                    && candidate.CurrencyCode == "USD");
+                    && candidate.CurrencyCode == "USD")
+                // An ordinary account before a bank deposit, then the oldest.
+                .OrderBy(candidate => candidate.BankBuildingId != null)
+                .ThenBy(candidate => candidate.CreatedAtUtc)
+                .ThenBy(candidate => candidate.Id)
+                .FirstOrDefaultAsync();
         }
 
         if (usdAccount is null)

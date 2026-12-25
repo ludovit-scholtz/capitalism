@@ -142,8 +142,8 @@ import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { GraphQLError, gqlRequest } from '@/lib/graphql'
-import { closeAccountErrorKey } from '@/lib/closeAccountError'
+import { gqlRequest } from '@/lib/graphql'
+import { closeAccountErrorMessage } from '@/lib/closeAccountError'
 import { useTickRefresh } from '@/composables/useTickRefresh'
 import { useScrollPreservation } from '@/composables/useScrollPreservation'
 import { deepEqual } from '@/lib/utils'
@@ -410,10 +410,8 @@ async function closeBankAccount(accountId: string, isDepositAccount: boolean) {
     }
     await loadData()
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    const key = closeAccountErrorKey(err instanceof GraphQLError ? err.code : undefined)
-    const friendlyMsg = key ? t(key) : msg
-    closeAccountErrors.value = { ...closeAccountErrors.value, [accountId]: friendlyMsg }
+    const message = closeAccountErrorMessage(err, t)
+    closeAccountErrors.value = { ...closeAccountErrors.value, [accountId]: message }
   } finally {
     closingAccountId.value = null
   }

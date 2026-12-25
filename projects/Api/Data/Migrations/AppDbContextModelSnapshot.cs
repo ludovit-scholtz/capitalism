@@ -2657,6 +2657,10 @@ namespace Api.Data.Migrations
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
                     b.Property<long>("CreatedAtTick")
                         .HasColumnType("bigint");
 

@@ -416,6 +416,7 @@ public sealed partial class Mutation
         {
             deposit.ClosedAtTick = currentTick;
             deposit.ClosedAtUtc = DateTime.UtcNow;
+            deposit.ConcurrencyToken = Guid.NewGuid();
         }
 
         // Ledger: depositor receives withdrawal

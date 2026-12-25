@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { gqlRequest } from '@/lib/graphql'
+import { closeAccountErrorMessage } from '@/lib/closeAccountError'
 import UiStateEmpty from '@/components/ui/UiStateEmpty.vue'
 import { formatCurrency, formatPercent, formatLoanDuration, loanStatusClass } from '@/lib/loanHelpers'
 import type { BankInfoSummary, BankDepositSummary, LoanSummary, LoanOfferSummary, Company, PlayerBankAccountSummary } from '@/types'
@@ -192,7 +193,7 @@ async function submitWithdraw() {
       withdrawSuccess.value = false
     }, 3000)
   } catch (err) {
-    withdrawError.value = err instanceof Error ? err.message : String(err)
+    withdrawError.value = closeAccountErrorMessage(err, t)
   } finally {
     withdrawLoading.value = false
   }
@@ -202,7 +203,6 @@ async function repayLoanDebt(loanId: string) {
   repayDebtLoadingByLoanId.value = { ...repayDebtLoadingByLoanId.value, [loanId]: true }
   repayDebtErrorByLoanId.value = { ...repayDebtErrorByLoanId.value, [loanId]: null }
   repayDebtSuccessByLoanId.value = { ...repayDebtSuccessByLoanId.value, [loanId]: false }
-
   try {
     await gqlRequest(REPAY_LOAN_DEBT_MUTATION, { input: { loanId } })
     repayDebtSuccessByLoanId.value = { ...repayDebtSuccessByLoanId.value, [loanId]: true }

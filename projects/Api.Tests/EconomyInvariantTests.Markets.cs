@@ -80,8 +80,39 @@ public sealed partial class EconomyInvariantTests
 
         await PlaceAsync(company, "SELL", 8m, 10);
         await PlaceAsync(person, "BUY", 9m, 10); // fills against the company's offer
+        // Orders that already cross on the book (as after a lost placement race) are filled by the tick, tax included.
+        // It runs on the last tick of a game year, so that the reserve from this very fill has to be collected at once.
+        Guid resting;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var seller = (await db.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+            var wallet = await db.BankAccounts.SingleAsync(a => a.PlayerId == seller && a.CurrencyCode == "USD" && a.BankBuildingId == null);
+            var offer = new LimitOrder
+            {
+                Id = Guid.NewGuid(), CompanyId = issuer, StockSymbol = StockSymbolCodec.FromCompanyId(issuer), Side = LimitOrderSide.Sell,
+                Status = LimitOrderStatus.Open, LimitPrice = 6m, Quantity = 5, OwnerPlayerId = seller,
+                SettlementBankAccountId = wallet.Id, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
+            };
+            db.LimitOrders.Add(offer);
+            resting = offer.Id;
+            (await db.Players.SingleAsync(p => p.Id == seller)).PersonalTaxReserve = 0m;
+            (await db.GameStates.SingleAsync()).CurrentTick = GameConstants.TicksPerYear - 1;
+            // The year-end phase takes the tax on this sale without a record the checker can read.
+            expectedPersonal[(seller, "USD")] = -30m * GameConstants.PersonalStockSaleTaxRate;
+            await db.SaveChangesAsync();
+        }
+
         await TickAsync(factory);
-        await CheckAsync("a tick with orders open");
+        await CheckAsync("a tick that matches orders");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(LimitOrderStatus.Filled, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == resting)).Status);
+            var sellerId = (await db.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+            Assert.Equal(0m, (await db.Players.AsNoTracking().SingleAsync(p => p.Id == sellerId)).PersonalTaxReserve);
+        }
+
 
         Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
             client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = partly }, company.Token)));
@@ -150,6 +181,44 @@ public sealed partial class EconomyInvariantTests
             company.Token);
 
         Assert.Equal("ACCOUNT_HAS_OPEN_ORDERS", DescribeError(closed));
+    }
+
+    [Fact]
+    public async Task CancellingAnOrderThatWasFilledMeanwhile_DoesNotRefundSpentCash()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 808);
+        var issuer = world.Players[2].CompanyId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Shareholdings.Add(new Shareholding { Id = Guid.NewGuid(), CompanyId = issuer, OwnerCompanyId = world.Players[0].CompanyId, ShareCount = 10m });
+            foreach (var (player, side) in new[] { (world.Players[0], LimitOrderSide.Sell), (world.Players[1], LimitOrderSide.Buy) })
+            {
+                db.LimitOrders.Add(new LimitOrder
+                {
+                    Id = Guid.NewGuid(), CompanyId = issuer, Side = side, Status = LimitOrderStatus.Open, LimitPrice = 6m, Quantity = 10,
+                    OwnerCompanyId = player.CompanyId, SettlementBankAccountId = player.AccountUsd,
+                    ReservedCashRemaining = side == LimitOrderSide.Buy ? 60m : 0m, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
+                });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        await using var first = factory.Services.CreateAsyncScope();
+        await using var second = factory.Services.CreateAsyncScope();
+        var firstDb = first.ServiceProvider.GetRequiredService<AppDbContext>();
+        var secondDb = second.ServiceProvider.GetRequiredService<AppDbContext>();
+        // A cancellation has read the buy order and its account; the match is saved before the cancellation is.
+        var order = await secondDb.LimitOrders.SingleAsync(o => o.Side == LimitOrderSide.Buy);
+        var account = await secondDb.BankAccounts.SingleAsync(a => a.Id == order.SettlementBankAccountId);
+        await StockLimitOrderMatchingService.MatchForCompanyAsync(firstDb, issuer, 1);
+        await firstDb.SaveChangesAsync();
+        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => secondDb.SaveChangesAsync());
     }
 
     [Fact]

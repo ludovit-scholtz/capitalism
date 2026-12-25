@@ -183,6 +183,7 @@ public sealed partial class Mutation
 
         var closedAtUtc = DateTime.UtcNow;
         account.ClosedAtUtc = closedAtUtc;
+        account.ConcurrencyToken = Guid.NewGuid();
 
         await db.SaveChangesAsync();
 

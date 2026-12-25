@@ -159,6 +159,8 @@ public static class StockLimitOrderMatchingService
             }
 
             buyHolding.ShareCount = decimal.Round(buyHolding.ShareCount + tradeQuantity, 4, MidpointRounding.AwayFromZero);
+            buy.ConcurrencyToken = Guid.NewGuid();
+            sell.ConcurrencyToken = Guid.NewGuid();
             buy.FilledQuantity += tradeQuantity;
             sell.FilledQuantity += tradeQuantity;
             buy.UpdatedAtTick = currentTick;
@@ -213,7 +215,7 @@ public static class StockLimitOrderMatchingService
             return;
         }
 
-        var seller = await db.Players.FirstOrDefaultAsync(player => player.Id == playerId, ct);
+        var seller = await db.Players.FindAsync([playerId], ct);
         if (seller is not null)
         {
             seller.PersonalTaxReserve += decimal.Round(proceeds * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
@@ -286,6 +288,7 @@ public static class StockLimitOrderMatchingService
     private static void CancelOrderWithoutRelease(LimitOrder order, long currentTick)
     {
         order.Status = LimitOrderStatus.Cancelled;
+        order.ConcurrencyToken = Guid.NewGuid();
         order.UpdatedAtTick = currentTick;
         order.UpdatedAtUtc = DateTime.UtcNow;
         order.ReservedCashRemaining = 0m;
