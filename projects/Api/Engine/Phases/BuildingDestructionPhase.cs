@@ -169,15 +169,6 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 }, loan.AccumulatedPenalty, debtPayoutInLoanCurrency);
             }
 
-            if (loan.AccumulatedPenalty > 0m && debtPayoutInLoanCurrency > 0m)
-            {
-                var penaltyAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
-                    context.Db, loan.BorrowerCompanyId, loanCurrencyCode);
-                LoanSettlementLedger.AddForeclosedBorrowerPenalty(
-                    context.Db.LedgerEntries, loan.BorrowerCompanyId, penaltyAccount.Id, building.Id,
-                    loan.AccumulatedPenalty, debtPayoutInLoanCurrency, context.CurrentTick);
-            }
-
             // Credit any surplus back to the borrower's company bank accounts.
             if (borrowerSurplus > 0m && borrowerCompany is not null)
             {

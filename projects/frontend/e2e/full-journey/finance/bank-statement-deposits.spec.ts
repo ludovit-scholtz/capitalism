@@ -103,6 +103,7 @@ test('loan and merger rows are marked by the direction of the money', async ({ p
   })
   state.bankStatementRows['lending-co'] = [
     row('lent', 'Loan to a borrower', 'LOAN_ORIGINATION', -100),
+    row('borrowed', 'Loan from a bank', 'LOAN_ORIGINATION', 300),
     row('merged', 'Balances from a merger', 'MERGER_BALANCE', 200),
   ]
 
@@ -110,6 +111,7 @@ test('loan and merger rows are marked by the direction of the money', async ({ p
   await page.goto('/bank-statement/lending-account')
 
   await expect(page.getByRole('row', { name: /Loan to a borrower/ })).toContainText('−')
+  await expect(page.getByRole('row', { name: /Loan from a bank/ })).toContainText('+')
   const merged = page.getByRole('row', { name: /Balances from a merger/ })
   await expect(merged).toContainText('Merger Balance')
   await expect(merged).toContainText('+')

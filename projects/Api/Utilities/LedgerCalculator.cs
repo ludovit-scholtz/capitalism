@@ -183,11 +183,11 @@ public static class LedgerCalculator
             .Sum(entry => entry.Amount);
     }
 
-    /// <summary>Loan interest and late-payment penalties paid by this company as a borrower.</summary>
+    /// <summary>Loan interest expense paid by this company as a borrower.</summary>
     public static decimal GetTotalLoanInterestExpense(IEnumerable<LedgerEntry> entries)
     {
         return Math.Abs(entries
-            .Where(entry => entry.Category is LedgerCategory.LoanInterestExpense or LedgerCategory.LoanPenalty)
+            .Where(entry => entry.Category == LedgerCategory.LoanInterestExpense)
             .Sum(entry => entry.Amount));
     }
 

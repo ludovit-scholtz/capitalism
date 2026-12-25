@@ -25,23 +25,8 @@ public sealed class LoanSettlementLedgerTests
         LoanSettlementLedger.Add(db.LedgerEntries, repayment, accumulatedPenalty, Math.Abs(amount));
 
         var rows = db.LedgerEntries.Local.ToList();
-        Assert.Equal(principal, rows.Single(row => row.Category == LedgerCategory.LoanRepaymentPrincipal).Amount);
+        Assert.Equal(principal, rows.Where(row => row.Category == LedgerCategory.LoanRepaymentPrincipal).Sum(row => row.Amount));
+        Assert.DoesNotContain(rows, row => row.Amount == 0m);
         Assert.Equal(penalty, rows.Single(row => row.Category == penaltyCategory).Amount);
-    }
-
-    [Fact]
-    public async Task ForeclosedBorrower_ShowsThePenaltyWithoutCashMoving()
-    {
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-
-        var accountId = Guid.NewGuid();
-        LoanSettlementLedger.AddForeclosedBorrowerPenalty(
-            db.LedgerEntries, Guid.NewGuid(), accountId, Guid.NewGuid(), 100m, 600m, 1);
-
-        var rows = db.LedgerEntries.Local.ToList();
-        Assert.All(rows, row => Assert.Equal(accountId, row.BankAccountId));
-        Assert.Equal(-100m, rows.Single(row => row.Category == LedgerCategory.LoanPenalty).Amount);
-        Assert.Equal(0m, rows.Sum(row => row.Amount));
     }
 }

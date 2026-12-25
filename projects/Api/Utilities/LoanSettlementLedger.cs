@@ -9,41 +9,6 @@ namespace Api.Utilities;
 /// </summary>
 public static class LoanSettlementLedger
 {
-    /// <summary>
-    /// A borrower that is paid only the surplus of a foreclosure never sees the debt leave its account, so the
-    /// penalty it settled is booked as an expense against an equal reduction of the debt, moving no cash.
-    /// </summary>
-    public static void AddForeclosedBorrowerPenalty(
-        DbSet<LedgerEntry> ledger, Guid companyId, Guid loanCurrencyAccountId, Guid buildingId,
-        decimal accumulatedPenalty, decimal paid, long tick)
-    {
-        var penalty = Math.Clamp(accumulatedPenalty, 0m, Math.Max(0m, paid));
-        if (penalty == 0m)
-        {
-            return;
-        }
-
-        foreach (var (category, amount) in new[]
-                 {
-                     (LedgerCategory.LoanPenalty, -penalty), (LedgerCategory.LoanRepaymentPrincipal, penalty),
-                 })
-        {
-            ledger.Add(new LedgerEntry
-            {
-                Id = Guid.NewGuid(),
-                CompanyId = companyId,
-                // Named explicitly: an unfiled row could be attached to an account in another currency on save.
-                BankAccountId = loanCurrencyAccountId,
-                BuildingId = buildingId,
-                Category = category,
-                Description = "Missed-payment penalty settled by foreclosure",
-                Amount = amount,
-                RecordedAtTick = tick,
-                RecordedAtUtc = DateTime.UtcNow,
-            });
-        }
-    }
-
     public static void Add(DbSet<LedgerEntry> ledger, LedgerEntry repayment, decimal accumulatedPenalty, decimal paid)
     {
         var penalty = paid <= 0m
@@ -51,7 +16,11 @@ public static class LoanSettlementLedger
             : decimal.Round(
                 repayment.Amount * Math.Clamp(accumulatedPenalty, 0m, paid) / paid, 4, MidpointRounding.AwayFromZero);
         repayment.Amount -= penalty;
-        ledger.Add(repayment);
+        if (repayment.Amount != 0m)
+        {
+            ledger.Add(repayment);
+        }
+
         if (penalty == 0m)
         {
             return;
