@@ -35,9 +35,12 @@ public sealed class LoanSettlementLedgerTests
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-        LoanSettlementLedger.AddForeclosedBorrowerPenalty(db.LedgerEntries, Guid.NewGuid(), 100m, 600m, 1);
+        var accountId = Guid.NewGuid();
+        LoanSettlementLedger.AddForeclosedBorrowerPenalty(
+            db.LedgerEntries, Guid.NewGuid(), accountId, Guid.NewGuid(), 100m, 600m, 1);
 
         var rows = db.LedgerEntries.Local.ToList();
+        Assert.All(rows, row => Assert.Equal(accountId, row.BankAccountId));
         Assert.Equal(-100m, rows.Single(row => row.Category == LedgerCategory.LoanPenalty).Amount);
         Assert.Equal(0m, rows.Sum(row => row.Amount));
     }

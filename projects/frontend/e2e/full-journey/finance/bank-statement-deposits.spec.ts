@@ -64,3 +64,53 @@ test('a deposit account statement names the transfers into it', async ({ page })
   await page.getByRole('button', { name: 'Clear filter' }).click()
   await expect(fromTick).toHaveValue('')
 })
+
+test('loan and merger rows are marked by the direction of the money', async ({ page }) => {
+  const player = makePlayer({ onboardingCompletedAtUtc: '2026-01-01T00:00:00Z' })
+  player.companies.push({
+    id: 'lending-co',
+    playerId: player.id,
+    name: 'Lending Co',
+    cash: 500,
+    foundedAtUtc: '2026-01-01T00:00:00Z',
+    buildings: [],
+  })
+  const state = setupMockApi(page, { players: [player] })
+  state.myBankAccounts = [
+    {
+      id: 'lending-account',
+      accountNumber: '5555000033336666',
+      currencyCode: 'USD',
+      currencySymbol: '$',
+      balance: 500,
+      companyId: 'lending-co',
+      companyName: 'Lending Co',
+      ownerType: 'COMPANY',
+      ownerDisplayName: 'Lending Co',
+      cityId: 'city-ba',
+    },
+  ]
+  const row = (id: string, description: string, category: string, amount: number) => ({
+    id,
+    recordedAtTick: 120,
+    recordedAtUtc: '2026-01-05T00:00:00Z',
+    description,
+    category,
+    amount,
+    runningBalance: 500,
+    buildingId: null,
+    buildingName: null,
+  })
+  state.bankStatementRows['lending-co'] = [
+    row('lent', 'Loan to a borrower', 'LOAN_ORIGINATION', -100),
+    row('merged', 'Balances from a merger', 'MERGER_BALANCE', 200),
+  ]
+
+  await loginAs(page, state, player)
+  await page.goto('/bank-statement/lending-account')
+
+  await expect(page.getByRole('row', { name: /Loan to a borrower/ })).toContainText('−')
+  const merged = page.getByRole('row', { name: /Balances from a merger/ })
+  await expect(merged).toContainText('Merger Balance')
+  await expect(merged).toContainText('+')
+})

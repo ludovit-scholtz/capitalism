@@ -14,7 +14,8 @@ public static class LoanSettlementLedger
     /// penalty it settled is booked as an expense against an equal reduction of the debt, moving no cash.
     /// </summary>
     public static void AddForeclosedBorrowerPenalty(
-        DbSet<LedgerEntry> ledger, Guid companyId, decimal accumulatedPenalty, decimal paid, long tick)
+        DbSet<LedgerEntry> ledger, Guid companyId, Guid loanCurrencyAccountId, Guid buildingId,
+        decimal accumulatedPenalty, decimal paid, long tick)
     {
         var penalty = Math.Clamp(accumulatedPenalty, 0m, Math.Max(0m, paid));
         if (penalty == 0m)
@@ -31,6 +32,9 @@ public static class LoanSettlementLedger
             {
                 Id = Guid.NewGuid(),
                 CompanyId = companyId,
+                // Named explicitly: an unfiled row could be attached to an account in another currency on save.
+                BankAccountId = loanCurrencyAccountId,
+                BuildingId = buildingId,
                 Category = category,
                 Description = "Missed-payment penalty settled by foreclosure",
                 Amount = amount,
@@ -57,6 +61,8 @@ public static class LoanSettlementLedger
         {
             Id = Guid.NewGuid(),
             CompanyId = repayment.CompanyId,
+            // The borrower's expense belongs to the collateral building; the lender does not own it.
+            BuildingId = penalty < 0m ? repayment.BuildingId : null,
             BankAccountId = repayment.BankAccountId,
             Category = penalty < 0m ? LedgerCategory.LoanPenalty : LedgerCategory.LoanInterestIncome,
             Description = $"Missed-payment penalty settled: {repayment.Description}",
