@@ -147,7 +147,7 @@ public sealed partial class Query
                     BuildingName = b?.Name ?? string.Empty,
                     BuildingType = b?.Type ?? string.Empty,
                     CurrencyCode = b?.City?.CurrencyCode ?? "EUR",
-                    Revenue = g.Where(e => e.Amount > 0).Sum(e => e.Amount),
+                    Revenue = g.Where(LedgerCalculator.IsEarnedInflow).Sum(e => e.Amount),
                     Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(e => e.Amount)),
                 };
             })
@@ -284,7 +284,9 @@ public sealed partial class Query
             .Where(e => e.CompanyId == companyId
                 && e.BuildingId.HasValue
                 && e.RecordedAtTick >= startTick
-                && e.RecordedAtTick <= endTick)
+                && e.RecordedAtTick <= endTick
+                // Money borrowed from the central bank is not revenue.
+                && e.Category != LedgerCategory.CentralBankBorrow)
             .Select(e => new { e.BuildingId, e.Amount, e.RecordedAtTick })
             .ToListAsync();
 

@@ -14,6 +14,7 @@ public sealed partial class EconomyInvariantTests
     /// </summary>
     [Theory]
     [InlineData(1_000_000)]
+    [InlineData(20_000)]
     [InlineData(0)]
     public async Task DepositInterestAndWithdrawal_KeepInvariants(int bankCash)
     {
@@ -53,7 +54,11 @@ public sealed partial class EconomyInvariantTests
             // The bank's cash is set after the deposit arrived, then the books are opened again.
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var owned = await db.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId).ToListAsync();
-            owned.ForEach(account => account.Balance = bankCash);
+            owned.ForEach(account => account.Balance = 0m);
+            owned.First(account => account.CurrencyCode == world.CityCurrency).Balance = bankCash;
+            var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
+            // An older central bank debt, so that unpaid interest on it is booked too.
+            bank.CentralBankDebt = bankCash == 0 ? 1_000_000m : 0m;
             await db.SaveChangesAsync();
         }
 
@@ -87,7 +92,7 @@ public sealed partial class EconomyInvariantTests
         await using var verify = factory.Services.CreateAsyncScope();
         var rows = await verify.ServiceProvider.GetRequiredService<AppDbContext>().LedgerEntries.AsNoTracking()
             .Where(e => e.Category == LedgerCategory.CentralBankBorrow).ToListAsync();
-        Assert.Equal(bankCash == 0, rows.Count > 0);
+        Assert.Equal(bankCash < 50_000, rows.Count > 0);
         Assert.All(rows, row => Assert.True(row.Amount > 0m, "Central bank funding is money coming in."));
     }
 
@@ -117,14 +122,30 @@ public sealed partial class EconomyInvariantTests
             baseline = await EconomyInvariantChecker.TakeSnapshotAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
         }
 
+        async Task<(decimal Fiat, decimal Gold, decimal TraderGold)> HoldingsAsync()
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pool = await db.GoldAmmPools.AsNoTracking().SingleAsync(p => p.CurrencyCode == "USD");
+            var gold = await db.PlayerGoldBalances.AsNoTracking().Where(g => db.Companies.Any(c => c.Id == trader.CompanyId && c.PlayerId == g.PlayerId)).SumAsync(g => g.Balance);
+            return (pool.FiatReserve, pool.GoldReserve, gold);
+        }
+
         foreach (var (direction, amount) in new[] { ("FIAT_TO_GOLD", 500m), ("GOLD_TO_FIAT", 0.1m) })
         {
+            var before = await HoldingsAsync();
             Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
                 client,
                 "mutation($input: ExecuteGoldAmmSwapInput!) { executeGoldAmmSwap(input: $input) { tradeId } }",
                 new { input = new { direction, currencyCode = "USD", amount, minOutputAmount = 0m } },
                 trader.Token)));
             await AssertInvariantsAsync(factory, baseline, 910, 1);
+            var after = await HoldingsAsync();
+            // Gold only moves between the pool and the trader, in the direction asked for.
+            Assert.Equal(before.Gold + before.TraderGold, after.Gold + after.TraderGold);
+            var bought = direction == "FIAT_TO_GOLD";
+            Assert.Equal(bought, after.TraderGold > before.TraderGold);
+            Assert.Equal(bought, after.Fiat > before.Fiat);
         }
 
         await using var verify = factory.Services.CreateAsyncScope();

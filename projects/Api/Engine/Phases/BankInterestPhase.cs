@@ -218,6 +218,22 @@ public sealed class BankInterestPhase : ITickPhase
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });
+
+                // The unpaid part is lent by the central bank, so no cash leaves the bank for it.
+                if (cbInterest > interestPaid)
+                {
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = bank.CompanyId,
+                        BuildingId = bank.Id,
+                        Category = LedgerCategory.CentralBankBorrow,
+                        Description = "Unpaid central bank interest added to the debt",
+                        Amount = cbInterest - interestPaid,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    });
+                }
             }
 
             // Auto-repay central-bank debt with any surplus cash (above reserve requirement)

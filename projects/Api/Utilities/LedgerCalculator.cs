@@ -24,6 +24,10 @@ public static class LedgerCalculator
         LedgerCategory.PropertyMaintenance,
     ];
 
+    /// <summary>Money coming in that counts as revenue in building and city views; a central bank loan does not.</summary>
+    public static bool IsEarnedInflow(LedgerEntry entry)
+        => entry.Amount > 0m && entry.Category != LedgerCategory.CentralBankBorrow;
+
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
     {
         return entries

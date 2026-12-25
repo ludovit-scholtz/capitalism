@@ -384,7 +384,8 @@ public sealed partial class Mutation
         // Determine actual payout: if bank lacks cash, central bank covers the shortfall
         var payout = input.Amount;
         var bankAccounts = await LoadActiveCompanyBankAccountsAsync(db, bankCompany.Id, httpContextAccessor.HttpContext!.RequestAborted);
-        var actualBankPay = Math.Min(payout, Math.Max(0m, CompanyBankingService.GetTotalBalance(bankAccounts)));
+        // Only cash in the deposit's currency can be paid out; the central bank covers the rest.
+        var actualBankPay = Math.Min(payout, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode)));
         var centralBankCoverage = payout - actualBankPay;
         BankAccount? destinationAccount = null;
         if (payout > 0m)
@@ -437,6 +438,23 @@ public sealed partial class Mutation
                 RecordedAtUtc = DateTime.UtcNow,
             });
 
+            // If bank couldn't fully pay from own cash, record central-bank emergency coverage
+            if (centralBankCoverage > 0m)
+            {
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = bankCompany.Id,
+                    BuildingId = bank.Id,
+                    BankAccountId = bankLedgerAccount?.Id,
+                    Category = LedgerCategory.CentralBankBorrow,
+                    Description = $"Central bank emergency funding covering withdrawal shortfall of {centralBankCoverage:C0}",
+                    Amount = centralBankCoverage,
+                    RecordedAtTick = currentTick,
+                    RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
+
             // The whole payout, also the part the central bank funds: that part is booked as money coming in below.
             db.LedgerEntries.Add(new LedgerEntry
             {
@@ -447,23 +465,6 @@ public sealed partial class Mutation
                 Category = LedgerCategory.BankAccountTransferOut,
                 Description = $"Customer withdrawal paid to {depositorCompany?.Name ?? "customer"}",
                 Amount = -payout,
-                RecordedAtTick = currentTick,
-                RecordedAtUtc = DateTime.UtcNow,
-            });
-        }
-
-        // If bank couldn't fully pay from own cash, record central-bank emergency coverage
-        if (centralBankCoverage > 0m)
-        {
-            db.LedgerEntries.Add(new LedgerEntry
-            {
-                Id = Guid.NewGuid(),
-                CompanyId = bankCompany.Id,
-                BuildingId = bank.Id,
-                BankAccountId = bankLedgerAccount?.Id,
-                Category = LedgerCategory.CentralBankBorrow,
-                Description = $"Central bank emergency funding covering withdrawal shortfall of {centralBankCoverage:C0}",
-                Amount = centralBankCoverage,
                 RecordedAtTick = currentTick,
                 RecordedAtUtc = DateTime.UtcNow,
             });
