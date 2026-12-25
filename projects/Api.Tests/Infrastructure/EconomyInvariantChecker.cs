@@ -289,7 +289,7 @@ internal static class EconomyInvariantChecker
     }
 
     /// <summary>
-    /// For every company, the change in the total of its bank balances since <paramref name="baseline"/>
+    /// For every company, the change in the total of its bank balances, plus cash reserved by its open buy orders, since <paramref name="baseline"/>
     /// equals the sum of its ledger entries recorded since then: no company gains or loses money
     /// without a visible bank-statement row. Only company-owned accounts are covered: player-owned and government accounts have no ledger and are covered by the two checks above.
     /// </summary>

@@ -69,8 +69,29 @@ public sealed partial class EconomyInvariantTests
         var partly = await PlaceAsync(company, "BUY", 6m, 30); // 20 fill at 5, 10 stay reserved
         await PlaceAsync(company, "SELL", 8m, 10);
         await PlaceAsync(person, "BUY", 9m, 10); // fills against the company's offer
+        // Placing an order matches it at once, so put a crossing offer straight on the book for the tick phase to fill.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var open = await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == partly);
+            var seller = (await db.Companies.SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+            var wallet = await db.BankAccounts.SingleAsync(a => a.PlayerId == seller && a.CurrencyCode == "USD" && a.BankBuildingId == null);
+            db.LimitOrders.Add(new LimitOrder
+            {
+                Id = Guid.NewGuid(), CompanyId = issuer, StockSymbol = open.StockSymbol, Side = LimitOrderSide.Sell,
+                Status = LimitOrderStatus.Open, LimitPrice = 6m, Quantity = 5, OwnerPlayerId = seller,
+                SettlementBankAccountId = wallet.Id, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
         await TickAsync(factory);
-        await CheckAsync("a tick with orders open");
+        await CheckAsync("a tick that matches orders");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(25, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == partly)).FilledQuantity);
+        }
 
         Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
             client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = partly }, company.Token)));
@@ -107,16 +128,27 @@ public sealed partial class EconomyInvariantTests
         await using var factory = new ApiWebApplicationFactory();
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.LimitOrders.Add(new LimitOrder
+        LimitOrder Order(string side, string status, decimal reserved) => new()
         {
-            Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Filled,
-            SettlementBankAccountId = Guid.NewGuid(), ReservedCashRemaining = 3m,
-        });
+            Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), Side = side, Status = status,
+            SettlementBankAccountId = Guid.NewGuid(), ReservedCashRemaining = reserved,
+        };
+        LimitOrder[] stranded =
+        [
+            Order(LimitOrderSide.Buy, LimitOrderStatus.Filled, 3m),
+            Order(LimitOrderSide.Buy, LimitOrderStatus.Cancelled, 3m),
+            Order(LimitOrderSide.Sell, LimitOrderStatus.Open, 3m),
+            Order(LimitOrderSide.Buy, LimitOrderStatus.Open, -3m),
+        ];
+        var fine = Order(LimitOrderSide.Buy, LimitOrderStatus.PartiallyFilled, 3m);
+        db.LimitOrders.AddRange(stranded);
+        db.LimitOrders.Add(fine);
         await db.SaveChangesAsync();
 
         var violations = await EconomyInvariantChecker.CheckOrderReservationsAsync(db);
 
-        Assert.Contains(violations, v => v.StartsWith("ORDER_RESERVATION_STRANDED"));
+        Assert.Equal(stranded.Length, violations.Count);
+        Assert.All(stranded, order => Assert.Contains(violations, v => v.Contains(order.Id.ToString())));
     }
 
     private static async Task ActAsPersonAsync(ApiWebApplicationFactory factory, Guid companyId)
