@@ -143,39 +143,62 @@ public sealed partial class EconomyInvariantTests
     }
 
     [Fact]
-    public async Task TheDepositThatOpensABank_IsCountedOnce()
+    public async Task OnlyTheOwnerOpensABank_AndItsBaseCapitalIsCountedOnce()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
         var world = await SeedWorldAsync(factory, client, 911);
-        var depositor = world.Players[1];
+        var (owner, stranger) = (world.Players[0], world.Players[1]);
         var info = await TestHelpers.ExecuteGraphQlAsync(
             client, "query($id: UUID!) { bankInfo(bankBuildingId: $id) { baseCapitalRequirement } }",
-            new { id = world.BankBuildingId }, depositor.Token);
+            new { id = world.BankBuildingId }, stranger.Token);
         var opening = info.GetProperty("data").GetProperty("bankInfo").GetProperty("baseCapitalRequirement").GetDecimal();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
             (bank.BaseCapitalDeposited, bank.TotalDeposits) = (false, 0m);
-            (await db.BankAccounts.FirstAsync(a => a.CompanyId == depositor.CompanyId && a.CurrencyCode == world.CityCurrency)).Balance = opening;
+            foreach (var companyId in new[] { owner.CompanyId, stranger.CompanyId })
+            {
+                (await db.BankAccounts.FirstAsync(a => a.CompanyId == companyId && a.CurrencyCode == world.CityCurrency)).Balance = opening;
+            }
+
             await db.SaveChangesAsync();
         }
+
+        var refused = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
+            new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = stranger.CompanyId, amount = opening } },
+            stranger.Token);
+        Assert.Contains("BANK_NOT_INITIALIZED", DescribeError(refused));
+        Assert.Equal(0m, await TotalDepositsAsync(factory, world.BankBuildingId));
 
         // A running tick holds this lock while it adds interest to the deposit total, so a deposit has to wait for it.
         Task<System.Text.Json.JsonElement> deposit;
         using (await StockLimitOrderMatchingService.LockOrderBookAsync())
         {
             deposit = TestHelpers.ExecuteGraphQlAsync(
-                client,
-                "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
-                new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = depositor.CompanyId, amount = opening } },
-                depositor.Token);
+                client, "mutation($id: UUID!) { initiateBaseDeposit(bankBuildingId: $id) { baseCapitalDeposited } }",
+                new { id = world.BankBuildingId }, owner.Token);
             Assert.NotSame(deposit, await Task.WhenAny(deposit, Task.Delay(TimeSpan.FromSeconds(1))));
         }
 
         Assert.Null(DescribeError(await deposit));
         Assert.Equal(opening, await TotalDepositsAsync(factory, world.BankBuildingId));
+
+        // The same goes for a customer's deposit into the now open bank.
+        using (await StockLimitOrderMatchingService.LockOrderBookAsync())
+        {
+            deposit = TestHelpers.ExecuteGraphQlAsync(
+                client, "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
+                new { input = new { bankBuildingId = world.BankBuildingId, depositorCompanyId = stranger.CompanyId, amount = 100m } },
+                stranger.Token);
+            Assert.NotSame(deposit, await Task.WhenAny(deposit, Task.Delay(TimeSpan.FromSeconds(1))));
+        }
+
+        Assert.Null(DescribeError(await deposit));
+        Assert.Equal(opening + 100m, await TotalDepositsAsync(factory, world.BankBuildingId));
     }
 
     private static async Task<decimal> TotalDepositsAsync(ApiWebApplicationFactory factory, Guid bankId)

@@ -120,29 +120,15 @@ public sealed partial class Mutation
 
         var currentTick = await db.GameStates.AsNoTracking().Select(gs => gs.CurrentTick).FirstOrDefaultDeterministicAsync();
         var cityCurrencyCode = bank.City?.CurrencyCode ?? "EUR";
-        var baseCapitalRequirement = GetBaseCapitalRequirement(cityCurrencyCode);
 
+        // Only the owner opens a bank, with its base capital (initiateBaseDeposit). A customer's deposit never does.
         if (!bank.BaseCapitalDeposited)
         {
-            if (input.Amount == baseCapitalRequirement)
-            {
-                // finish setup
-
-                // Set default interest rates
-                bank.DepositInterestRatePercent = 3m;   // 3% deposit rate
-                bank.LendingInterestRatePercent = 8m;   // 8% lending rate
-
-                // The amount is counted into the total deposits below, once.
-                bank.BaseCapitalDeposited = true;
-            }
-            else
-            {
-                throw new GraphQLException(
-                    ErrorBuilder.New()
-                        .SetMessage("This bank has not completed its initial base capital deposit and is not yet open for business.")
-                        .SetCode("BANK_NOT_INITIALIZED")
-                        .Build());
-            }
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("This bank has not completed its initial base capital deposit and is not yet open for business.")
+                    .SetCode("BANK_NOT_INITIALIZED")
+                    .Build());
         }
 
         if (input.Amount < 0m)
