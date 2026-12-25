@@ -41,10 +41,7 @@ public sealed partial class Mutation
         if (offer is null)
         {
             throw objectAuthorization.Deny(
-                userId,
-                "building_sale_offer",
-                input.OfferId,
-                ObjectAuthorizationService.NotFoundReason);
+                userId, "building_sale_offer", input.OfferId, ObjectAuthorizationService.NotFoundReason);
         }
 
         var sellerCompany = offer.Building.Company;
