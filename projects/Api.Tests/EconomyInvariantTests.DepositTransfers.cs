@@ -99,6 +99,19 @@ public sealed partial class EconomyInvariantTests
         Assert.Single(competing, result => DescribeError(result) is null);
         Assert.Equal(totalBefore - 45_000m, await TotalDepositsAsync(factory, world.BankBuildingId));
         await AssertInvariantsAsync(factory, baseline, 916, 3);
+
+        // A demolished bank takes no more money.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).DestroyedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        var toClosedBank = await TestHelpers.ExecuteGraphQlAsync(
+            client, TransferMutation,
+            new { input = new { fromBankAccountId = depositor.AccountA, toBankAccountId = depositId, amount = 10m } }, depositor.Token);
+        Assert.Contains("DEPOSIT_TRANSFER_NOT_SUPPORTED", DescribeError(toClosedBank));
     }
 
     [Fact]

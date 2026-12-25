@@ -17,6 +17,8 @@ public sealed partial class Mutation
     /// Transfers <paramref name="input.Amount"/> from one of the player's bank accounts to another.
     /// Records two ledger entries (BANK_ACCOUNT_TRANSFER_OUT on the source company,
     /// BANK_ACCOUNT_TRANSFER_IN on the destination company) so both bank statements show the move.
+    /// Money entering or leaving a customer deposit is recorded as DEPOSIT_MADE or DEPOSIT_WITHDRAWN instead, and moves
+    /// the bank's cash and deposit total with it, borrowing from the central bank if the bank is short.
     /// </summary>
     [Authorize]
     public async Task<TransferFundsResult> TransferFunds(
@@ -178,6 +180,17 @@ public sealed partial class Mutation
             throw new GraphQLException(
                 ErrorBuilder.New()
                     .SetMessage("Money cannot be added to a bank's capital account.")
+                    .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
+                    .Build());
+        }
+
+        if (IsCustomerDeposit(toAccount)
+            && !await db.Buildings.AnyAsync(b =>
+                b.Id == toAccount.BankBuildingId && b.BaseCapitalDeposited && b.DestroyedAtUtc == null))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("This bank is not open, so it cannot take more money.")
                     .SetCode("DEPOSIT_TRANSFER_NOT_SUPPORTED")
                     .Build());
         }
