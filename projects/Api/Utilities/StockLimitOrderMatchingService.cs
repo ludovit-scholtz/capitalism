@@ -261,6 +261,7 @@ public static class StockLimitOrderMatchingService
     /// <summary>
     /// Cancels and refunds every open order placed by a company or for its shares, before the company is removed. Without
     /// this its own orders lose their owner and can never be cancelled, and orders for its shares are deleted with their cash.
+    /// The trade records of its shares go too: the database will not delete an order that one of them still points at.
     /// </summary>
     public static async Task CancelOrdersInvolvingAsync(AppDbContext db, Guid companyId, long currentTick, CancellationToken ct = default)
     {
@@ -268,6 +269,7 @@ public static class StockLimitOrderMatchingService
             .Where(order => (order.CompanyId == companyId || order.OwnerCompanyId == companyId)
                 && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled))
             .ToListAsync(ct);
+        db.LimitOrderExecutions.RemoveRange(await db.LimitOrderExecutions.Where(e => e.CompanyId == companyId).ToListAsync(ct));
         var accountIds = orders.Select(order => order.SettlementBankAccountId).Distinct().ToList();
         var accounts = await db.BankAccounts.Where(account => accountIds.Contains(account.Id)).ToDictionaryAsync(account => account.Id, ct);
         foreach (var order in orders)
