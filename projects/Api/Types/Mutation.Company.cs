@@ -295,7 +295,7 @@ public sealed partial class Mutation
         if (input.Type == BuildingType.MediaHouse && !string.IsNullOrWhiteSpace(input.MediaType))
             building.MediaType = input.MediaType;
 
-        // Bank buildings require a $10,000,000 base-capital deposit.
+        // A bank needs its base capital, the same amount in the city's currency as when a bought bank is opened.
         if (input.Type == BuildingType.Bank)
         {
             var baseCapitalFundingAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
@@ -303,12 +303,13 @@ public sealed partial class Mutation
                 company.Id,
                 city.CurrencyCode,
                 httpContextAccessor.HttpContext!.RequestAborted);
+            var baseCapital = GetBaseCapitalRequirement(city.CurrencyCode);
 
-            if (baseCapitalFundingAccount.Balance < BankBaseCapitalRequirement)
+            if (baseCapitalFundingAccount.Balance < baseCapital)
             {
                 throw new GraphQLException(
                     ErrorBuilder.New()
-                        .SetMessage($"Opening a bank requires a base capital deposit of ${BankBaseCapitalRequirement:N0}. Your company bank accounts currently hold {baseCapitalFundingAccount.Balance:C0} in {city.CurrencyCode}.")
+                        .SetMessage($"Opening a bank requires a base capital deposit of {baseCapital:N0} {city.CurrencyCode}. Your company bank accounts currently hold {baseCapitalFundingAccount.Balance:N0} {city.CurrencyCode}.")
                         .SetCode("INSUFFICIENT_FUNDS")
                         .Build());
             }
@@ -325,7 +326,7 @@ public sealed partial class Mutation
                 CurrencyCode = city.CurrencyCode,
                 CompanyId = company.Id,
                 BankBuildingId = building.Id,
-                Balance = Mutation.BankBaseCapitalRequirement,
+                Balance = baseCapital,
                 DepositInterestRatePercent = 0m, // No interest on own base capital
                 IsBaseCapitalDeposit = true,
                 DepositedAtTick = currentTick,
@@ -336,8 +337,8 @@ public sealed partial class Mutation
 
             db.BankAccounts.Add(baseDeposit);
 
-            baseCapitalFundingAccount.Balance -= Mutation.BankBaseCapitalRequirement;
-            building.TotalDeposits = Mutation.BankBaseCapitalRequirement;
+            baseCapitalFundingAccount.Balance -= baseCapital;
+            building.TotalDeposits = baseCapital;
             building.BaseCapitalDeposited = true;
         }
 
