@@ -109,7 +109,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
 
             if (purchasedKw <= 0m) continue;
 
-            foreach (var (account, accountCost) in costByAccount)
+            foreach (var (account, accountCost) in costByAccount.Where(entry => entry.Value > 0m))
             {
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {

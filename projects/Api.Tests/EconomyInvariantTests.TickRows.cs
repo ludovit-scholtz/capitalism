@@ -44,6 +44,16 @@ public sealed partial class EconomyInvariantTests
             await db.SaveChangesAsync();
         }
 
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // Startup drops a building's link to another company's account.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Buildings.Single(b => b.Id == receiver.Buildings[0]).BankAccountId = buyer.AccountA;
+            await db.SaveChangesAsync();
+            await AppDbInitializer.ClearForeignBuildingAccountsAsync(db);
+            Assert.Null((await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == receiver.Buildings[0])).BankAccountId);
+        }
+
         var books = await ReadBooksAsync(factory);
         await TickAsync(factory);
 
