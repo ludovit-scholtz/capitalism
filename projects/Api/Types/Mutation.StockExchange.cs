@@ -33,6 +33,7 @@ public sealed partial class Mutation
         [Service] IMasterRankingTelemetryService rankingTelemetry,
         [Service] IOptions<MasterServerRegistrationOptions> masterOptions)
     {
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         if (input.ShareCount <= 0m)
         {
             throw new GraphQLException(
@@ -250,6 +251,7 @@ public sealed partial class Mutation
         [Service] IMasterRankingTelemetryService rankingTelemetry,
         [Service] IOptions<MasterServerRegistrationOptions> masterOptions)
     {
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         if (input.ShareCount <= 0m)
         {
             throw new GraphQLException(

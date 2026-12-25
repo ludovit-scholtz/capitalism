@@ -321,6 +321,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
+        // Before anything is loaded: what is read here must not predate a running tick.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
         var deposit = await db.BankAccounts
@@ -369,6 +371,12 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        // A withdrawal that empties the deposit closes the account.
+        if (input.Amount == deposit.Balance && await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, deposit.Id))
+        {
+            throw new GraphQLException(StockLimitOrderMatchingService.OpenOrdersError());
+        }
+
         var currentTick = await db.GameStates.AsNoTracking().Select(gs => gs.CurrentTick).FirstOrDefaultDeterministicAsync();
         var bank = deposit.BankBuilding!;
         var bankCompany = bank.Company!;
@@ -410,6 +418,7 @@ public sealed partial class Mutation
         {
             deposit.ClosedAtTick = currentTick;
             deposit.ClosedAtUtc = DateTime.UtcNow;
+            deposit.ConcurrencyToken = Guid.NewGuid();
         }
 
         // Ledger: depositor receives withdrawal

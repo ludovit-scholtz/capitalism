@@ -96,6 +96,8 @@ public sealed class PostgresMigrationValidationTests
             Assert.Equal("YES", columns["StrikeStartedAtTick"]["is_nullable"]);
             Assert.Equal("YES", columns["StrikeUntilTick"]["is_nullable"]);
             Assert.Equal("YES", columns["StoppedSinceTick"]["is_nullable"]);
+            var orderColumns = (await ColumnsAsync(database, "LimitOrders")).Rows.Cast<DataRow>().ToDictionary(r => (string)r["column_name"]);
+            Assert.Equal("NO", orderColumns["ConcurrencyToken"]["is_nullable"]);
             var unitColumns = (await ColumnsAsync(database, "BuildingUnits")).Rows.Cast<DataRow>().ToDictionary(r => (string)r["column_name"]);
             Assert.Equal("NO", unitColumns["ConfiguredAtTick"]["is_nullable"]);
             Assert.StartsWith("0", (string)unitColumns["ConfiguredAtTick"]["column_default"]); // existing units count as old

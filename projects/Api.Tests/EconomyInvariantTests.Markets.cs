@@ -1,5 +1,6 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
 using Api.Tests.Infrastructure;
 using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
@@ -66,18 +67,47 @@ public sealed partial class EconomyInvariantTests
         }
 
         await PlaceAsync(person, "SELL", 5m, 20);
-        var partly = await PlaceAsync(company, "BUY", 6m, 30); // 20 will fill at 5, 10 stay reserved
+        var partly = await PlaceAsync(company, "BUY", 6m, 30);
+        // Placing fills what crosses at once: 20 at 5, the other 10 stay reserved, and the person's sale holds back tax.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(20, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == partly)).FilledQuantity);
+            var sellerId = (await db.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+            var seller = await db.Players.AsNoTracking().SingleAsync(p => p.Id == sellerId);
+            Assert.Equal(100m * GameConstants.PersonalStockSaleTaxRate, seller.PersonalTaxReserve);
+        }
+
         await PlaceAsync(company, "SELL", 8m, 10);
-        var crossing = await PlaceAsync(person, "BUY", 9m, 10); // crosses the company's offer
+        await PlaceAsync(person, "BUY", 9m, 10); // fills against the company's offer
+        // Orders that already cross on the book (as after a lost placement race) are filled by the tick, tax included.
+        Guid resting;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var seller = (await db.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+            var wallet = await db.BankAccounts.SingleAsync(a => a.PlayerId == seller && a.CurrencyCode == "USD" && a.BankBuildingId == null);
+            var offer = new LimitOrder
+            {
+                Id = Guid.NewGuid(), CompanyId = issuer, StockSymbol = StockSymbolCodec.FromCompanyId(issuer), Side = LimitOrderSide.Sell,
+                Status = LimitOrderStatus.Open, LimitPrice = 6m, Quantity = 5, OwnerPlayerId = seller,
+                SettlementBankAccountId = wallet.Id, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
+            };
+            db.LimitOrders.Add(offer);
+            resting = offer.Id;
+            await db.SaveChangesAsync();
+        }
+
         await TickAsync(factory);
         await CheckAsync("a tick that matches orders");
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            // Crossing orders are filled by the tick at the latest.
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var lastBuy = await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == crossing);
-            Assert.Equal(LimitOrderStatus.Filled, lastBuy.Status);
+            Assert.Equal(LimitOrderStatus.Filled, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == resting)).Status);
+            var sellerId = (await db.Companies.AsNoTracking().SingleAsync(c => c.Id == person.CompanyId)).PlayerId;
+            Assert.Equal(15m + 30m * GameConstants.PersonalStockSaleTaxRate, (await db.Players.AsNoTracking().SingleAsync(p => p.Id == sellerId)).PersonalTaxReserve);
         }
+
 
         Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
             client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = partly }, company.Token)));
@@ -106,6 +136,126 @@ public sealed partial class EconomyInvariantTests
         Assert.Contains(trades, t => t.Direction == TradeDirection.Sell && t.ShareCount == 20m);
         Assert.Contains(trades, t => t.Direction == TradeDirection.Buy && t.ShareCount == 10m);
         Assert.False(await verify.LimitOrders.AnyAsync(o => o.ReservedCashRemaining != 0m));
+    }
+
+    [Fact]
+    public async Task ClosingAnAccountWithAnOpenBuyOrder_IsRefused()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 707);
+        var company = world.Players[1];
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // Exactly the order's cost in each USD account, so whichever it settles from is left empty.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == company.CompanyId && a.CurrencyCode == "USD").ToListAsync())
+            {
+                account.Balance = 60m;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: PlaceLimitOrderInput!) { placeLimitOrder(input: $input) { id } }",
+            new { input = new { stockSymbol = StockSymbolCodec.FromCompanyId(world.Players[2].CompanyId), side = "BUY", limitPrice = 6m, quantity = 10 } },
+            company.Token)));
+        Guid emptied;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            emptied = (await db.LimitOrders.AsNoTracking().SingleAsync()).SettlementBankAccountId;
+        }
+
+        var closed = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: CloseCompanyBankAccountInput!) { closeCompanyBankAccount(input: $input) { id } }",
+            new { input = new { bankAccountId = emptied } },
+            company.Token);
+
+        Assert.Equal("ACCOUNT_HAS_OPEN_ORDERS", DescribeError(closed));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnOrderCannotBeBothFilledAndCancelled(bool cancelSavesFirst)
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 808);
+        var issuer = world.Players[2].CompanyId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Shareholdings.Add(new Shareholding { Id = Guid.NewGuid(), CompanyId = issuer, OwnerCompanyId = world.Players[0].CompanyId, ShareCount = 10m });
+            foreach (var (player, side) in new[] { (world.Players[0], LimitOrderSide.Sell), (world.Players[1], LimitOrderSide.Buy) })
+            {
+                db.LimitOrders.Add(new LimitOrder
+                {
+                    Id = Guid.NewGuid(), CompanyId = issuer, Side = side, Status = LimitOrderStatus.Open, LimitPrice = 6m, Quantity = 10,
+                    OwnerCompanyId = player.CompanyId, SettlementBankAccountId = player.AccountUsd,
+                    ReservedCashRemaining = side == LimitOrderSide.Buy ? 60m : 0m, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
+                });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        await using var first = factory.Services.CreateAsyncScope();
+        await using var second = factory.Services.CreateAsyncScope();
+        var firstDb = first.ServiceProvider.GetRequiredService<AppDbContext>();
+        var secondDb = second.ServiceProvider.GetRequiredService<AppDbContext>();
+        // A cancellation and a match have both read the buy order before either saves.
+        var order = await secondDb.LimitOrders.SingleAsync(o => o.Side == LimitOrderSide.Buy);
+        var account = await secondDb.BankAccounts.SingleAsync(a => a.Id == order.SettlementBankAccountId);
+        await StockLimitOrderMatchingService.MatchForCompanyAsync(firstDb, issuer, 1);
+        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+        var (winner, loser) = cancelSavesFirst ? (secondDb, firstDb) : (firstDb, secondDb);
+        await winner.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => loser.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task OrdersOfAndForARemovedCompany_AreCancelledWithTheirCashReturned()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var (removed, other) = (Guid.NewGuid(), Guid.NewGuid());
+        var own = NewAccount(removed, "USD", 0m);
+        var stranger = NewAccount(other, "USD", 1m);
+        LimitOrder Order(Guid stock, Guid owner, Guid account) => new()
+        {
+            Id = Guid.NewGuid(), CompanyId = stock, OwnerCompanyId = owner, Side = LimitOrderSide.Buy,
+            Status = LimitOrderStatus.Open, SettlementBankAccountId = account, ReservedCashRemaining = 5m,
+        };
+        db.BankAccounts.AddRange(own, stranger);
+        var untouched = Order(other, other, stranger.Id);
+        db.LimitOrders.AddRange(Order(other, removed, own.Id), Order(removed, other, stranger.Id), untouched);
+        await db.SaveChangesAsync();
+
+        await StockLimitOrderMatchingService.CancelOrdersInvolvingAsync(db, removed, 1);
+        await db.SaveChangesAsync();
+
+        Assert.Equal((5m, 6m), (own.Balance, stranger.Balance));
+        Assert.Equal(untouched.Id, (await db.LimitOrders.SingleAsync(o => o.Status == LimitOrderStatus.Open)).Id);
+    }
+
+    [Fact]
+    public void CancellingABuyOrder_RotatesTheRefundedAccountsToken()
+    {
+        var account = NewAccount(Guid.NewGuid(), "USD", 40m);
+        var order = new LimitOrder { Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Open, ReservedCashRemaining = 60m };
+        var before = account.ConcurrencyToken;
+
+        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+
+        Assert.Equal((100m, 0m), (account.Balance, order.ReservedCashRemaining));
+        Assert.NotEqual(before, account.ConcurrencyToken);
     }
 
     [Fact]

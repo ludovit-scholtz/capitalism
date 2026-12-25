@@ -243,6 +243,7 @@ public class Program
 
         builder.Services
             .AddGraphQLServer()
+            .AddErrorFilter(ConcurrentModificationErrorFilter.Apply)
             .AddMaxExecutionDepthRule(
                 graphQlMaxDepth,
                 skipIntrospectionFields: false,

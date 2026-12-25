@@ -9,6 +9,9 @@ public sealed class LimitOrder
 {
     public Guid Id { get; set; }
 
+    /// <summary>Rotated whenever the order is filled or cancelled, so that two of them cannot use the same open quantity.</summary>
+    public Guid ConcurrencyToken { get; set; } = Guid.NewGuid();
+
     public Guid CompanyId { get; set; }
     public Company Company { get; set; } = null!;
 

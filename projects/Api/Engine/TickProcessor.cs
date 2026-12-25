@@ -9,10 +9,10 @@ namespace Api.Engine;
 
 /// <summary>
 /// Orchestrates a single game tick: loads all data, runs each <see cref="ITickPhase"/>
-/// in order, then persists changes in a single SaveChanges call.
+/// in order, then persists changes in a single SaveChanges call. Stock orders are matched and saved after that.
 /// Designed to handle 20 000 buildings / 500 000 units in under one second.
 /// </summary>
-public sealed class TickProcessor(
+public sealed partial class TickProcessor(
     AppDbContext db,
     IEnumerable<ITickPhase> phases,
     ILogger<TickProcessor> logger,
@@ -61,6 +61,10 @@ public sealed class TickProcessor(
             logger.LogInformation("Game has ended. Tick processing is frozen.");
             return Math.Max(1, gameState.TickIntervalSeconds);
         }
+
+        // Held until the tick is saved and its stock orders are matched: an order or share trade committing in between
+        // would change a row the tick has loaded, and the whole tick would have to run again.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
 
         gameState.CurrentTick++;
         gameState.LastTickAtUtc = DateTime.UtcNow;
@@ -136,6 +140,10 @@ public sealed class TickProcessor(
             saveSw.Stop();
             phaseMs[SaveEntryName] = saveSw.ElapsedMilliseconds;
         }
+
+        var matchSw = Stopwatch.StartNew();
+        await MatchStockOrdersAsync(gameState, ct);
+        phaseMs["StockOrderMatching"] = matchSw.ElapsedMilliseconds;
 
         sw.Stop();
         var totalMs = ctxSw.ElapsedMilliseconds + sw.ElapsedMilliseconds;

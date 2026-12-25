@@ -37,6 +37,7 @@ public sealed partial class Mutation
         }
 
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
         var player = await db.Players.FirstOrDefaultAsync(candidate => candidate.Id == userId)
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("Player not found.").SetCode("PLAYER_NOT_FOUND").Build());
         var account = await ResolveActiveTradingAccountAsync(db, player, httpContextAccessor.HttpContext.User);
@@ -104,8 +105,27 @@ public sealed partial class Mutation
             UpdatedAtUtc = DateTime.UtcNow,
         };
         db.LimitOrders.Add(order);
-        await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick);
-        await db.SaveChangesAsync();
+        if (side == LimitOrderSide.Buy)
+        {
+            // A transfer that read the balance before the reservation must not save over it.
+            settlementAccount.ConcurrencyToken = Guid.NewGuid();
+        }
+
+        // Matching reads the order book from the database, so the new order has to be on it first.
+        await SaveOrderChangeAsync(db);
+        try
+        {
+            await StockLimitOrderMatchingService.MatchForCompanyAsync(db, companyId, currentTick);
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The order is committed, so reporting a failure would invite a second one. It rests until the next tick.
+            db.ChangeTracker.Clear();
+            httpContextAccessor.HttpContext.RequestServices.GetRequiredService<ILogger<Mutation>>()
+                .LogWarning(ex, "Matching the new stock order {OrderId} failed.", order.Id);
+        }
+
         return await BuildLimitOrderResultAsync(db, order.Id);
     }
 
@@ -117,6 +137,7 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
         var player = await db.Players
             .Include(candidate => candidate.Companies)
             .FirstOrDefaultAsync(candidate => candidate.Id == userId)
@@ -145,9 +166,24 @@ public sealed partial class Mutation
 
         var currentTick = await GetCurrentTickAsync(db);
         StockLimitOrderMatchingService.CancelOrderAndRelease(order, settlementAccount, currentTick);
-        await db.SaveChangesAsync();
+        await SaveOrderChangeAsync(db);
 
         return await BuildLimitOrderResultAsync(db, order.Id);
+    }
+
+    private static async Task SaveOrderChangeAsync(AppDbContext db)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The order or its account changed at the same moment. Please try again.")
+                .SetCode("CONCURRENT_MODIFICATION")
+                .Build());
+        }
     }
 
     private static async Task<BankAccount> ResolveDefaultUsdSettlementAccountAsync(
@@ -168,10 +204,15 @@ public sealed partial class Mutation
         else
         {
             usdAccount = await db.BankAccounts
-                .FirstOrDefaultAsync(candidate =>
+                .Where(candidate =>
                     candidate.CompanyId == account.Company.Id
                     && candidate.ClosedAtUtc == null
-                    && candidate.CurrencyCode == "USD");
+                    && candidate.CurrencyCode == "USD")
+                // An ordinary account before a bank deposit, then the oldest.
+                .OrderBy(candidate => candidate.BankBuildingId != null)
+                .ThenBy(candidate => candidate.CreatedAtUtc)
+                .ThenBy(candidate => candidate.Id)
+                .FirstOrDefaultAsync();
         }
 
         if (usdAccount is null)

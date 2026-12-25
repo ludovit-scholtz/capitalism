@@ -28,6 +28,7 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
 
         var companies = await db.Companies
             .Include(c => c.BankAccounts)
@@ -75,6 +76,9 @@ public sealed partial class Mutation
 
         var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync();
         var currentTick = gameState?.CurrentTick ?? 0L;
+
+        // Orders of the absorbed company, and orders for its shares, end here: their reserved cash goes back first.
+        await StockLimitOrderMatchingService.CancelOrdersInvolvingAsync(db, targetCompany.Id, currentTick);
 
         // Settle taxes for the target company at merge time
         var taxableEntries = await db.LedgerEntries

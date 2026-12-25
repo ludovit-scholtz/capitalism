@@ -1,11 +1,31 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
+using HotChocolate;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Utilities;
 
 public static class StockLimitOrderMatchingService
 {
+    private static readonly SemaphoreSlim OrderBookGate = new(1, 1);
+
+    /// <summary>
+    /// One change to the order book at a time in this process: placing, cancelling, matching and closing a settlement
+    /// account each read the book and then write it. The tokens rotated here make a writer outside the gate that checks
+    /// them fail instead of saving over these changes; it does not protect these paths from such a writer.
+    /// </summary>
+    public static async Task<IDisposable> LockOrderBookAsync(CancellationToken ct = default)
+    {
+        await OrderBookGate.WaitAsync(ct);
+        return new OrderBookLock();
+    }
+
+    private sealed class OrderBookLock : IDisposable
+    {
+        public void Dispose() => OrderBookGate.Release();
+    }
+
     public static async Task MatchForCompanyAsync(AppDbContext db, Guid companyId, long currentTick, CancellationToken ct = default)
     {
         var buyOrders = await db.LimitOrders
@@ -26,7 +46,8 @@ public static class StockLimitOrderMatchingService
             .ThenBy(order => order.CreatedAtUtc)
             .ToListAsync(ct);
 
-        if (buyOrders.Count == 0 || sellOrders.Count == 0)
+        // Nothing crosses unless the best bid reaches the best ask.
+        if (buyOrders.Count == 0 || sellOrders.Count == 0 || buyOrders[0].LimitPrice < sellOrders[0].LimitPrice)
         {
             return;
         }
@@ -40,8 +61,9 @@ public static class StockLimitOrderMatchingService
         var shareholdings = await db.Shareholdings
             .Where(holding => holding.CompanyId == companyId)
             .ToListAsync(ct);
+        var accountIds = buyOrders.Concat(sellOrders).Select(order => order.SettlementBankAccountId).Distinct().ToList();
         var bankAccounts = await db.BankAccounts
-            .Where(account => account.ClosedAtUtc == null)
+            .Where(account => accountIds.Contains(account.Id) && account.ClosedAtUtc == null)
             .ToDictionaryAsync(account => account.Id, ct);
 
         var buyIndex = 0;
@@ -133,6 +155,14 @@ public static class StockLimitOrderMatchingService
             }
 
             sellerAccount.Balance += tradeCost;
+            // A transfer or trade that read either balance before this fill must not save over it.
+            if (rebate > 0m)
+            {
+                buyerAccount.ConcurrencyToken = Guid.NewGuid();
+            }
+
+            sellerAccount.ConcurrencyToken = Guid.NewGuid();
+            await ReservePersonalSaleTaxAsync(db, sell, tradeCost, ct);
             sellHolding.ShareCount = decimal.Round(sellHolding.ShareCount - tradeQuantity, 4, MidpointRounding.AwayFromZero);
             if (sellHolding.ShareCount <= 0m)
             {
@@ -156,6 +186,8 @@ public static class StockLimitOrderMatchingService
             }
 
             buyHolding.ShareCount = decimal.Round(buyHolding.ShareCount + tradeQuantity, 4, MidpointRounding.AwayFromZero);
+            buy.ConcurrencyToken = Guid.NewGuid();
+            sell.ConcurrencyToken = Guid.NewGuid();
             buy.FilledQuantity += tradeQuantity;
             sell.FilledQuantity += tradeQuantity;
             buy.UpdatedAtTick = currentTick;
@@ -168,6 +200,7 @@ public static class StockLimitOrderMatchingService
             if (buy.Status == LimitOrderStatus.Filled && buy.ReservedCashRemaining > 0m)
             {
                 buyerAccount.Balance += buy.ReservedCashRemaining;
+                buyerAccount.ConcurrencyToken = Guid.NewGuid();
                 buy.ReservedCashRemaining = 0m;
             }
 
@@ -201,6 +234,55 @@ public static class StockLimitOrderMatchingService
             }
         }
     }
+
+    /// <summary>A person's sale holds back the same share for the year-end tax as a direct share sale does.</summary>
+    private static async Task ReservePersonalSaleTaxAsync(AppDbContext db, LimitOrder sell, decimal proceeds, CancellationToken ct)
+    {
+        if (sell.OwnerPlayerId is not Guid playerId)
+        {
+            return;
+        }
+
+        var seller = await db.Players.FindAsync([playerId], ct);
+        if (seller is not null)
+        {
+            seller.ConcurrencyToken = Guid.NewGuid();
+            seller.PersonalTaxReserve += decimal.Round(proceeds * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
+        }
+    }
+
+    /// <summary>Whether a resting order still settles on the account, so closing it would strand the order's money.</summary>
+    public static Task<bool> HasOpenOrdersAsync(AppDbContext db, Guid bankAccountId, CancellationToken ct = default)
+        => db.LimitOrders.AsNoTracking().AnyAsync(
+            order => order.SettlementBankAccountId == bankAccountId
+                && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled),
+            ct);
+
+    /// <summary>
+    /// Cancels and refunds every open order placed by a company or for its shares, before the company is removed. Without
+    /// this its own orders lose their owner and can never be cancelled, and orders for its shares are deleted with their cash.
+    /// The trade records of its shares go too: the database will not delete an order that one of them still points at.
+    /// </summary>
+    public static async Task CancelOrdersInvolvingAsync(AppDbContext db, Guid companyId, long currentTick, CancellationToken ct = default)
+    {
+        var orders = await db.LimitOrders
+            .Where(order => (order.CompanyId == companyId || order.OwnerCompanyId == companyId)
+                && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled))
+            .ToListAsync(ct);
+        db.LimitOrderExecutions.RemoveRange(await db.LimitOrderExecutions.Where(e => e.CompanyId == companyId).ToListAsync(ct));
+        var accountIds = orders.Select(order => order.SettlementBankAccountId).Distinct().ToList();
+        var accounts = await db.BankAccounts.Where(account => accountIds.Contains(account.Id)).ToDictionaryAsync(account => account.Id, ct);
+        foreach (var order in orders)
+        {
+            CancelOrderAndRelease(order, accounts[order.SettlementBankAccountId], currentTick);
+        }
+    }
+
+    public static IError OpenOrdersError()
+        => ErrorBuilder.New()
+            .SetMessage("This account still has open stock orders. Cancel them before closing the account.")
+            .SetCode("ACCOUNT_HAS_OPEN_ORDERS")
+            .Build();
 
     public static decimal ComputeReservedBuyCash(decimal limitPrice, int quantity)
         => decimal.Round(limitPrice * quantity, 4, MidpointRounding.AwayFromZero);
@@ -241,13 +323,15 @@ public static class StockLimitOrderMatchingService
 
     public static void CancelOrderAndRelease(LimitOrder order, BankAccount settlementAccount, long currentTick)
     {
-        if (order.Side == LimitOrderSide.Buy && order.ReservedCashRemaining > 0m)
+        if (order.ReservedCashRemaining > 0m)
         {
             settlementAccount.Balance += order.ReservedCashRemaining;
+            settlementAccount.ConcurrencyToken = Guid.NewGuid();
             order.ReservedCashRemaining = 0m;
         }
 
         order.Status = LimitOrderStatus.Cancelled;
+        order.ConcurrencyToken = Guid.NewGuid();
         order.UpdatedAtTick = currentTick;
         order.UpdatedAtUtc = DateTime.UtcNow;
     }
@@ -255,6 +339,7 @@ public static class StockLimitOrderMatchingService
     private static void CancelOrderWithoutRelease(LimitOrder order, long currentTick)
     {
         order.Status = LimitOrderStatus.Cancelled;
+        order.ConcurrencyToken = Guid.NewGuid();
         order.UpdatedAtTick = currentTick;
         order.UpdatedAtUtc = DateTime.UtcNow;
         order.ReservedCashRemaining = 0m;
@@ -262,7 +347,12 @@ public static class StockLimitOrderMatchingService
 
     private static void CancelBuyAndRelease(LimitOrder order, BankAccount settlementAccount, long currentTick)
     {
-        settlementAccount.Balance += order.ReservedCashRemaining;
+        if (order.ReservedCashRemaining > 0m)
+        {
+            settlementAccount.Balance += order.ReservedCashRemaining;
+            settlementAccount.ConcurrencyToken = Guid.NewGuid();
+        }
+
         CancelOrderWithoutRelease(order, currentTick);
     }
 

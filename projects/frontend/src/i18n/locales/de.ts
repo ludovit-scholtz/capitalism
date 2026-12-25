@@ -3596,6 +3596,7 @@ export default {
     confirmCloseAccount: 'Dieses Bankkonto schließen? Diese Aktion kann nicht rückgängig gemacht werden.',
     closeAccountSuccess: 'Konto erfolgreich geschlossen.',
     closeAccountBlockedInUse: 'Dieses Konto ist noch einem Gebäude zugewiesen. Weisen Sie das Gebäude zuerst einem anderen Konto zu.',
+    closeAccountBlockedOpenOrders: 'Auf diesem Konto liegen offene Börsenaufträge. Stornieren Sie diese vor dem Schließen.',
     closeAccountNonZeroHint: 'Übertragen Sie alle verbleibenden Mittel auf ein anderes Konto, bevor dieses Konto geschlossen werden kann.',
     closeAccountBlockedActiveLoan:
       'Dieses Konto ist noch das geplante Rückzahlungskonto für einen aktiven Kredit. Ändern Sie das Rückzahlungskonto oder zahlen Sie den Kredit vollständig zurück, bevor Sie dieses Konto schließen.',

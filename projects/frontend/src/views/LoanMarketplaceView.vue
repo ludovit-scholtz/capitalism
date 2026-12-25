@@ -143,6 +143,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { gqlRequest } from '@/lib/graphql'
+import { closeAccountErrorMessage } from '@/lib/closeAccountError'
 import { useTickRefresh } from '@/composables/useTickRefresh'
 import { useScrollPreservation } from '@/composables/useScrollPreservation'
 import { deepEqual } from '@/lib/utils'
@@ -409,12 +410,8 @@ async function closeBankAccount(accountId: string, isDepositAccount: boolean) {
     }
     await loadData()
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    let friendlyMsg = msg
-    if (msg.includes('ACCOUNT_IN_USE')) friendlyMsg = t('bank.closeAccountBlockedInUse')
-    else if (msg.includes('NON_ZERO_BALANCE')) friendlyMsg = t('bank.closeAccountNonZeroHint')
-    else if (msg.includes('ACTIVE_LOAN_REPAYMENT_ACCOUNT')) friendlyMsg = t('bank.closeAccountBlockedActiveLoan')
-    closeAccountErrors.value = { ...closeAccountErrors.value, [accountId]: friendlyMsg }
+    const message = closeAccountErrorMessage(err, t)
+    closeAccountErrors.value = { ...closeAccountErrors.value, [accountId]: message }
   } finally {
     closingAccountId.value = null
   }
