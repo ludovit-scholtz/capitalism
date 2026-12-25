@@ -24,6 +24,8 @@ public sealed partial class EconomyInvariantTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.BankAccounts.AddRange(deposit, closed);
+            // Funded, so that the swap into the deposit is refused for the deposit and not for want of money.
+            (await db.BankAccounts.SingleAsync(a => a.Id == owner.AccountC)).Balance = 1_000m;
             await db.SaveChangesAsync();
         }
 
@@ -54,7 +56,7 @@ public sealed partial class EconomyInvariantTests
                 "mutation($input: ExecuteForexSwapInput!) { executeForexSwap(input: $input) { __typename } }",
                 new { input = new { fromCurrencyCode = fromCurrency, toCurrencyCode = toCurrency, amount = 100m, fromBankAccountId = from, toBankAccountId = to } },
                 owner.Token);
-            Assert.NotNull(DescribeError(swapped));
+            Assert.Contains("DEPOSIT_TRANSFER_NOT_SUPPORTED", DescribeError(swapped));
         }
 
         await using var verify = factory.Services.CreateAsyncScope();
