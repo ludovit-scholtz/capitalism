@@ -68,4 +68,25 @@ public sealed class BankBalanceConcurrencyTests
         Assert.Equal(5m, merged.AlertMinBalanceThreshold);
         Assert.Equal(107m, (await ReadAsync(untouched)).Balance);
     }
+
+    [Fact]
+    public async Task TickSave_DoesNotPayIntoAnAccountClosedMeanwhile()
+    {
+        var id = await SeedAccountAsync(0m);
+        await using var tick = new AppDbContext(_options);
+        var held = await tick.BankAccounts.SingleAsync(account => account.Id == id);
+
+        await using (var player = new AppDbContext(_options))
+        {
+            var account = await player.BankAccounts.SingleAsync(candidate => candidate.Id == id);
+            account.ClosedAtUtc = DateTime.UtcNow;
+            account.ConcurrencyToken = Guid.NewGuid();
+            await player.SaveChangesAsync();
+        }
+
+        held.Balance += 25m;
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => BalanceMergingSave.SaveAsync(tick, CancellationToken.None));
+        Assert.Equal(0m, (await ReadAsync(id)).Balance);
+    }
 }

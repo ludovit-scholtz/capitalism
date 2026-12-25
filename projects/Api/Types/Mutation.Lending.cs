@@ -361,13 +361,19 @@ public sealed partial class Mutation
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException ex) when (!ex.IsAboutBankAccount())
+        catch (DbUpdateConcurrencyException ex)
         {
             db.ChangeTracker.Clear();
             var lenderBalancesAtCommit = await db.BankAccounts
                 .AsNoTracking()
                 .Where(account => account.CompanyId == bank.CompanyId && account.ClosedAtUtc == null)
                 .SumAsync(account => account.Balance);
+            // An account that changed but can still pay is just a lost race: ask for a retry.
+            if (ex.IsAboutBankAccount() && lenderBalancesAtCommit >= input.PrincipalAmount)
+            {
+                throw;
+            }
+
             LoanCollateralSecurityAuditLogger.Add(
                 db,
                 userId,

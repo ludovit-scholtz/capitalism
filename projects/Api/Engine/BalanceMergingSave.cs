@@ -24,7 +24,7 @@ public static class BalanceMergingSave
             catch (DbUpdateConcurrencyException ex)
                 when (attempt < MaxAttempts && ex.Entries.Any(entry => entry.Entity is BankAccount))
             {
-                // An account deleted meanwhile cannot be merged, so trying again is pointless.
+                // An account deleted or closed meanwhile cannot take the change: fail the tick rather than strand money.
                 if (!await TryRebaseAsync(db, cancellationToken))
                 {
                     throw;
@@ -51,7 +51,14 @@ public static class BalanceMergingSave
             }
 
             var balance = entry.Property(account => account.Balance);
-            var merged = row.Balance + (balance.CurrentValue - balance.OriginalValue);
+            var change = balance.CurrentValue - balance.OriginalValue;
+            var closedMeanwhile = row.ClosedAtUtc.HasValue && entry.Property(account => account.ClosedAtUtc).OriginalValue is null;
+            if (closedMeanwhile && change != 0m)
+            {
+                return false;
+            }
+
+            var merged = row.Balance + change;
 
             foreach (var property in entry.Properties)
             {
@@ -66,6 +73,8 @@ public static class BalanceMergingSave
                 if (!changedByTick)
                 {
                     property.CurrentValue = storedValue;
+                    // Not the tick's change: a further conflict must copy it again, not keep this value.
+                    property.IsModified = false;
                 }
             }
 
