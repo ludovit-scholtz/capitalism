@@ -23,7 +23,7 @@ public sealed class TradeRoutePhase : ITickPhase
     /// </summary>
     public int Order => 650;
 
-    public Task ProcessAsync(TickContext context)
+    public async Task ProcessAsync(TickContext context)
     {
         // Load all in-transit routes whose arrival tick has been reached.
         var arrivingRoutes = context.Db.InterCityTradeRoutes
@@ -33,10 +33,39 @@ public sealed class TradeRoutePhase : ITickPhase
 
         foreach (var route in arrivingRoutes)
         {
+            await EnsurePayeeAccountAsync(context, route);
             ProcessArrival(context, route);
         }
+    }
 
-        return Task.CompletedTask;
+    /// <summary>
+    /// Where the seller is paid: never a deposit, since the bank would not receive the cash, and never another company's
+    /// account, which the source building can still point at once it has been sold.
+    /// </summary>
+    private static BankAccount? GetPayeeAccount(TickContext context, Building sourceBuilding, Guid sellerCompanyId)
+    {
+        var assigned = context.GetBuildingFundingAccount(sourceBuilding);
+        if (assigned?.CompanyId == sellerCompanyId && !assigned.IsBankDeposit)
+            return assigned;
+
+        var accounts = context.GetCompanyBankAccounts(sellerCompanyId).Where(account => !account.IsBankDeposit);
+        // The amount is not converted, so it goes to an account in the source city's currency.
+        var currency = context.CitiesById.GetValueOrDefault(sourceBuilding.CityId)?.CurrencyCode ?? "EUR";
+        return CompanyBankingService.FindPreferredAccount(accounts, currency);
+    }
+
+    private static async Task EnsurePayeeAccountAsync(TickContext context, InterCityTradeRoute route)
+    {
+        if (!context.BuildingsById.TryGetValue(route.SourceBuildingId, out var sourceBuilding)
+            || !context.CompaniesById.ContainsKey(route.CompanyId)
+            || GetPayeeAccount(context, sourceBuilding, route.CompanyId) is not null)
+        {
+            return;
+        }
+
+        var currency = context.CitiesById.GetValueOrDefault(sourceBuilding.CityId)?.CurrencyCode ?? "EUR";
+        var account = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, route.CompanyId, currency);
+        context.BankAccountsById.TryAdd(account.Id, account);
     }
 
     private static void ProcessArrival(TickContext context, InterCityTradeRoute route)
@@ -152,33 +181,31 @@ public sealed class TradeRoutePhase : ITickPhase
         // (goods are still delivered – the buyer receives inventory on credit in this
         // implementation, matching the existing B2B sales phase behaviour).
         var buyerFundingAccount = context.GetBuildingFundingAccount(destBuilding);
-        bool paymentSucceeded;
+        var buyerAccounts = context.GetCompanyBankAccounts(buyerCompany.Id);
+        IReadOnlyList<(Guid? AccountId, decimal Amount)> paidFrom = [];
         if (buyerFundingAccount is not null && buyerFundingAccount.Balance >= totalRevenue)
         {
             buyerFundingAccount.Balance -= totalRevenue;
-            paymentSucceeded = true;
+            paidFrom = [(buyerFundingAccount.IdFor(buyerCompany.Id), totalRevenue)];
         }
-        else
+        else if (CompanyBankingService.GetAvailableBalance(buyerAccounts) >= totalRevenue)
         {
-            paymentSucceeded = CompanyBankingService.TryDebit(
-                context.GetCompanyBankAccounts(buyerCompany.Id), totalRevenue);
+            paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, totalRevenue, totalRevenue, null, null);
         }
 
         // Credit seller only when the buyer was successfully debited.
-        if (paymentSucceeded && totalRevenue > 0m)
+        BankAccount? revenueAccount = null;
+        if (paidFrom.Count > 0 && totalRevenue > 0m)
         {
-            var sellerAccount = context.GetBuildingFundingAccount(sourceBuilding);
-            if (sellerAccount is not null)
-            {
-                sellerAccount.Balance += totalRevenue;
-            }
-            else
-            {
-                CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), totalRevenue, null, out _);
-            }
+            // There is one: ProcessAsync opened it when the company had none that could be paid into.
+            revenueAccount = GetPayeeAccount(context, sourceBuilding, sellerCompany.Id);
+            if (revenueAccount is not null)
+                revenueAccount.Balance += totalRevenue;
         }
 
         var sellerAccount2 = context.GetBuildingFundingAccount(sourceBuilding);
+        if (sellerAccount2?.CompanyId != sellerCompany.Id)
+            sellerAccount2 = null;
 
         // Calculate and deduct actual shipping cost from seller.
         var itemWeight = ComputeItemWeight(context, route.ResourceTypeId, route.ProductTypeId);
@@ -195,48 +222,55 @@ public sealed class TradeRoutePhase : ITickPhase
         // Deduct shipping cost from seller, clamped to available funds so the ledger
         // never records a charge the seller could not actually pay (phantom ledger).
         var shippingCostPaid = 0m;
+        IReadOnlyList<(Guid? AccountId, decimal Amount)> shippingPaidFrom = [];
         if (actualShippingCost > 0m)
         {
             if (sellerAccount2 is not null && sellerAccount2.Balance >= actualShippingCost)
             {
                 sellerAccount2.Balance -= actualShippingCost;
                 shippingCostPaid = actualShippingCost;
+                shippingPaidFrom = [(sellerAccount2.IdFor(sellerCompany.Id), shippingCostPaid)];
             }
             else
             {
-                var availableSellerFunds = CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(sellerCompany.Id));
-                var clampedShippingCost = Math.Min(availableSellerFunds, actualShippingCost);
-                if (clampedShippingCost > 0m
-                    && CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(sellerCompany.Id), clampedShippingCost))
+                var sellerAccounts = context.GetCompanyBankAccounts(sellerCompany.Id);
+                shippingCostPaid = Math.Max(0m, Math.Min(CompanyBankingService.GetAvailableBalance(sellerAccounts), actualShippingCost));
+                if (shippingCostPaid > 0m)
                 {
-                    shippingCostPaid = clampedShippingCost;
+                    shippingPaidFrom = CompanyBankingService.DebitByAccount(sellerAccounts, shippingCostPaid, shippingCostPaid, null, null);
                 }
             }
         }
 
         // Ledger: buyer purchasing cost.
-        if (totalRevenue > 0m)
+        foreach (var share in paidFrom.Where(_ => totalRevenue > 0m))
         {
             context.Db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(),
                 CompanyId = buyerCompany.Id,
                 BuildingId = destBuilding.Id,
+                BankAccountId = share.AccountId,
                 Category = LedgerCategory.PurchasingCost,
                 Description = $"Inter-city trade route delivery from {sellerCompany.Name}",
-                Amount = -totalRevenue,
+                Amount = -share.Amount,
                 RecordedAtTick = context.CurrentTick,
                 RecordedAtUtc = DateTime.UtcNow,
                 ProductTypeId = route.ProductTypeId,
                 ResourceTypeId = route.ResourceTypeId,
             });
 
-            // Ledger: seller revenue.
+        }
+
+        // Ledger: seller revenue.
+        if (paidFrom.Count > 0 && totalRevenue > 0m)
+        {
             context.Db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(),
                 CompanyId = sellerCompany.Id,
                 BuildingId = route.SourceBuildingId,
+                BankAccountId = revenueAccount?.Id,
                 Category = LedgerCategory.Revenue,
                 Description = $"Inter-city trade route sale to {buyerCompany.Name}",
                 Amount = totalRevenue,
@@ -248,16 +282,17 @@ public sealed class TradeRoutePhase : ITickPhase
         }
 
         // Ledger: seller shipping cost.
-        if (shippingCostPaid > 0m)
+        foreach (var share in shippingPaidFrom)
         {
             context.Db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(),
                 CompanyId = sellerCompany.Id,
                 BuildingId = route.SourceBuildingId,
+                BankAccountId = share.AccountId,
                 Category = LedgerCategory.ShippingCost,
                 Description = $"Inter-city shipping cost to {destBuilding.Name ?? destCity?.Name ?? "destination"}",
-                Amount = -shippingCostPaid,
+                Amount = -share.Amount,
                 RecordedAtTick = context.CurrentTick,
                 RecordedAtUtc = DateTime.UtcNow,
             });

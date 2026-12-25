@@ -161,6 +161,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                     CompanyId = company.Id,
                     BuildingId = building.Id,
                     BuildingUnitId = unit.Id,
+                    BankAccountId = fundingAccount.IdFor(company.Id),
                     Category = LedgerCategory.PurchasingCost,
                     Description = resourceId.HasValue ? "Purchase: raw material" : "Purchase: product",
                     Amount = -goodsCost,
@@ -178,6 +179,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                         CompanyId = company.Id,
                         BuildingId = building.Id,
                         BuildingUnitId = unit.Id,
+                        BankAccountId = fundingAccount.IdFor(company.Id),
                         Category = LedgerCategory.ShippingCost,
                         Description = resourceId.HasValue ? "Shipping: exchange order raw material" : "Shipping: exchange order product",
                         Amount = -shippingCost,
@@ -193,6 +195,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                 if (sellerAccount is not null)
                 {
                     sellerAccount.Balance += goodsCost;
+                    AddSaleRow(context, exchangeBuilding, null, sellerAccount, goodsCost, resourceId, productId);
                 }
 
                 totalBought += fill;
@@ -276,6 +279,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                         CompanyId = supply.Building.CompanyId, // Seller
                         BuildingId = supply.Building.Id,
                         BuildingUnitId = supply.Unit.Id,
+                        BankAccountId = fundingAccount.IdFor(supply.Building.CompanyId),
                         Category = LedgerCategory.Revenue,
                         Description = resourceId.HasValue ? "Internal sale: raw material" : "Internal sale: product",
                         Amount = goodsCost,
@@ -291,6 +295,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                         CompanyId = company.Id, // Buyer
                         BuildingId = building.Id,
                         BuildingUnitId = unit.Id,
+                        BankAccountId = fundingAccount.IdFor(company.Id),
                         Category = LedgerCategory.PurchasingCost,
                         Description = resourceId.HasValue ? "Internal purchase: raw material" : "Internal purchase: product",
                         Amount = -goodsCost,
@@ -309,6 +314,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                             CompanyId = company.Id,
                             BuildingId = building.Id,
                             BuildingUnitId = unit.Id,
+                            BankAccountId = fundingAccount.IdFor(company.Id),
                             Category = LedgerCategory.ShippingCost,
                             Description = resourceId.HasValue ? "Shipping: internal raw material transfer" : "Shipping: internal product transfer",
                             Amount = -shippingCost,
@@ -332,6 +338,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                     if (sellerAccount is not null)
                     {
                         sellerAccount.Balance += goodsCost;
+                        AddSaleRow(context, supply.Building, supply.Unit.Id, sellerAccount, goodsCost, resourceId, productId);
                     }
 
                     context.Db.LedgerEntries.Add(new LedgerEntry
@@ -340,6 +347,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                         CompanyId = company.Id,
                         BuildingId = building.Id,
                         BuildingUnitId = unit.Id,
+                        BankAccountId = fundingAccount.IdFor(company.Id),
                         Category = LedgerCategory.PurchasingCost,
                         Description = resourceId.HasValue ? "Purchase: local raw material" : "Purchase: local product",
                         Amount = -goodsCost,
@@ -357,6 +365,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                             CompanyId = company.Id,
                             BuildingId = building.Id,
                             BuildingUnitId = unit.Id,
+                            BankAccountId = fundingAccount.IdFor(company.Id),
                             Category = LedgerCategory.ShippingCost,
                             Description = resourceId.HasValue ? "Shipping: local raw material" : "Shipping: local product",
                             Amount = -shippingCost,
@@ -429,4 +438,30 @@ public sealed partial class PurchasingPhase : ITickPhase
         }
     }
 
+    /// <summary>What the seller was paid, so that their statement shows the money arriving.</summary>
+    private static void AddSaleRow(
+        TickContext context,
+        Building seller,
+        Guid? unitId,
+        BankAccount account,
+        decimal amount,
+        Guid? resourceId,
+        Guid? productId)
+    {
+        context.Db.LedgerEntries.Add(new LedgerEntry
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = seller.CompanyId,
+            BuildingId = seller.Id,
+            BuildingUnitId = unitId,
+            BankAccountId = account.IdFor(seller.CompanyId),
+            Category = LedgerCategory.GoodsSale,
+            Description = resourceId.HasValue ? "Sale: raw material" : "Sale: product",
+            Amount = amount,
+            RecordedAtTick = context.CurrentTick,
+            RecordedAtUtc = DateTime.UtcNow,
+            ResourceTypeId = resourceId,
+            ProductTypeId = productId,
+        });
+    }
 }

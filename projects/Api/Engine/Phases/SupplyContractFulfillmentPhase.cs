@@ -86,16 +86,18 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         if (deliveredQuantity > 0m)
         {
             var settlement = decimal.Round(deliveredQuantity * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero);
-            var buyerDebited = CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(buyerCompany.Id), settlement);
-            if (buyerDebited)
+            var buyerAccounts = context.GetCompanyBankAccounts(buyerCompany.Id);
+            if (CompanyBankingService.GetAvailableBalance(buyerAccounts) >= settlement)
             {
-                CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), settlement, null, out _);
+                var paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, settlement, settlement, null, null);
+                CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), settlement, null, out var sellerAccount);
 
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = sellerCompany.Id,
                     BuildingId = sourceBuilding.Id,
+                    BankAccountId = sellerAccount?.Id,
                     Category = LedgerCategory.SupplyContractRevenue,
                     Description = $"Supply contract delivery to {buyerCompany.Name}",
                     Amount = settlement,
@@ -104,19 +106,23 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                     ResourceTypeId = contract.ResourceTypeId,
                     ProductTypeId = contract.ProductTypeId,
                 });
-                context.Db.LedgerEntries.Add(new LedgerEntry
+                foreach (var share in paidFrom)
                 {
-                    Id = Guid.NewGuid(),
-                    CompanyId = buyerCompany.Id,
-                    BuildingId = buyerBuilding.Id,
-                    Category = LedgerCategory.SupplyContractPayment,
-                    Description = $"Supply contract purchase from {sellerCompany.Name}",
-                    Amount = -settlement,
-                    RecordedAtTick = context.CurrentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                    ResourceTypeId = contract.ResourceTypeId,
-                    ProductTypeId = contract.ProductTypeId,
-                });
+                    context.Db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = buyerCompany.Id,
+                        BuildingId = buyerBuilding.Id,
+                        BankAccountId = share.AccountId,
+                        Category = LedgerCategory.SupplyContractPayment,
+                        Description = $"Supply contract purchase from {sellerCompany.Name}",
+                        Amount = -share.Amount,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                        ResourceTypeId = contract.ResourceTypeId,
+                        ProductTypeId = contract.ProductTypeId,
+                    });
+                }
             }
         }
 
@@ -182,31 +188,39 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         // actually paid so an under-funded seller cannot credit the buyer with phantom cash.
         var availablePenaltyFunds = CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(sellerCompany.Id));
         var penaltyPaid = Math.Min(availablePenaltyFunds, penalty);
-        if (penaltyPaid <= 0m || !CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(sellerCompany.Id), penaltyPaid))
+        if (penaltyPaid <= 0m)
         {
             return;
         }
 
-        CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(buyerCompany.Id), penaltyPaid, null, out _);
+        var paidFrom = CompanyBankingService.DebitByAccount(
+            context.GetCompanyBankAccounts(sellerCompany.Id), penaltyPaid, penaltyPaid, null, null);
+        CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(buyerCompany.Id), penaltyPaid, null, out var buyerAccount);
         contract.TotalPenaltyAmount += penaltyPaid;
         contract.PenaltyCount++;
+
+        foreach (var share in paidFrom)
+        {
+            context.Db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = sellerCompany.Id,
+                BankAccountId = share.AccountId,
+                Category = LedgerCategory.SupplyContractPenalty,
+                Description = $"Under-delivery penalty paid: {reason}",
+                Amount = -share.Amount,
+                RecordedAtTick = context.CurrentTick,
+                RecordedAtUtc = DateTime.UtcNow,
+                ResourceTypeId = contract.ResourceTypeId,
+                ProductTypeId = contract.ProductTypeId,
+            });
+        }
 
         context.Db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
-            CompanyId = sellerCompany.Id,
-            Category = LedgerCategory.SupplyContractPenalty,
-            Description = $"Under-delivery penalty paid: {reason}",
-            Amount = -penaltyPaid,
-            RecordedAtTick = context.CurrentTick,
-            RecordedAtUtc = DateTime.UtcNow,
-            ResourceTypeId = contract.ResourceTypeId,
-            ProductTypeId = contract.ProductTypeId,
-        });
-        context.Db.LedgerEntries.Add(new LedgerEntry
-        {
-            Id = Guid.NewGuid(),
             CompanyId = buyerCompany.Id,
+            BankAccountId = buyerAccount?.Id,
             Category = LedgerCategory.SupplyContractPenalty,
             Description = $"Under-delivery compensation received: {reason}",
             Amount = penaltyPaid,

@@ -37,7 +37,11 @@ test('dividend rows show whether the money was received or paid', async ({ page 
     buildingId: null,
     buildingName: null,
   })
-  state.bankStatementRows['holding-co'] = [row('dividend-in', 'Dividend from Subsidiary', 100), row('dividend-out', 'Dividend to shareholders', -40)]
+  state.bankStatementRows['holding-co'] = [
+    row('dividend-in', 'Dividend from Subsidiary', 100),
+    row('dividend-out', 'Dividend to shareholders', -40),
+    { ...row('goods', 'Sale: raw material', 25), category: 'GOODS_SALE' },
+  ]
 
   await loginAs(page, state, player)
   await page.goto('/bank-statement/holding-account')
@@ -48,4 +52,7 @@ test('dividend rows show whether the money was received or paid', async ({ page 
   const paid = page.getByRole('row', { name: /Dividend to shareholders/ })
   await expect(paid).toContainText('−')
   await expect(paid).not.toContainText('+')
+  const sale = page.getByRole('row', { name: /Sale: raw material/ })
+  await expect(sale).toContainText('Goods Sale')
+  await expect(sale).toContainText('+')
 })

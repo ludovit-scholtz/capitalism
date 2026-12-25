@@ -20,6 +20,8 @@ public sealed class EnergySpotMarketPhase : ITickPhase
         var activeListings = await context.Db.EnergyListings
             .Where(l => l.IsActive)
             .Include(l => l.Building)
+            // A plant that has been sold no longer sells under the old owner's listing.
+            .Where(l => l.CompanyId == l.Building.CompanyId)
             .ToListAsync();
 
         if (activeListings.Count == 0)
@@ -56,7 +58,9 @@ public sealed class EnergySpotMarketPhase : ITickPhase
             var demandKw = buyer.PowerConsumption * 1000m; // MW → kW
             var maxBid = buyer.MaxEnergyBidPrice!.Value;
             decimal purchasedKw = 0m;
-            decimal totalCost = 0m;
+
+            // Listings can be paid from different accounts; each gets its own cost row.
+            var costByAccount = new Dictionary<BankAccount, decimal>();
 
             foreach (var listing in cityListings)
             {
@@ -77,16 +81,13 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     continue;
 
                 buyerAccount.Balance -= cost;
-                totalCost += cost;
+                costByAccount[buyerAccount] = costByAccount.GetValueOrDefault(buyerAccount) + cost;
                 purchasedKw += allocateKw;
                 listing.AvailableKw -= allocateKw;
 
                 // Credit seller's account.
                 var sellerPlant = listing.Building;
-                BankAccount? sellerAccount = sellerPlant.BankAccountId.HasValue
-                    && context.BankAccountsById.TryGetValue(sellerPlant.BankAccountId.Value, out var sa)
-                    ? sa
-                    : context.GetCompanyFundingAccount(listing.CompanyId, city.CurrencyCode);
+                var sellerAccount = context.GetBuildingFundingAccount(sellerPlant);
                 if (sellerAccount is not null)
                     sellerAccount.Balance += cost;
 
@@ -95,6 +96,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     Id = Guid.NewGuid(),
                     CompanyId = listing.CompanyId,
                     BuildingId = listing.BuildingId,
+                    BankAccountId = sellerAccount.IdFor(listing.CompanyId),
                     Category = LedgerCategory.EnergyRevenue,
                     Description = $"Spot market: sold {allocateKw:F1} kW @ {listing.PricePerKwhLocal:F4} {city.CurrencyCode}/kWh",
                     Amount = cost,
@@ -105,16 +107,19 @@ public sealed class EnergySpotMarketPhase : ITickPhase
 
             if (purchasedKw <= 0m) continue;
 
-            if (totalCost > 0m)
+            foreach (var (account, accountCost) in costByAccount.Where(entry => entry.Value > 0m))
             {
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = buyer.CompanyId,
                     BuildingId = buyer.Id,
+                    BankAccountId = account.IdFor(buyer.CompanyId),
                     Category = LedgerCategory.SpotMarketEnergyCost,
-                    Description = $"Spot market: bought {purchasedKw:F1} kW for {totalCost:F2} {city.CurrencyCode}",
-                    Amount = -totalCost,
+                    Description = costByAccount.Count > 1
+                        ? $"Spot market: {accountCost:F2} {city.CurrencyCode} paid towards {purchasedKw:F1} kW"
+                        : $"Spot market: bought {purchasedKw:F1} kW for {accountCost:F2} {city.CurrencyCode}",
+                    Amount = -accountCost,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });

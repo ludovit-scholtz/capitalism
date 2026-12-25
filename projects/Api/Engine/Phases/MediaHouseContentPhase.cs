@@ -61,6 +61,7 @@ public sealed class MediaHouseContentPhase : ITickPhase
                 Id = Guid.NewGuid(),
                 CompanyId = company.Id,
                 BuildingId = building.Id,
+                BankAccountId = fundingAccount.IdFor(company.Id),
                 Category = LedgerCategory.MediaHouseContent,
                 Description = $"Content investment ({building.MediaType?.ToLowerInvariant() ?? "media"}) – {efficiency:P0} efficiency",
                 Amount = -spend,
