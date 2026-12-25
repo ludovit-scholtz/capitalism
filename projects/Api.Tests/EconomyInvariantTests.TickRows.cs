@@ -39,6 +39,8 @@ public sealed partial class EconomyInvariantTests
                 DestinationBuildingUnitId = destination.Id, ResourceTypeId = world.ResourceTypeId, Quantity = 10m,
                 PricePerUnit = 120_000m, ScheduledDepartureTick = tick, ExpectedArrivalTick = tick, Status = TradeRouteStatus.InTransit,
             });
+            // As after a sale: the source building still points at another company's account, which must not be paid.
+            (await db.Buildings.SingleAsync(b => b.Id == shipper.Buildings[0])).BankAccountId = buyer.AccountB;
             await db.SaveChangesAsync();
         }
 

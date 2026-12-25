@@ -168,7 +168,10 @@ public sealed class TradeRoutePhase : ITickPhase
         BankAccount? revenueAccount = null;
         if (paidFrom.Count > 0 && totalRevenue > 0m)
         {
+            // The source building may have been sold since dispatch; the route's company is still the seller.
             revenueAccount = context.GetBuildingFundingAccount(sourceBuilding);
+            if (revenueAccount?.CompanyId != sellerCompany.Id)
+                revenueAccount = null;
             if (revenueAccount is not null)
             {
                 revenueAccount.Balance += totalRevenue;
@@ -180,6 +183,8 @@ public sealed class TradeRoutePhase : ITickPhase
         }
 
         var sellerAccount2 = context.GetBuildingFundingAccount(sourceBuilding);
+        if (sellerAccount2?.CompanyId != sellerCompany.Id)
+            sellerAccount2 = null;
 
         // Calculate and deduct actual shipping cost from seller.
         var itemWeight = ComputeItemWeight(context, route.ResourceTypeId, route.ProductTypeId);
@@ -217,7 +222,7 @@ public sealed class TradeRoutePhase : ITickPhase
         }
 
         // Ledger: buyer purchasing cost.
-        foreach (var share in paidFrom)
+        foreach (var share in paidFrom.Where(_ => totalRevenue > 0m))
         {
             context.Db.LedgerEntries.Add(new LedgerEntry
             {
@@ -237,7 +242,7 @@ public sealed class TradeRoutePhase : ITickPhase
         }
 
         // Ledger: seller revenue.
-        if (paidFrom.Count > 0)
+        if (paidFrom.Count > 0 && totalRevenue > 0m)
         {
             context.Db.LedgerEntries.Add(new LedgerEntry
             {

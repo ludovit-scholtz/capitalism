@@ -53,6 +53,7 @@ function categoryLabel(cat: string): string {
     LOAN_INTEREST_EXPENSE: t('bankStatement.category.loanInterestExpense'),
     LOAN_INTEREST_INCOME: t('bankStatement.category.loanInterestIncome'),
     LOAN_PENALTY: t('bankStatement.category.loanPenalty'),
+    GOODS_SALE: t('bankStatement.category.goodsSale'),
     DEPOSIT_MADE: t('bankStatement.category.depositMade'),
     DEPOSIT_WITHDRAWN: t('bankStatement.category.depositWithdrawn'),
     DEPOSIT_INTEREST_PAID: t('bankStatement.category.depositInterestPaid'),
@@ -91,7 +92,7 @@ function categoryIcon(cat: string, amount: number): string {
   if (isInterestCategory(cat)) {
     return '💰'
   }
-  if (['REVENUE', 'MEDIA_HOUSE_INCOME', 'RENT_INCOME', 'DEPOSIT_INTEREST_RECEIVED', 'LOAN_INTEREST_INCOME', 'STOCK_SALE', 'FOUNDER_CONTRIBUTION', 'IPO_RAISE'].includes(cat)) {
+  if (['REVENUE', 'MEDIA_HOUSE_INCOME', 'RENT_INCOME', 'DEPOSIT_INTEREST_RECEIVED', 'LOAN_INTEREST_INCOME', 'STOCK_SALE', 'GOODS_SALE', 'FOUNDER_CONTRIBUTION', 'IPO_RAISE'].includes(cat)) {
     return '+'
   }
 

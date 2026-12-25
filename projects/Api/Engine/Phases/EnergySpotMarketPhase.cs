@@ -58,9 +58,8 @@ public sealed class EnergySpotMarketPhase : ITickPhase
             decimal purchasedKw = 0m;
             decimal totalCost = 0m;
 
-            // One account pays for every listing, so that the single cost row is filed where the money left.
-            var buyerAccount = context.GetBuildingFundingAccount(buyer)
-                ?? context.GetCompanyFundingAccount(buyer.CompanyId, city.CurrencyCode);
+            // Listings can be paid from different accounts; each gets its own cost row.
+            var costByAccount = new Dictionary<BankAccount, decimal>();
 
             foreach (var listing in cityListings)
             {
@@ -75,10 +74,13 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     allocateKw * listing.PricePerKwhLocal,
                     2, MidpointRounding.AwayFromZero);
 
+                var buyerAccount = context.GetBuildingFundingAccount(buyer)
+                    ?? context.GetCompanyFundingAccount(buyer.CompanyId, city.CurrencyCode);
                 if (buyerAccount is null || buyerAccount.Balance < cost)
                     continue;
 
                 buyerAccount.Balance -= cost;
+                costByAccount[buyerAccount] = costByAccount.GetValueOrDefault(buyerAccount) + cost;
                 totalCost += cost;
                 purchasedKw += allocateKw;
                 listing.AvailableKw -= allocateKw;
@@ -108,17 +110,17 @@ public sealed class EnergySpotMarketPhase : ITickPhase
 
             if (purchasedKw <= 0m) continue;
 
-            if (totalCost > 0m)
+            foreach (var (account, accountCost) in costByAccount)
             {
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = buyer.CompanyId,
                     BuildingId = buyer.Id,
-                    BankAccountId = buyerAccount.IdFor(buyer.CompanyId),
+                    BankAccountId = account.IdFor(buyer.CompanyId),
                     Category = LedgerCategory.SpotMarketEnergyCost,
-                    Description = $"Spot market: bought {purchasedKw:F1} kW for {totalCost:F2} {city.CurrencyCode}",
-                    Amount = -totalCost,
+                    Description = $"Spot market: bought {purchasedKw:F1} kW for {accountCost:F2} {city.CurrencyCode}",
+                    Amount = -accountCost,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });

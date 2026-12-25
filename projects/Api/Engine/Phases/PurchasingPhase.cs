@@ -455,7 +455,7 @@ public sealed partial class PurchasingPhase : ITickPhase
             BuildingId = seller.Id,
             BuildingUnitId = unitId,
             BankAccountId = account.IdFor(seller.CompanyId),
-            Category = LedgerCategory.Revenue,
+            Category = LedgerCategory.GoodsSale,
             Description = resourceId.HasValue ? "Sale: raw material" : "Sale: product",
             Amount = amount,
             RecordedAtTick = context.CurrentTick,

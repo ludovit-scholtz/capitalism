@@ -115,6 +115,12 @@ public static class LedgerCategory
     public const string SpoilageLoss = "SPOILAGE_LOSS";
     public const string GovernmentContractRevenue = "GOVERNMENT_CONTRACT_REVENUE";
     public const string SupplyContractRevenue = "SUPPLY_CONTRACT_REVENUE";
+
+    /// <summary>
+    /// What a seller was paid when another building bought its goods through a purchasing unit. Shown on the statement;
+    /// not counted as revenue in profit or tax figures.
+    /// </summary>
+    public const string GoodsSale = "GOODS_SALE";
     public const string SupplyContractPayment = "SUPPLY_CONTRACT_PAYMENT";
     public const string SupplyContractPenalty = "SUPPLY_CONTRACT_PENALTY";
     public const string CampaignReward = "CAMPAIGN_REWARD";
