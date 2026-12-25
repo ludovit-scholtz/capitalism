@@ -44,7 +44,11 @@ public static class PersonalBankAccountService
                 .OrderBy(account => account.CreatedAtUtc)
                 .ToListAsync(cancellationToken);
 
-            return accountsInCurrency.FirstOrDefault(account => account.PlayerId == playerId);
+            // Callers change the balance, so hand out the tracked row: a change to the copy above would not be saved.
+            var found = accountsInCurrency.FirstOrDefault(account => account.PlayerId == playerId);
+            return found is null
+                ? null
+                : await db.BankAccounts.FirstOrDefaultAsync(account => account.Id == found.Id, cancellationToken);
         }
 
         return await db.BankAccounts
@@ -74,19 +78,6 @@ public static class PersonalBankAccountService
 
         if (existingAccount is not null)
         {
-            if (db.Entry(existingAccount).State == EntityState.Detached)
-            {
-                var trackedAccount = await db.BankAccounts.FirstOrDefaultAsync(
-                    account => account.Id == existingAccount.Id,
-                    cancellationToken);
-                if (trackedAccount is not null)
-                {
-                    return trackedAccount;
-                }
-
-                db.BankAccounts.Attach(existingAccount);
-            }
-
             return existingAccount;
         }
 

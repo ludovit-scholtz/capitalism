@@ -71,6 +71,56 @@ public sealed class PersonalBankAccountPostgresTests
         }
     }
 
+    /// <summary>On PostgreSQL the lookups take a different path, which must still hand out rows that get saved.</summary>
+    [PostgresFact]
+    public async Task ADebitThroughAnyAccountLookup_IsSaved()
+    {
+        var builder = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(PostgresFactAttribute.EnvironmentVariable)!)
+        {
+            Database = $"debit_{Guid.NewGuid():N}",
+        };
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(builder.ConnectionString).Options;
+        await using var seed = new AppDbContext(options);
+        try
+        {
+            await seed.Database.EnsureCreatedAsync();
+            var player = new Player { Id = Guid.NewGuid(), Email = "debit@test.com", DisplayName = "Debit", PasswordHash = "hash" };
+            var company = new Company { Id = Guid.NewGuid(), PlayerId = player.Id, Name = "Debit Co" };
+            var city = new City { Id = Guid.NewGuid(), Name = "Debit City", CountryCode = "SK", CurrencyCode = "EUR" };
+            var wallet = Account(player.Id, null, 100m);
+            var treasury = Account(player.Id, null, 100m);
+            treasury.PlayerId = null;
+            treasury.CompanyId = company.Id;
+            var building = new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = company.Id, CityId = city.Id, Type = BuildingType.Factory, Name = "Plant",
+                BankAccountId = treasury.Id, BuiltAtUtc = DateTime.UtcNow,
+            };
+            seed.AddRange(player, company, city, wallet, treasury, building);
+            await seed.SaveChangesAsync();
+
+            async Task DebitAsync(Func<AppDbContext, Task<BankAccount>> find)
+            {
+                await using var db = new AppDbContext(options);
+                (await find(db)).Balance -= 10m;
+                await db.SaveChangesAsync();
+            }
+
+            await DebitAsync(async db => (await PersonalBankAccountService.GetTrackedAccountAsync(db, player.Id, "USD"))!);
+            await DebitAsync(db => BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(db, company.Id, "USD"));
+            await DebitAsync(async db => await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
+                db, await db.Buildings.SingleAsync(b => b.Id == building.Id)));
+
+            await using var verify = new AppDbContext(options);
+            Assert.Equal(90m, (await verify.BankAccounts.SingleAsync(a => a.Id == wallet.Id)).Balance);
+            Assert.Equal(80m, (await verify.BankAccounts.SingleAsync(a => a.Id == treasury.Id)).Balance);
+        }
+        finally
+        {
+            await seed.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static BankAccount Account(Guid playerId, Guid? bankId, decimal balance) => new()
     {
         Id = Guid.NewGuid(), PlayerId = playerId, BankBuildingId = bankId, CurrencyCode = "USD", Balance = balance,

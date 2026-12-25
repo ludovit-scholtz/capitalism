@@ -32,20 +32,9 @@ public static class BuildingBankAccountProvisioning
                 return trackedAssignedAccount;
             }
 
-            BankAccount? persistedAssignedAccount;
-
-            if (UsePostgresCompatPath(db))
-            {
-                var allAccounts = await db.BankAccounts
-                    .AsNoTracking()
-                    .ToListAsync(cancellationToken);
-                persistedAssignedAccount = allAccounts.FirstOrDefault(account => account.Id == building.BankAccountId.Value);
-            }
-            else
-            {
-                persistedAssignedAccount = await db.BankAccounts
-                    .FirstOrDefaultAsync(account => account.Id == building.BankAccountId.Value, cancellationToken);
-            }
+            // Tracked, so that a caller's charge to it is saved.
+            var persistedAssignedAccount = await db.BankAccounts
+                .FirstOrDefaultAsync(account => account.Id == building.BankAccountId.Value, cancellationToken);
 
             if (persistedAssignedAccount is not null)
             {
@@ -105,7 +94,8 @@ public static class BuildingBankAccountProvisioning
 
         if (existingAccount is not null)
         {
-            return existingAccount;
+            // The PostgreSQL path above read copies; a change to a copy would not be saved.
+            return await db.BankAccounts.FirstAsync(account => account.Id == existingAccount.Id, cancellationToken);
         }
 
         var resolvedBankBuildingId = await ResolveGovernmentBankBuildingIdAsync(
