@@ -38,6 +38,12 @@ public sealed class BuildingUnit
     /// <summary>Current upgrade level of this unit.</summary>
     public int Level { get; set; } = 1;
 
+    /// <summary>
+    /// Game tick at which the unit was built, changed, repriced or emptied by the player, or back from a longer stop of its building; idle time counts from here.
+    /// 0 for units older than this field.
+    /// </summary>
+    public long ConfiguredAtTick { get; set; }
+
     /// <summary>Whether the link to the unit above is active.</summary>
     public bool LinkUp { get; set; }
 

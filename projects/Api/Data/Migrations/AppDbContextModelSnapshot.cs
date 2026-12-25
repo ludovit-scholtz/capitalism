@@ -493,6 +493,9 @@ namespace Api.Data.Migrations
                         .HasColumnType("numeric(8,4)")
                         .HasDefaultValue(1m);
 
+                    b.Property<long?>("StoppedSinceTick")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("StrikeStartedAtTick")
                         .HasColumnType("bigint");
 
@@ -954,6 +957,9 @@ namespace Api.Data.Migrations
 
                     b.Property<Guid>("BuildingId")
                         .HasColumnType("uuid");
+
+                    b.Property<long>("ConfiguredAtTick")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("GridX")
                         .HasColumnType("integer");

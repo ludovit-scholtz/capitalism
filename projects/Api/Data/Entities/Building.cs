@@ -216,6 +216,9 @@ public sealed class Building
     /// <summary>The building is on strike (no production, no wages) up to and including this tick.</summary>
     public long? StrikeUntilTick { get; set; }
 
+    /// <summary>The tick since which the building has not been running (suspended, strike, no power or staff); null while it runs.</summary>
+    public long? StoppedSinceTick { get; set; }
+
     /// <summary>
     /// Human-readable reason the building is suspended, set alongside <see cref="IsSuspendedForFunds"/>.
     /// Null when the building is not suspended.

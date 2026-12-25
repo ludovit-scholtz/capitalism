@@ -246,6 +246,19 @@ public static partial class BuildingConfigurationService
                     liveUnitsByPosition[(pendingUnit.GridX, pendingUnit.GridY)] = liveUnit;
                 }
 
+                // A link edit, or a new price on an empty shelf, keeps the clock: it cannot hide how long the shelf has been empty.
+                // A cancelled change also restarts it: the unit could not run while it was pending.
+                if (pendingUnit.IsReverting
+                    || liveUnit.UnitType != pendingUnit.UnitType
+                    || liveUnit.ProductTypeId != pendingUnit.ProductTypeId
+                    || liveUnit.ResourceTypeId != pendingUnit.ResourceTypeId
+                    || liveUnit.Level != pendingUnit.Level
+                    || (liveUnit.MinPrice != pendingUnit.MinPrice
+                        && await db.Inventories.AsNoTracking().Where(i => i.BuildingUnitId == liveUnit.Id).SumAsync(i => i.Quantity) >= 1m))
+                {
+                    liveUnit.ConfiguredAtTick = currentTick;
+                }
+
                 liveUnit.UnitType = pendingUnit.UnitType;
                 liveUnit.GridX = pendingUnit.GridX;
                 liveUnit.GridY = pendingUnit.GridY;

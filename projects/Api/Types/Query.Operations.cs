@@ -62,6 +62,7 @@ public sealed partial class Query
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
         var building = await db.Buildings
+            .AsNoTracking()
             .Include(b => b.Company)
             .FirstOrDefaultAsync(b => b.Id == buildingId);
 
@@ -75,6 +76,7 @@ public sealed partial class Query
         }
 
         var units = await db.BuildingUnits
+            .AsNoTracking()
             .Where(u => u.BuildingId == buildingId)
             .ToListAsync();
 
@@ -87,24 +89,28 @@ public sealed partial class Query
             .Select(g => new { UnitId = g.Key, Total = g.Sum(i => i.Quantity) })
             .ToDictionaryAsync(x => x.UnitId, x => x.Total);
 
-        // Load recent history (last 5 ticks) to detect idle vs active units.
-        var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync();
+        // Statuses are judged on the last 5 ticks; how long a unit has been idle needs a longer look back.
+        var gameState = await db.GameStates.AsNoTracking().FirstOrDefaultDeterministicAsync();
         var currentTick = gameState?.CurrentTick ?? 0L;
         var windowStart = Math.Max(0L, currentTick - 4L);
+        var idleWindowStart = Math.Max(0L, currentTick - (MaxReportedIdleTicks - 1L));
 
-        var recentHistoryByUnit = await db.BuildingUnitResourceHistories
-            .Where(h => h.BuildingId == buildingId && h.Tick >= windowStart)
-            .GroupBy(h => h.BuildingUnitId)
-            .Select(g => new
-            {
-                UnitId = g.Key,
-                LastActiveTick = g.Max(h => h.Tick),
-                TotalInflow = g.Sum(h => h.InflowQuantity),
-                TotalConsumed = g.Sum(h => h.ConsumedQuantity),
-                TotalProduced = g.Sum(h => h.ProducedQuantity),
-                TotalOutflow = g.Sum(h => h.OutflowQuantity),
-            })
-            .ToDictionaryAsync(x => x.UnitId, x => x);
+        var historyByUnit = (await db.BuildingUnitResourceHistories
+                .AsNoTracking()
+                .Where(h => h.BuildingId == buildingId && h.Tick >= idleWindowStart)
+                .GroupBy(h => new { h.BuildingUnitId, h.Tick })
+                .Select(g => new
+                {
+                    g.Key.BuildingUnitId,
+                    g.Key.Tick,
+                    Inflow = g.Sum(h => h.InflowQuantity),
+                    Outflow = g.Sum(h => h.OutflowQuantity),
+                    Consumed = g.Sum(h => h.ConsumedQuantity),
+                    Produced = g.Sum(h => h.ProducedQuantity),
+                })
+                .ToListAsync())
+            .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.Inflow, h.Outflow, h.Consumed, h.Produced))
+            .ToLookup(h => h.UnitId);
 
         // Load recent public sales for PUBLIC_SALES units.
         var recentSales = await db.PublicSalesRecords
@@ -114,8 +120,9 @@ public sealed partial class Query
             .ToDictionaryAsync(x => x.UnitId, x => x.TotalSold);
 
         // Load city and salary settings to compute per-unit next-tick operating costs.
-        var city = await db.Cities.FirstOrDefaultAsync(c => c.Id == building.CityId);
+        var city = await db.Cities.AsNoTracking().FirstOrDefaultAsync(c => c.Id == building.CityId);
         var salarySetting = await db.CompanyCitySalarySettings
+            .AsNoTracking()
             .FirstOrDefaultAsync(s => s.CompanyId == building.CompanyId && s.CityId == building.CityId);
         var salaryMultiplier = CompanyEconomyCalculator.ClampSalaryMultiplier(
             salarySetting?.SalaryMultiplier ?? CompanyEconomyCalculator.DefaultSalaryMultiplier);
@@ -128,29 +135,45 @@ public sealed partial class Query
             ? CompanyEconomyCalculator.GetEffectiveHourlyWage(city, salaryMultiplier, wageIndex)
             : 0m;
 
+        // Time in which the tick skips a building or unit says nothing about the unit: the whole building while it is
+        // stopped, and otherwise only the units a pending plan is changing.
+        var stopped = building.IsSuspendedForFunds
+            || building.PowerStatus == PowerStatus.Offline
+            || building.StaffingFactor <= 0m
+            || building.StrikeUntilTick >= currentTick
+            || building.StoppedSinceTick is not null; // the tick has not yet restarted the clocks
+        var rebuilding = (await db.BuildingConfigurationPlans
+                .AsNoTracking()
+                .Where(plan => plan.BuildingId == buildingId)
+                .SelectMany(plan => plan.Units)
+                .Where(planned => planned.IsChanged)
+                .Select(planned => new { planned.GridX, planned.GridY })
+                .ToListAsync())
+            .Select(planned => (planned.GridX, planned.GridY))
+            .ToHashSet();
+
         var result = new List<BuildingUnitOperationalStatus>();
 
         foreach (var unit in units)
         {
             inventoryByUnit.TryGetValue(unit.Id, out var inventoryTotal);
-            recentHistoryByUnit.TryGetValue(unit.Id, out var history);
+            var history = historyByUnit[unit.Id].ToList();
+            var recent = history.Where(h => h.Tick >= windowStart).ToList();
             var capacity = GetUnitInventoryCapacity(unit);
             var fillRatio = capacity > 0m ? inventoryTotal / capacity : 0m;
-
-            var idleTicks = 0;
-            if (history is not null && currentTick > 0)
-            {
-                idleTicks = (int)(currentTick - history.LastActiveTick);
-            }
-            else if (currentTick > 0)
-            {
-                idleTicks = (int)Math.Min(currentTick, 5L);
-            }
+            var recentInflow = recent.Sum(h => h.Inflow);
 
             var status = DeriveUnitOperationalStatus(
-                unit, inventoryTotal, capacity, fillRatio, history?.TotalInflow ?? 0m,
-                history?.TotalConsumed ?? 0m, history?.TotalProduced ?? 0m,
-                recentSales.GetValueOrDefault(unit.Id), idleTicks);
+                unit, inventoryTotal, capacity, fillRatio, recentInflow,
+                recent.Sum(h => h.Consumed), recent.Sum(h => h.Produced),
+                recentSales.GetValueOrDefault(unit.Id),
+                GetIdleTicks(unit, inventoryTotal, history, currentTick));
+
+            // Only the problems the advisor reports earn the long idle time; a full warehouse or a marketing unit does not.
+            if (stopped || rebuilding.Contains((unit.GridX, unit.GridY)) || !IdleProblemCodes.Contains(status.BlockedCode))
+            {
+                status.IdleTicks = GetRecentIdleTicks(history, currentTick);
+            }
 
             // Compute per-unit next-tick operating costs from game constants.
             var laborHours = CompanyEconomyCalculator.GetBaseUnitLaborHours(unit.UnitType, unit.Level);
@@ -313,7 +336,7 @@ public sealed partial class Query
                     s.BlockedCode = "UNCONFIGURED";
                     s.BlockedReason = "This public sales unit is not configured with a product or resource type.";
                 }
-                else if (inventoryTotal <= 0m)
+                else if (IsSoldOut(inventoryTotal) && recentInflow < 1m)
                 {
                     s.Status = "BLOCKED";
                     s.BlockedCode = "NO_INVENTORY";

@@ -149,6 +149,8 @@ public sealed partial class Mutation
         if (inventory.Quantity <= 0m)
             inventory.SourcingCostTotal = 0m;
 
+        await UnitIdleClock.RestartIfEmptiedAsync(db, [sourceUnit.Id], currentTick, cancellationToken);
+
         // ── Create the trade route ────────────────────────────────────────────────
         var route = new InterCityTradeRoute
         {

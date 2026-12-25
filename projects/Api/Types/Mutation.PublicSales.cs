@@ -89,6 +89,13 @@ public sealed partial class Mutation
             }
         }
 
+        // A new price starts a new wait for demand; it does not restart how long an empty shelf has been empty.
+        if (unit.MinPrice != input.NewMinPrice
+            && await db.Inventories.AsNoTracking().Where(i => i.BuildingUnitId == unit.Id).SumAsync(i => i.Quantity) >= 1m)
+        {
+            unit.ConfiguredAtTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultDeterministicAsync();
+        }
+
         unit.MinPrice = input.NewMinPrice;
         await db.SaveChangesAsync();
 
@@ -212,6 +219,7 @@ public sealed partial class Mutation
         }
 
         db.Inventories.RemoveRange(inventory);
+        unit.ConfiguredAtTick = currentTick; // emptied by hand, not idle since its last movement
         await db.SaveChangesAsync();
 
         return new FlushStorageResult

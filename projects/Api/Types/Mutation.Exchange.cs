@@ -346,6 +346,8 @@ public sealed partial class Mutation
 
         // ── Record ledger entries ─────────────────────────────────────────────────
         var currentTick = await GetCurrentTickAsync(db);
+        await UnitIdleClock.RestartIfEmptiedAsync(db, [sourceUnit.Id], currentTick);
+
         var company = sourceUnit.Building.Company;
 
         db.LedgerEntries.Add(new LedgerEntry
