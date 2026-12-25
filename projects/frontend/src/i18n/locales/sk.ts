@@ -2691,6 +2691,8 @@ export default {
     orderPlaced: 'Limitný príkaz bol zadaný.',
     orderCancelled: 'Limitný príkaz bol zrušený.',
     orderActionFailed: 'Akcia s limitným príkazom zlyhala.',
+    orderSettlementHint: 'Príkazy sa vyrovnávajú z účtu vybraného v obchodnom paneli.',
+    settlementAccountUnavailable: 'Tento účet nemožno použiť na vyrovnanie obchodu. Obnovte stránku a vyberte iný účet.',
     sharesReserved: 'Časť týchto akcií ponúkate v otvorených predajných príkazoch. Zrušte príkaz alebo predajte menej akcií.',
     orderInvalidPrice: 'Zadajte platnú kladnú limitnú cenu.',
     orderInvalidQuantity: 'Zadajte platné kladné množstvo príkazu.',

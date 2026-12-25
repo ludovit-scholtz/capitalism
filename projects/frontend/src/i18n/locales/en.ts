@@ -2697,6 +2697,8 @@ export default {
     orderPlaced: 'Limit order placed.',
     orderCancelled: 'Limit order cancelled.',
     orderActionFailed: 'Limit-order action failed.',
+    orderSettlementHint: 'Orders settle from the settlement account selected for the trade desk.',
+    settlementAccountUnavailable: 'This account cannot settle the trade. Reload the page and pick another account.',
     sharesReserved: 'Some of these shares are offered in your open sell orders. Cancel an order or sell fewer shares.',
     orderInvalidPrice: 'Enter a valid positive limit price.',
     orderInvalidQuantity: 'Enter a valid positive order quantity.',

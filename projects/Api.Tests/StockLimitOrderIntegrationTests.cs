@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Api.Tests;
 
-public sealed class StockLimitOrderIntegrationTests
+public sealed partial class StockLimitOrderIntegrationTests
 {
     private static async Task<string> RegisterAndGetTokenAsync(HttpClient client, string email, string displayName)
     {

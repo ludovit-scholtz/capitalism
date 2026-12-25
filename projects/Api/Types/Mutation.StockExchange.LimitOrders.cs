@@ -13,7 +13,8 @@ public sealed partial class Mutation
     public async Task<LimitOrderResult> PlaceLimitOrder(
         PlaceLimitOrderInput input,
         [Service] AppDbContext db,
-        [Service] IHttpContextAccessor httpContextAccessor)
+        [Service] IHttpContextAccessor httpContextAccessor,
+        [Service] ObjectAuthorizationService objectAuthorization)
     {
         if (input.Quantity <= 0)
         {
@@ -51,7 +52,10 @@ public sealed partial class Mutation
             throw CreateGovernmentSharesNotTradeableException();
         }
 
-        var settlementAccount = await ResolveDefaultUsdSettlementAccountAsync(db, player, account);
+        var settlementAccount = input.BankAccountId.HasValue
+            ? await ResolveTradeSettlementBankAccountAsync(
+                db, player, account, input.BankAccountId, "USD", objectAuthorization, httpContextAccessor.HttpContext.RequestAborted)
+            : await ResolveDefaultUsdSettlementAccountAsync(db, player, account);
         var limitPrice = decimal.Round(input.LimitPrice, 4, MidpointRounding.AwayFromZero);
         var quantity = input.Quantity;
         var ownerPlayerId = account.Company is null ? player.Id : (Guid?)null;
@@ -207,8 +211,11 @@ public sealed partial class Mutation
                 .Where(candidate =>
                     candidate.CompanyId == account.Company.Id
                     && candidate.ClosedAtUtc == null
-                    && candidate.CurrencyCode == "USD")
-                // An ordinary account before a bank deposit, then the oldest.
+                    && candidate.CurrencyCode == "USD"
+                    // Never a bank deposit (see BankAccount.IsBankDeposit).
+                    && (candidate.BankBuildingId == null
+                        || (candidate.DepositedAtTick == null && !candidate.IsBaseCapitalDeposit)))
+                // An account outside any bank first, then the oldest.
                 .OrderBy(candidate => candidate.BankBuildingId != null)
                 .ThenBy(candidate => candidate.CreatedAtUtc)
                 .ThenBy(candidate => candidate.Id)

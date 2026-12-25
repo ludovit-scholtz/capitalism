@@ -406,6 +406,7 @@ export interface PlayerBankAccountSummary {
   isClosed?: boolean
   cityId: string | null
   isDepositAccount: boolean
+  canSettleTrades?: boolean
 }
 
 /** Result from the `fundBuildingBankAccount` mutation. */

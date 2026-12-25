@@ -102,23 +102,27 @@ public sealed partial class Mutation
             return companyEurAccount;
         }
 
-        var settlementAccount = await objectAuthorization.RequireOwnedAsync(
-            actorUserId: player.Id,
-            requestedObjectType: "bank_account",
-            requestedObjectId: bankAccountId.Value,
-            loadEntityAsync: token => db.BankAccounts
-                .FirstOrDefaultAsync(candidate => candidate.Id == bankAccountId.Value, token),
-            isOwnedByActor: candidate => account.Company is null
-                ? candidate.PlayerId == player.Id
-                : candidate.CompanyId == account.Company.Id,
-            cancellationToken: cancellationToken);
+        var settlementAccount = await db.BankAccounts
+            .FirstOrDefaultAsync(candidate => candidate.Id == bankAccountId.Value, cancellationToken);
+        if (settlementAccount is null || (account.Company is null
+                ? settlementAccount.PlayerId != player.Id
+                : settlementAccount.CompanyId != account.Company.Id))
+        {
+            // An honest switch of account context in another tab is not audited as a probe.
+            throw objectAuthorization.Deny(
+                player.Id,
+                "bank_account",
+                bankAccountId.Value,
+                await BankAccountDenialClassifier.ClassifyAsync(db, bankAccountId.Value, player.Id));
+        }
 
-        // Proceeds paid into a personal deposit would escape the tax reserve.
-        if (account.Company is null && settlementAccount.BankBuildingId.HasValue)
+        // A deposit is the bank's to keep track of: trading from it would leave the bank's totals wrong
+        // (and could spend a bank's own base capital), and personal proceeds would escape the tax reserve.
+        if (settlementAccount.IsBankDeposit)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage("A personal deposit account cannot settle stock trades.")
+                    .SetMessage("A deposit account cannot settle stock trades.")
                     .SetCode("INVALID_SETTLEMENT_ACCOUNT")
                     .Build());
         }

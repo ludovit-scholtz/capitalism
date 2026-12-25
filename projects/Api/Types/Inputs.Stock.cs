@@ -47,6 +47,9 @@ public sealed class SellSharesInput
 
 public sealed class PlaceLimitOrderInput
 {
+    /// <summary>The USD account the order settles from. Left out, the trading account's first USD account is used.</summary>
+    public Guid? BankAccountId { get; set; }
+
     [MaxLength(40)]
     public string StockSymbol { get; set; } = string.Empty;
 

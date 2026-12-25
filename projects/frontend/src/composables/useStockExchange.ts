@@ -122,9 +122,9 @@ export function useStockExchange() {
   const activeSettlementAccounts = computed(() => {
     if (activeTradeAccountType.value === 'COMPANY') {
       const activeCompanyId = activeTradeAccount.value?.companyId ?? auth.player?.activeCompanyId ?? null
-      return myBankAccounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId && account.currencyCode === 'USD')
+      return myBankAccounts.value.filter((account) => account.ownerType === 'COMPANY' && account.companyId === activeCompanyId && (account.canSettleTrades ?? !account.isDepositAccount) && account.currencyCode === 'USD')
     }
-    return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && !account.isDepositAccount && account.currencyCode === 'USD')
+    return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && (account.canSettleTrades ?? !account.isDepositAccount) && account.currencyCode === 'USD')
   })
 
   const availableCityFilters = computed(() => ['ALL', ...new Set(listings.value.map((listing) => listing.primaryCityName).filter((city) => city)).values()])
@@ -414,10 +414,10 @@ export function useStockExchange() {
   async function executeTrade(kind: 'buy' | 'sell', companyId: string) {
     const shareCount = getQuantity(companyId)
     if (shareCount <= 0) { errorByCompany.value[companyId] = t('stockExchange.invalidQuantity'); successByCompany.value[companyId] = null; return }
+    if (!selectedSettlementBankAccountId.value) { errorByCompany.value[companyId] = t('stockExchange.selectSettlementAccount'); successByCompany.value[companyId] = null; return }
     actionLoadingKey.value = `${kind}-${companyId}`
     errorByCompany.value[companyId] = null
     successByCompany.value[companyId] = null
-    if (!selectedSettlementBankAccountId.value) { errorByCompany.value[companyId] = t('stockExchange.selectSettlementAccount'); successByCompany.value[companyId] = null; return }
     try {
       let result: ShareTradeResult
       if (kind === 'buy') {

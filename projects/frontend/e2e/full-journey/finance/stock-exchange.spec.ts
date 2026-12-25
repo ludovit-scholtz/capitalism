@@ -3214,7 +3214,7 @@ test.describe('Personal Ledger view', () => {
     })
 
     const state = setupMockApi(page, { players: [player, rival] })
-    seedPersonalUsdSettlementAccount(state, player, 150_000)
+    seedCompanyUsdSettlementAccount(state, player.companies[0]!, 150_000)
     state.currentUserId = player.id
     state.currentToken = `token-${player.id}`
 
