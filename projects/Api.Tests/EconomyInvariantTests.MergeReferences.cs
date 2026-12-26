@@ -35,7 +35,12 @@ public sealed partial class EconomyInvariantTests
                 Id = id, LoanOfferId = offerId, BankBuildingId = world.BankBuildingId, BorrowerCompanyId = absorbedId,
                 LenderCompanyId = lender, OriginalPrincipal = principal, RemainingPrincipal = principal,
             };
-            db.Loans.AddRange(NewLoan(internalLoanId, merger.CompanyId, 100m), NewLoan(outsideLoanId, other.CompanyId, 200m));
+            var internalLoanSeed = NewLoan(internalLoanId, merger.CompanyId, 100m);
+            var collateral = await db.Buildings.SingleAsync(b => b.Id == merger.Buildings[0]);
+            collateral.IsForSale = true;
+            collateral.AskingPrice = 1_000m;
+            (internalLoanSeed.Status, internalLoanSeed.CollateralBuildingId) = (LoanStatus.Overdue, collateral.Id);
+            db.Loans.AddRange(internalLoanSeed, NewLoan(outsideLoanId, other.CompanyId, 200m));
             SupplyContract NewContract(Guid id, string status) => new()
             {
                 Id = id, SellerCompanyId = other.CompanyId, BuyerCompanyId = absorbedId, SellerBuildingUnitId = other.SalesUnitId,
@@ -56,6 +61,7 @@ public sealed partial class EconomyInvariantTests
         var after = check.ServiceProvider.GetRequiredService<AppDbContext>();
         var internalLoan = await after.Loans.SingleAsync(l => l.Id == internalLoanId);
         Assert.Equal((LoanStatus.Repaid, 0m), (internalLoan.Status, internalLoan.RemainingPrincipal));
+        Assert.False((await after.Buildings.SingleAsync(b => b.Id == merger.Buildings[0])).IsForSale);
         var outsideLoan = await after.Loans.SingleAsync(l => l.Id == outsideLoanId);
         Assert.Equal((merger.CompanyId, 200m), (outsideLoan.BorrowerCompanyId, outsideLoan.RemainingPrincipal));
         Assert.Equal(200m, (await after.LoanOffers.SingleAsync(o => o.Id == offerId)).UsedCapacity);

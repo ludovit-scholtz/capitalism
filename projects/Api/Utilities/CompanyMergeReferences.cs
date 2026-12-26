@@ -119,6 +119,7 @@ public static class CompanyMergeReferences
 
         var loans = await db.Loans
             .Include(l => l.LoanOffer)
+            .Include(l => l.CollateralBuilding)
             .Where(l => l.BorrowerCompanyId == from || l.LenderCompanyId == from)
             .ToListAsync();
         foreach (var loan in loans)
@@ -135,6 +136,15 @@ public static class CompanyMergeReferences
 
             if (loan.BorrowerCompanyId == loan.LenderCompanyId && loan.Status != LoanStatus.Repaid)
             {
+                // A missed payment put the collateral up for sale; with the debt gone, so is the listing.
+                if (loan.Status != LoanStatus.Active && loan.CollateralBuilding is { DestroyedAtUtc: null } collateral)
+                {
+                    collateral.IsForSale = false;
+                    collateral.AskingPrice = null;
+                    collateral.ListedAtUtc = null;
+                    collateral.ConcurrencyToken = Guid.NewGuid();
+                }
+
                 loan.Status = LoanStatus.Repaid;
                 loan.RemainingPrincipal = 0m;
                 loan.AccumulatedPenalty = 0m;
