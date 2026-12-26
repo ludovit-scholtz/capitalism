@@ -27,17 +27,9 @@ public sealed partial class TickContext
     }
 
     private bool Holds(InterCityTradeRoute route, BuildingUnit unit)
-    {
-        if (!BuildingsById.TryGetValue(route.DestinationBuildingId, out var destination)
-            || !CompaniesById.TryGetValue(route.CompanyId, out var seller)
-            || !CompaniesById.TryGetValue(destination.CompanyId, out var buyer))
-        {
-            return false;
-        }
-
-        var currency = CitiesById.GetValueOrDefault(destination.CityId)?.CurrencyCode ?? "EUR";
-        var funds = CompanyBankingService.GetAvailableBalance(
-            GetCompanyBankAccounts(buyer.Id).Where(a => a.CurrencyCode == currency && !a.IsBankDeposit).ToList());
-        return TradeRouteHolds.Holds(route, unit, destination, seller, buyer, funds);
-    }
+        => !UnitsUnderUpgrade.Contains(unit.Id)
+            && BuildingsById.TryGetValue(route.DestinationBuildingId, out var destination)
+            && CompaniesById.TryGetValue(route.CompanyId, out var seller)
+            && CompaniesById.TryGetValue(destination.CompanyId, out var buyer)
+            && TradeRouteHolds.Holds(route, unit, destination, seller, buyer);
 }

@@ -12,18 +12,16 @@ namespace Api.Utilities;
 public static class TradeRouteHolds
 {
     /// <summary>
-    /// Whether a route in transit holds room: only one its delivery would accept today. A route the buyer no longer orders
-    /// or cannot pay for holds nothing.
+    /// A route in transit holds room as long as the buyer's order covers it: changing the lock, price, quality or item frees
+    /// the room at once. Whether the buyer can pay is settled on arrival, not here, since balances move every tick.
     /// </summary>
-    public static bool Holds(
-        InterCityTradeRoute route, BuildingUnit unit, Building destination, Company seller, Company buyer, decimal buyerFunds)
+    public static bool Holds(InterCityTradeRoute route, BuildingUnit unit, Building destination, Company seller, Company buyer)
         => unit.UnitType == UnitType.Purchase
             && destination.DestroyedAtUtc is null
             && !destination.IsSuspendedForFunds
             && TradeRouteTerms.BuyerAccepts(
                 unit, seller.PlayerId, seller.Id, buyer.PlayerId,
-                route.ResourceTypeId, route.ProductTypeId, route.PricePerUnit, route.Quality)
-            && (seller.Id == buyer.Id || buyerFunds >= route.Quantity * route.PricePerUnit);
+                route.ResourceTypeId, route.ProductTypeId, route.PricePerUnit, route.Quality);
 
     /// <summary>The quantity the unit holds room for, read outside a tick.</summary>
     public static async Task<decimal> HeldAsync(
@@ -37,12 +35,6 @@ public static class TradeRouteHolds
             return 0m;
 
         var buyer = await db.Companies.AsNoTracking().FirstAsync(c => c.Id == destination.CompanyId, cancellationToken);
-        var currency = await db.Cities.Where(c => c.Id == destination.CityId).Select(c => c.CurrencyCode).FirstAsync(cancellationToken);
-        var accounts = await db.BankAccounts.AsNoTracking()
-            .Where(a => a.CompanyId == buyer.Id && a.CurrencyCode == currency && a.ClosedAtUtc == null)
-            .ToListAsync(cancellationToken);
-        var funds = CompanyBankingService.GetAvailableBalance(accounts.Where(a => !a.IsBankDeposit).ToList());
-
-        return routes.Where(r => Holds(r, unit, destination, r.Company, buyer, funds)).Sum(r => r.Quantity);
+        return routes.Where(r => Holds(r, unit, destination, r.Company, buyer)).Sum(r => r.Quantity);
     }
 }

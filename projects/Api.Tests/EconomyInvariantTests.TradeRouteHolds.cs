@@ -14,14 +14,13 @@ public sealed partial class EconomyInvariantTests
     /// no longer accepts holds nothing.
     /// </summary>
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    public async Task GoodsUnderWay_HoldTheUnitsRoomOnlyWhileOrdered(bool stillOrdered, bool orderedButUnpaid)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GoodsUnderWay_HoldTheUnitsRoomOnlyWhileOrdered(bool stillOrdered)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
-        var world = await SeedWorldAsync(factory, client, stillOrdered ? 950 : orderedButUnpaid ? 953 : 951);
+        var world = await SeedWorldAsync(factory, client, stillOrdered ? 950 : 951);
         var seller = world.Players[0];
         var (destinationId, unitId, routeId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var capacity = GameConstants.GetUnitHoldingCapacity(UnitType.Purchase, 1);
@@ -42,20 +41,13 @@ public sealed partial class EconomyInvariantTests
                 Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId,
                 MaxPrice = 1_000_000m, PurchaseSource = "EXCHANGE", Level = 1,
             });
-            if (orderedButUnpaid)
-            {
-                // The exchange ignores the lock, so it still shows whether room is held. The price is beyond the buyer.
-                var unit = db.BuildingUnits.Local.Single(u => u.Id == unitId);
-                (unit.VendorLockCompanyId, unit.PurchaseSource) = (world.Players[1].CompanyId, "OPTIMAL");
-            }
-
             // Another player's route would need the buyer's lock and price; this one is the company's own, or nobody's.
             db.InterCityTradeRoutes.Add(new InterCityTradeRoute
             {
                 Id = routeId, CompanyId = stillOrdered ? seller.CompanyId : world.Players[1].CompanyId,
                 SourceBuildingId = seller.Buildings[0], SourceBuildingUnitId = seller.SalesUnitId,
                 DestinationBuildingId = destinationId, DestinationBuildingUnitId = unitId,
-                ResourceTypeId = world.ResourceTypeId, Quantity = capacity, PricePerUnit = orderedButUnpaid ? 1_000_000m : 0m,
+                ResourceTypeId = world.ResourceTypeId, Quantity = capacity, PricePerUnit = 0m,
                 Status = TradeRouteStatus.InTransit, ExpectedArrivalTick = long.MaxValue,
             });
             await db.SaveChangesAsync();

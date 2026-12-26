@@ -88,11 +88,10 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         }
 
         var receivingSpace = context.GetUnitReceivingSpace(buyerPurchaseUnit, contract.ResourceTypeId, contract.ProductTypeId);
-        // What the seller could have delivered but for room the buyer holds for trade routes is not the seller's shortfall.
+        // Room the buyer holds for trade routes is not the seller's shortfall: rather than count a tick that can only deliver
+        // part of what the unit could physically take, the contract waits.
         var deliverable = Math.Min(contract.QuantityPerTick, sourceInventory.Quantity);
-        var blockedByHold = Math.Max(0m,
-            Math.Min(deliverable, context.GetUnitPhysicalFreeSpace(buyerPurchaseUnit)) - Math.Min(deliverable, receivingSpace));
-        if (blockedByHold > 0m && receivingSpace <= 0m)
+        if (Math.Min(deliverable, receivingSpace) < Math.Min(deliverable, context.GetUnitPhysicalFreeSpace(buyerPurchaseUnit)))
         {
             NotifyWaiting(context, contract, sellerCompany, buyerCompany, toldLately,
                 $"{buyerCompany.Name}'s purchasing unit is holding its room for goods under way.");
@@ -197,7 +196,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             }
         }
 
-        var missed = decimal.Round(Math.Max(0m, contract.QuantityPerTick - deliveredQuantity - blockedByHold), 4, MidpointRounding.AwayFromZero);
+        var missed = decimal.Round(Math.Max(0m, contract.QuantityPerTick - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
         if (missed > 0m)
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");
@@ -384,6 +383,8 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         // Several contracts for the same goods must not all queue at a full unit while another stands free.
         decimal Space(BuildingUnit unit) => context.GetUnitReceivingSpace(unit, resourceTypeId, productTypeId);
-        return matching.FirstOrDefault(unit => Space(unit) >= contract.QuantityPerTick) ?? matching.MaxBy(Space);
+        // Among units with equally little room, one that is only held beats one that is physically full.
+        return matching.FirstOrDefault(unit => Space(unit) >= contract.QuantityPerTick)
+            ?? matching.MaxBy(unit => (Space(unit), context.GetUnitPhysicalFreeSpace(unit)));
     }
 }
