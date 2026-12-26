@@ -90,6 +90,11 @@ public sealed partial class EconomyInvariantTests
             Assert.Contains("SUPPLY_CONTRACT_TERMS_CHANGED", stale.ToString());
         }
 
+        // Nor can it be thrown away unread.
+        var unread = await TestHelpers.ExecuteGraphQlAsync(client,
+            "mutation($id: UUID!) { rejectSupplyContract(id: $id) { success } }", new { id = contractId }, seller.Token);
+        Assert.Contains("SUPPLY_CONTRACT_TERMS_CHANGED", unread.ToString());
+
         var accepted = await RunAsync(client, seller.Token, Accept, new { id = contractId, rev = 3 });
 
         Assert.Equal(SupplyContractStatus.Active, accepted.GetProperty("acceptSupplyContract").GetProperty("contract").GetProperty("status").GetString());

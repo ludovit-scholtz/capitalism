@@ -79,7 +79,7 @@ class FakeContractsService implements ContractsService {
   }
 
   @override
-  Future<void> rejectContract(String id) async {
+  Future<void> rejectContract(String id, {int termsRevision = 0}) async {
     calls.add('rejectContract');
     if (actionError != null) throw actionError!;
     rejectedIds.add(id);
