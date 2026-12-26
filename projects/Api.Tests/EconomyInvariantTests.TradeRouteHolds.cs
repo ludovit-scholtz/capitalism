@@ -104,30 +104,37 @@ public sealed partial class EconomyInvariantTests
     }
 
     /// <summary>A contract seller kept out by room the buyer holds is neither fined nor counted down.</summary>
-    [Fact]
-    public async Task AContract_BlockedByGoodsUnderWay_Waits()
+    [Theory]
+    [InlineData(0.0, 2000.0)]
+    [InlineData(5.0, 2000.0)]
+    [InlineData(0.0, 9.0)]
+    public async Task AContract_BlockedByGoodsUnderWay_IsNotCounted(double room, double sellerStock)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
-        var world = await SeedWorldAsync(factory, client, 954);
+        var world = await SeedWorldAsync(factory, client, 954 + (int)room + (sellerStock < 10 ? 1 : 0));
         var (seller, buyer) = (world.Players[0], world.Players[1]);
         var contractId = Guid.NewGuid();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var unit = await db.BuildingUnits.FirstAsync(u => u.BuildingId == buyer.Buildings[0] && u.UnitType == UnitType.Purchase);
+            db.Inventories.RemoveRange(db.Inventories.Where(i => i.BuildingUnitId == unit.Id));
+            // Nothing but the contract fills the unit.
+            (unit.MaxPrice, unit.PurchaseSource, unit.VendorLockCompanyId) = (0m, "LOCAL", null);
+            (await db.Inventories.SingleAsync(i => i.BuildingUnitId == seller.SalesUnitId)).Quantity = (decimal)sellerStock;
             db.InterCityTradeRoutes.Add(new InterCityTradeRoute
             {
                 Id = Guid.NewGuid(), CompanyId = buyer.CompanyId, SourceBuildingId = buyer.Buildings[0],
                 SourceBuildingUnitId = buyer.SalesUnitId, DestinationBuildingId = buyer.Buildings[0],
                 DestinationBuildingUnitId = unit.Id, ResourceTypeId = world.ResourceTypeId,
-                Quantity = GameConstants.GetUnitHoldingCapacity(UnitType.Purchase, unit.Level) * 2m,
+                Quantity = GameConstants.GetUnitHoldingCapacity(UnitType.Purchase, unit.Level) - (decimal)room,
                 Status = TradeRouteStatus.InTransit, ExpectedArrivalTick = long.MaxValue,
             });
             db.SupplyContracts.Add(new SupplyContract
             {
                 Id = contractId, SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
-                SellerBuildingUnitId = seller.SalesUnitId, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 1m,
+                SellerBuildingUnitId = seller.SalesUnitId, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 10m,
                 PricePerUnit = 1m, DurationTicks = 10, RemainingTicks = 10, PenaltyRatePercent = 50m,
                 CurrencyCode = world.CityCurrency, Status = SupplyContractStatus.Active,
             });
@@ -140,7 +147,7 @@ public sealed partial class EconomyInvariantTests
         var contract = await verify.ServiceProvider.GetRequiredService<AppDbContext>()
             .SupplyContracts.AsNoTracking().SingleAsync(c => c.Id == contractId);
         Assert.Equal(10, contract.RemainingTicks);
-        Assert.Equal(0m, contract.TotalDeliveredQuantity);
+        Assert.Equal((decimal)room, contract.TotalDeliveredQuantity);
     }
 
     [Fact]

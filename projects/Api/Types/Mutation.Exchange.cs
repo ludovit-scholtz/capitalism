@@ -33,6 +33,8 @@ public sealed partial class Mutation
         }
 
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // A route being created for the same unit must see this purchase, and this purchase its room.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
 
         // ── Load resource type ────────────────────────────────────────────────────
         var resource = await db.ResourceTypes
