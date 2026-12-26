@@ -55,8 +55,12 @@ public sealed partial class TickContext
         return inventories.Sum(i => i.Quantity);
     }
 
-    /// <summary>Returns the remaining storage space in a unit based on its type and level.</summary>
+    /// <summary>Space open to any source: the unit's free space less what is held for goods under way to it.</summary>
     public decimal GetUnitFreeSpace(BuildingUnit unit)
+        => Math.Max(0m, GetUnitPhysicalFreeSpace(unit) - GetHeldForDelivery(unit));
+
+    /// <summary>Returns the remaining storage space in a unit based on its type and level.</summary>
+    public decimal GetUnitPhysicalFreeSpace(BuildingUnit unit)
     {
         var capacity = GameConstants.GetUnitHoldingCapacity(unit.UnitType, unit.Level);
         return Math.Max(0m, capacity - GetUnitCurrentLoad(unit.Id));

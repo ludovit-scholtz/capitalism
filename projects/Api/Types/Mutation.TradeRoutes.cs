@@ -127,6 +127,15 @@ public sealed partial class Mutation
         if (destBuilding.IsSuspendedForFunds)
             return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
 
+        // What cannot fit beside the unit's stock and the goods already under way would only travel there and back.
+        var stocked = await db.Inventories.Where(i => i.BuildingUnitId == destUnit.Id).SumAsync(i => i.Quantity, cancellationToken);
+        var underWay = await db.InterCityTradeRoutes
+            .Where(r => r.DestinationBuildingUnitId == destUnit.Id && r.Status == TradeRouteStatus.InTransit)
+            .SumAsync(r => r.Quantity, cancellationToken);
+        if (input.Quantity > GameConstants.GetUnitHoldingCapacity(destUnit.UnitType, destUnit.Level) - stocked - underWay)
+            return CreateTradeRoutePayload.Fail(
+                "The destination unit has no room for this quantity beside its stock and the goods under way.", "DESTINATION_FULL");
+
         // ── Compute shipping cost ─────────────────────────────────────────────────
         var resourceTypesById = await db.ResourceTypes
             .ToDictionaryAsync(r => r.Id, cancellationToken);

@@ -235,6 +235,8 @@ public sealed partial class EconomyInvariantTests
             {
                 Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId, Level = 1,
             });
+            // One unit in stock, so that only one of the requests can have it (and the destination has room for all).
+            (await db.Inventories.SingleAsync(i => i.BuildingUnitId == seller.SalesUnitId)).Quantity = 1m;
             await db.SaveChangesAsync();
         }
 
@@ -244,7 +246,7 @@ public sealed partial class EconomyInvariantTests
             {
                 companyId = seller.CompanyId, sourceBuildingId = seller.Buildings[0], sourceBuildingUnitId = seller.SalesUnitId,
                 destinationBuildingId = destinationId, destinationBuildingUnitId = unitId,
-                resourceTypeId = world.ResourceTypeId, quantity = 2000m, pricePerUnit = 0m,
+                resourceTypeId = world.ResourceTypeId, quantity = 1m, pricePerUnit = 0m,
             },
         };
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => RunAsync(client, seller.Token,

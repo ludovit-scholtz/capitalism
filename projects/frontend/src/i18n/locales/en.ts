@@ -4094,6 +4094,7 @@ export default {
       BUILDING_NOT_FOUND: 'The source or destination building no longer exists, or the source is not yours.',
       BUILDING_SUSPENDED: 'The source building is suspended for lack of funds.',
       INVALID_SOURCE_UNIT: 'Choose a B2B sales unit as the source.',
+      DESTINATION_FULL: 'The destination has no room for this quantity beside its stock and the goods under way.',
       DESTINATION_SUSPENDED: 'The destination building is suspended for lack of funds.',
       INVALID_DEST_UNIT: 'The destination is no longer a purchasing unit.',
       SAME_CITY: 'The destination must be in another city.',

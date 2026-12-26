@@ -140,7 +140,10 @@ public sealed class TradeRoutePhase : ITickPhase
         }
 
         // Check if destination unit has sufficient free space.
-        var freeSpace = context.GetUnitReceivingSpace(destUnit, route.ResourceTypeId, route.ProductTypeId);
+        // The arriving goods take the room held for them, so a purchasing unit is measured without the holds.
+        var freeSpace = destUnit.UnitType == UnitType.Purchase
+            ? context.GetUnitPhysicalFreeSpace(destUnit)
+            : context.GetUnitReceivingSpace(destUnit, route.ResourceTypeId, route.ProductTypeId);
         if (freeSpace < route.Quantity)
         {
             // Partial delivery not supported; return all goods to source.
