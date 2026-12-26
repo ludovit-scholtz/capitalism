@@ -152,6 +152,8 @@ public sealed partial class Mutation
             }
         }
 
+        await CompanyMergeReferences.MoveAsync(db, targetCompany, destinationCompany, currentTick);
+
         var transferredBalances = targetCompany.BankAccounts.Sum(account => Math.Max(account.Balance, 0m));
         foreach (var account in targetCompany.BankAccounts)
         {

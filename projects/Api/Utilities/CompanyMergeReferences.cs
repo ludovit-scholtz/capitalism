@@ -1,0 +1,134 @@
+using Api.Data;
+using Api.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Api.Utilities;
+
+/// <summary>
+/// Hands an absorbed company's history, debts and obligations to the company that takes it over. They point at it by
+/// restricting foreign keys, so it cannot be removed before this. Call after its buildings have changed hands.
+/// </summary>
+public static class CompanyMergeReferences
+{
+    public static async Task MoveAsync(AppDbContext db, Company absorbed, Company destination, long currentTick)
+    {
+        var (from, to) = (absorbed.Id, destination.Id);
+
+        foreach (var record in await db.PublicSalesRecords.Where(r => r.CompanyId == from).ToListAsync())
+        {
+            record.CompanyId = to;
+        }
+
+        foreach (var fulfillment in await db.ContractFulfillments.Where(f => f.CompanyId == from).ToListAsync())
+        {
+            fulfillment.CompanyId = to;
+        }
+
+        foreach (var contract in await db.GovernmentContracts.Where(c => c.WinnerCompanyId == from).ToListAsync())
+        {
+            contract.WinnerCompanyId = to;
+        }
+
+        await MoveSupplyContractsAsync(db, from, to, currentTick);
+        await MoveLoansAsync(db, from, to);
+        await MoveCampaignsAsync(db, from, destination);
+    }
+
+    /// <summary>
+    /// Running contracts pass on. An offer still open does not: the other side never agreed to deal with the successor.
+    /// Nor does a contract the successor would hold with itself.
+    /// </summary>
+    private static async Task MoveSupplyContractsAsync(AppDbContext db, Guid from, Guid to, long currentTick)
+    {
+        var contracts = await db.SupplyContracts
+            .Where(c => c.SellerCompanyId == from || c.BuyerCompanyId == from)
+            .ToListAsync();
+        foreach (var contract in contracts)
+        {
+            if (contract.SellerCompanyId == from)
+            {
+                contract.SellerCompanyId = to;
+            }
+
+            if (contract.BuyerCompanyId == from)
+            {
+                contract.BuyerCompanyId = to;
+            }
+
+            var ends = contract.Status == SupplyContractStatus.Pending
+                || (contract.Status == SupplyContractStatus.Active && contract.SellerCompanyId == contract.BuyerCompanyId);
+            if (ends)
+            {
+                contract.Status = SupplyContractStatus.Cancelled;
+                contract.CancelledAtTick = currentTick;
+                contract.CancelledAtUtc = DateTime.UtcNow;
+            }
+        }
+    }
+
+    /// <summary>Debts pass on with the company. A loan the successor would owe itself is closed.</summary>
+    private static async Task MoveLoansAsync(AppDbContext db, Guid from, Guid to)
+    {
+        foreach (var offer in await db.LoanOffers.Where(o => o.LenderCompanyId == from).ToListAsync())
+        {
+            offer.LenderCompanyId = to;
+        }
+
+        var loans = await db.Loans
+            .Include(l => l.LoanOffer)
+            .Where(l => l.BorrowerCompanyId == from || l.LenderCompanyId == from)
+            .ToListAsync();
+        foreach (var loan in loans)
+        {
+            if (loan.BorrowerCompanyId == from)
+            {
+                loan.BorrowerCompanyId = to;
+            }
+
+            if (loan.LenderCompanyId == from)
+            {
+                loan.LenderCompanyId = to;
+            }
+
+            if (loan.BorrowerCompanyId == loan.LenderCompanyId && loan.Status != LoanStatus.Repaid)
+            {
+                loan.Status = LoanStatus.Repaid;
+                loan.RemainingPrincipal = 0m;
+                loan.AccumulatedPenalty = 0m;
+                loan.MissedPayments = 0;
+                loan.DefaultedAtTick = null;
+                loan.ClosedAtUtc = DateTime.UtcNow;
+                loan.LoanOffer.UsedCapacity = Math.Max(0m, loan.LoanOffer.UsedCapacity - loan.OriginalPrincipal);
+            }
+
+            loan.ConcurrencyToken = Guid.NewGuid();
+        }
+    }
+
+    /// <summary>
+    /// Campaigns for the absorbed brand now name the successor. One run by another player's media house stops, so that
+    /// nobody pays to promote a company they did not choose.
+    /// </summary>
+    private static async Task MoveCampaignsAsync(AppDbContext db, Guid from, Company destination)
+    {
+        var campaigns = await db.MediaHouseUnits
+            .Include(u => u.Building).ThenInclude(b => b.Company)
+            .Where(u => u.TargetCompanyId == from)
+            .ToListAsync();
+        foreach (var campaign in campaigns)
+        {
+            campaign.TargetCompanyId = destination.Id;
+            // The building may have just changed hands in memory, so its owner is read from the key, not the navigation.
+            var owner = await db.Companies.FindAsync(campaign.Building.CompanyId);
+            if (owner?.PlayerId != destination.PlayerId)
+            {
+                campaign.IsActive = false;
+            }
+        }
+
+        foreach (var record in await db.BrandQualityRecords.Where(r => r.TargetCompanyId == from).ToListAsync())
+        {
+            record.TargetCompanyId = destination.Id;
+        }
+    }
+}
