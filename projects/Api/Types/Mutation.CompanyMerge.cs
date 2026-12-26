@@ -113,7 +113,7 @@ public sealed partial class Mutation
             }
         }
 
-        await TellOthersAboutLocksAsync(db, targetCompany, userId, currentTick);
+        await CompanyMergeReferences.TellOthersAboutLocksAsync(db, targetCompany, userId, currentTick);
         await RepointVendorLocksAsync(
             db, targetCompany.Id, destinationCompany.Id,
             companies.Where(c => c.PlayerId == userId).Select(c => c.Id).Append(targetCompany.Id).ToList());
@@ -252,35 +252,6 @@ public sealed partial class Mutation
             offer.Status = BuildingSaleOfferStatus.Rejected;
             offer.ResolvedAtUtc = DateTime.UtcNow;
             offer.OfferVersion = Guid.NewGuid();
-        }
-    }
-
-    /// <summary>Other players' locks on the absorbed company now buy nothing, so their owners are told.</summary>
-    private static async Task TellOthersAboutLocksAsync(AppDbContext db, Company absorbed, Guid mergingPlayerId, long currentTick)
-    {
-        // Units of the absorbed company itself follow it to the successor, lock and all.
-        var liveIds = await db.BuildingUnits
-            .Where(unit => unit.VendorLockCompanyId == absorbed.Id && unit.Building.CompanyId != absorbed.Id
-                && unit.Building.Company.PlayerId != mergingPlayerId)
-            .Select(unit => unit.Building.Company.PlayerId)
-            .ToListAsync();
-        var plannedIds = await db.BuildingConfigurationPlanUnits
-            .Where(unit => unit.VendorLockCompanyId == absorbed.Id
-                && unit.BuildingConfigurationPlan.Building.CompanyId != absorbed.Id
-                && unit.BuildingConfigurationPlan.Building.Company.PlayerId != mergingPlayerId)
-            .Select(unit => unit.BuildingConfigurationPlan.Building.Company.PlayerId)
-            .ToListAsync();
-        foreach (var playerId in liveIds.Concat(plannedIds).Distinct())
-        {
-            PlayerNotificationService.Add(
-                db,
-                playerId,
-                PlayerNotificationType.VendorLockCompanyMerged,
-                "Your supplier was merged",
-                $"{absorbed.Name} was merged into another company. Purchasing units locked to it can no longer buy from it "
-                + "(those that also use the global exchange still buy there); choose a new supplier.",
-                currentTick,
-                severity: PlayerNotificationSeverity.Warning);
         }
     }
 
