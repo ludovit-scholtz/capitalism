@@ -148,6 +148,40 @@ public sealed class PlayerAccountPurgeServiceTests
         Assert.True(await db.BankAccounts.AnyAsync(a => a.Id == depositorAccountId));
     }
 
+    /// <summary>Money the owner has in an offer is theirs, so it covers their bank's depositors like any other cash.</summary>
+    [Fact]
+    public async Task PurgeAsync_CoversDepositorsFromTheOwnersPendingOffers()
+    {
+        await using var db = CreateDb(nameof(PurgeAsync_CoversDepositorsFromTheOwnersPendingOffers));
+        var (_, govCompanyId) = await SeedGovernmentAsync(db);
+        var (playerId, companyId, otherId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        db.Players.Add(new Player { Id = playerId, Email = "victim@test.com", DisplayName = "Victim", PasswordHash = "hash" });
+        db.Players.Add(new Player { Id = otherId, Email = "other@test.com", DisplayName = "Other", PasswordHash = "hash" });
+        var otherCompany = new Company { Id = Guid.NewGuid(), PlayerId = otherId, Name = "Other Co" };
+        db.Companies.AddRange(new Company { Id = companyId, PlayerId = playerId, Name = "Victim Co" }, otherCompany);
+        var city = new City { Id = Guid.NewGuid(), Name = "Testville", CurrencyCode = "EUR" };
+        db.Cities.Add(city);
+        var bank = new Building { Id = Guid.NewGuid(), CompanyId = companyId, CityId = city.Id, Type = BuildingType.Bank, Name = "Bank" };
+        var shop = new Building { Id = Guid.NewGuid(), CompanyId = otherCompany.Id, CityId = city.Id, Type = BuildingType.SalesShop, Name = "Shop" };
+        db.Buildings.AddRange(bank, shop);
+        db.BankAccounts.AddRange(
+            new BankAccount
+            {
+                Id = Guid.NewGuid(), AccountNumber = "2222222222222222", CurrencyCode = "EUR", CompanyId = otherCompany.Id,
+                BankBuildingId = bank.Id, Balance = 800m, DepositedAtTick = 1,
+            });
+        db.BuildingSaleOffers.Add(new BuildingSaleOffer
+        {
+            Id = Guid.NewGuid(), BuildingId = shop.Id, BuyerPlayerId = playerId, BuyerCompanyId = companyId,
+            OfferedPrice = 1_000m, EscrowAmount = 1_000m, EscrowCurrencyCode = "EUR",
+        });
+        await db.SaveChangesAsync();
+
+        await new PlayerAccountPurgeService(db).PurgeAsync("victim@test.com", CancellationToken.None);
+
+        Assert.Equal(800m, await db.BankAccounts.Where(a => a.CompanyId == govCompanyId && a.BankBuildingId == null).SumAsync(a => a.Balance));
+    }
+
     [Fact]
     public async Task PurgeAsync_UnknownPlayer_ReturnsNotFound()
     {

@@ -330,6 +330,15 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         var cash = spendable
             .GroupBy(account => account.CurrencyCode)
             .ToDictionary(group => group.Key, group => group.Sum(account => account.Balance + reserved[account.Id].Sum()));
+        // Money held in pending building offers is the owner's cash too, whichever account it came from.
+        var offered = await db.BuildingSaleOffers.AsNoTracking()
+            .Where(offer => companyIds.Contains(offer.BuyerCompanyId) && offer.Status == BuildingSaleOfferStatus.Pending)
+            .Select(offer => new { offer.EscrowCurrencyCode, offer.EscrowAmount })
+            .ToListAsync(cancellationToken);
+        foreach (var offer in offered)
+        {
+            cash[offer.EscrowCurrencyCode] = cash.GetValueOrDefault(offer.EscrowCurrencyCode) + offer.EscrowAmount;
+        }
 
         var currentTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick)
             .FirstOrDefaultDeterministicAsync(cancellationToken);
