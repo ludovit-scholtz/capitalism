@@ -23,6 +23,7 @@ public static partial class ProcurementPreviewService
             && u.Building.CompanyId == sellerCompanyId
             && u.Building.Company.PlayerId != buyerPlayerId
             && u.Building.CityId != buyerCityId
+            && !u.Building.IsSuspendedForFunds
             && ((u.ResourceTypeId == resourceId && u.ProductTypeId == productId)
                 || db.Inventories.Any(i => i.BuildingUnitId == u.Id && i.Quantity > 0m
                     && i.ResourceTypeId == resourceId && i.ProductTypeId == productId)));

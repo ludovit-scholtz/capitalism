@@ -4064,7 +4064,7 @@ export default {
       loadFailed: 'Anbieter konnten nicht geladen werden.',
       minPrice: 'ab {price}',
       transit: 'Transportzeit in Ticks: {ticks}',
-      exchangeOnly: 'Diese Einheit kauft nur an der Börse, daher kann der Anbieter nicht an sie liefern. Ändern Sie die Einkaufsquelle.',
+      notLocal: 'Bei dieser Einkaufsquelle kann die Börse die Einheit füllen, bevor oder statt dass der Anbieter liefert. Stellen Sie die Quelle auf lokal.',
       lockedElsewhere: 'Diese Einheit ist an ein Unternehmen gebunden, das diesen Artikel nicht öffentlich aus einer anderen Stadt anbietet. Wählen Sie einen anderen Anbieter oder die automatische Beschaffung.',
       needMaxPrice: 'Legen Sie einen Höchstpreis fest, sonst kann der Anbieter nicht an diese Einheit liefern.',
     },

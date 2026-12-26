@@ -32,26 +32,22 @@
           <option value="">{{ t('tradeRoutes.create.choose') }}</option>
           <option v-for="d in qualifiedDestinations" :key="d.unitId" :value="d.unitId">
             {{ d.buildingName }} {{ unitAt(d) }}, {{ d.cityName }} · {{ d.companyName }}
-            <template v-if="d.maxPrice != null">
-              · ≤ {{ formatRouteMoney(d.maxPrice, d.currencyCode) }}
-            </template>
+            <template v-if="d.maxPrice != null"> · ≤ {{ formatRouteMoney(d.maxPrice, d.currencyCode) }} </template>
           </option>
         </select>
       </label>
       <p v-if="source && destinationsLoaded && qualifiedDestinations.length === 0" class="text-sm text-muted">
-        {{
-          destinations.length === 0
-            ? t('tradeRoutes.create.noDestinations')
-            : t('tradeRoutes.create.qualityTooLow')
-        }}
+        {{ destinations.length === 0 ? t('tradeRoutes.create.noDestinations') : t('tradeRoutes.create.qualityTooLow') }}
       </p>
 
       <template v-if="destination">
         <p v-if="!destination.isOwn && destination.maxPrice != null" class="text-sm text-muted">
-          {{ t('tradeRoutes.create.buyerLimits', {
-            price: formatRouteMoney(destination.maxPrice, destination.currencyCode),
-            quality: Math.round((destination.minQuality ?? 0) * 100),
-          }) }}
+          {{
+            t('tradeRoutes.create.buyerLimits', {
+              price: formatRouteMoney(destination.maxPrice, destination.currencyCode),
+              quality: Math.round((destination.minQuality ?? 0) * 100),
+            })
+          }}
         </p>
         <label class="route-field">
           <span>{{ t('tradeRoutes.quantity') }}</span>
@@ -62,10 +58,12 @@
           <input v-model.number="price" class="form-input" type="number" min="0" step="any" required />
         </label>
         <p v-if="estimate && source" class="text-sm text-muted">
-          {{ t('tradeRoutes.create.estimate', {
-            cost: formatRouteMoney(estimate.totalShippingCost, source!.currencyCode),
-            ticks: estimate.transitTicks,
-          }) }}
+          {{
+            t('tradeRoutes.create.estimate', {
+              cost: formatRouteMoney(estimate.totalShippingCost, source!.currencyCode),
+              ticks: estimate.transitTicks,
+            })
+          }}
         </p>
       </template>
 
@@ -112,45 +110,26 @@ const errorMessage = ref('')
 const created = ref(false)
 const saving = ref(false)
 
-const unitAt = (unit: { gridX: number; gridY: number }) =>
-  t('tradeRoutes.create.unitAt', { column: unit.gridX + 1, row: unit.gridY + 1 })
+const unitAt = (unit: { gridX: number; gridY: number }) => t('tradeRoutes.create.unitAt', { column: unit.gridX + 1, row: unit.gridY + 1 })
 const itemLabel = (s: TradeRouteSource) => {
   const item = { name: s.itemName, slug: s.itemSlug }
-  return s.productTypeId
-    ? getLocalizedProductName(item, locale.value)
-    : getLocalizedResourceName(item, locale.value)
+  return s.productTypeId ? getLocalizedProductName(item, locale.value) : getLocalizedResourceName(item, locale.value)
 }
 // Rounded down, so that typing the figure shown never asks for more than the unit holds.
-const formatQuantity = (value: number) =>
-  new Intl.NumberFormat(locale.value, { maximumFractionDigits: 4 }).format(
-    Math.floor(Number((value * 10_000).toFixed(6))) / 10_000,
-  )
+const formatQuantity = (value: number) => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 4 }).format(Math.floor(Number((value * 10_000).toFixed(6))) / 10_000)
 const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
 const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
 // A buyer whose minimum quality the goods miss would refuse the route.
-const qualifiedDestinations = computed(() =>
-  destinations.value.filter((d) => (d.minQuality ?? 0) <= (source.value?.quality ?? 0)),
-)
-const destination = computed(
-  () => destinations.value.find((d) => d.unitId === destinationUnitId.value) ?? null,
-)
+const qualifiedDestinations = computed(() => destinations.value.filter((d) => (d.minQuality ?? 0) <= (source.value?.quality ?? 0)))
+const destination = computed(() => destinations.value.find((d) => d.unitId === destinationUnitId.value) ?? null)
 const canSubmit = computed(
-  () =>
-    !saving.value &&
-    !!source.value &&
-    !!destination.value &&
-    typeof quantity.value === 'number' &&
-    quantity.value > 0 &&
-    typeof price.value === 'number' &&
-    price.value >= 0,
+  () => !saving.value && !!source.value && !!destination.value && typeof quantity.value === 'number' && quantity.value > 0 && typeof price.value === 'number' && price.value >= 0,
 )
 
 async function loadSources() {
   loadFailed.value = false
   try {
-    const data = await gqlRequest<{ myTradeRouteSources: TradeRouteSource[] }>(
-      TRADE_ROUTE_SOURCES_QUERY,
-    )
+    const data = await gqlRequest<{ myTradeRouteSources: TradeRouteSource[] }>(TRADE_ROUTE_SOURCES_QUERY)
     sources.value = data.myTradeRouteSources ?? []
   } catch {
     loadFailed.value = true
@@ -166,14 +145,11 @@ async function loadDestinations() {
   const from = source.value
   if (!from) return
   try {
-    const data = await gqlRequest<{ tradeRouteDestinations: TradeRouteDestination[] }>(
-      TRADE_ROUTE_DESTINATIONS_QUERY,
-      {
-        sourceBuildingUnitId: from.unitId,
-        productTypeId: from.productTypeId,
-        resourceTypeId: from.resourceTypeId,
-      },
-    )
+    const data = await gqlRequest<{ tradeRouteDestinations: TradeRouteDestination[] }>(TRADE_ROUTE_DESTINATIONS_QUERY, {
+      sourceBuildingUnitId: from.unitId,
+      productTypeId: from.productTypeId,
+      resourceTypeId: from.resourceTypeId,
+    })
     if (request !== latestDestinations) return
     destinations.value = data.tradeRouteDestinations ?? []
     destinationsLoaded.value = true

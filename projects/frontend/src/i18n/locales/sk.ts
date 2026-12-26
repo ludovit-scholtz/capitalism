@@ -4048,7 +4048,7 @@ export default {
       loadFailed: 'Predajcov sa nepodarilo načítať.',
       minPrice: 'od {price}',
       transit: 'Čas prepravy v tikoch: {ticks}',
-      exchangeOnly: 'Táto jednotka nakupuje iba z burzy, takže predajca do nej nemôže posielať. Zmeňte zdroj nákupu.',
+      notLocal: 'Pri tomto zdroji nákupu môže burza jednotku naplniť skôr, než predajca pošle tovar, alebo namiesto neho. Nastavte zdroj na lokálny.',
       lockedElsewhere: 'Táto jednotka je uzamknutá na firmu, ktorá túto položku verejne neponúka z iného mesta. Vyberte iného predajcu alebo automatický nákup.',
       needMaxPrice: 'Nastavte maximálnu cenu, inak predajca nemôže do tejto jednotky posielať.',
     },

@@ -23,9 +23,7 @@
         <span class="text-xs text-muted">
           <template v-if="seller.minPrice != null">
             {{ t('tradeRoutes.sellers.minPrice', { price: formatRouteMoney(seller.minPrice, seller.currencyCode) }) }}
-            <template
-              v-if="seller.minPriceInDestinationCurrency != null && seller.currencyCode !== seller.destinationCurrencyCode"
-            >
+            <template v-if="seller.minPriceInDestinationCurrency != null && seller.currencyCode !== seller.destinationCurrencyCode">
               (≈ {{ formatRouteMoney(seller.minPriceInDestinationCurrency, seller.destinationCurrencyCode) }})
             </template>
             ·
@@ -38,8 +36,8 @@
     <p v-if="selectedIsListed && maxPrice == null" class="mt-2 text-sm text-warning" role="alert">
       {{ t('tradeRoutes.sellers.needMaxPrice') }}
     </p>
-    <p v-if="selectedIsListed && purchaseSource === 'EXCHANGE'" class="mt-2 text-sm text-warning" role="alert">
-      {{ t('tradeRoutes.sellers.exchangeOnly') }}
+    <p v-if="selectedIsListed && purchaseSource !== 'LOCAL'" class="mt-2 text-sm text-warning" role="alert">
+      {{ t('tradeRoutes.sellers.notLocal') }}
     </p>
     <p v-if="lockedElsewhere" class="mt-2 text-sm text-warning" role="alert">
       {{ t('tradeRoutes.sellers.lockedElsewhere') }}
@@ -68,19 +66,10 @@ const { t } = useI18n()
 const sellers = ref<TradeRouteSeller[]>([])
 const loading = ref(false)
 const failed = ref(false)
-const selectedIsListed = computed(() =>
-  sellers.value.some((seller) => seller.companyId === props.selectedCompanyId),
-)
+const selectedIsListed = computed(() => sellers.value.some((seller) => seller.companyId === props.selectedCompanyId))
 
 /** A saved lock can outlive the item it was chosen for. */
-const lockedElsewhere = computed(
-  () =>
-    !loading.value &&
-    !failed.value &&
-    !!props.selectedCompanyId &&
-    !props.listedCompanyIds.includes(props.selectedCompanyId) &&
-    !selectedIsListed.value,
-)
+const lockedElsewhere = computed(() => !loading.value && !failed.value && !!props.selectedCompanyId && !props.listedCompanyIds.includes(props.selectedCompanyId) && !selectedIsListed.value)
 
 let latest = 0
 
@@ -92,14 +81,11 @@ watch(
     failed.value = false
     sellers.value = []
     try {
-      const data = await gqlRequest<{ tradeRouteSellers: TradeRouteSeller[] }>(
-        TRADE_ROUTE_SELLERS_QUERY,
-        {
-          destinationBuildingId,
-          productTypeId: itemKind === 'product' ? itemId : null,
-          resourceTypeId: itemKind === 'resource' ? itemId : null,
-        },
-      )
+      const data = await gqlRequest<{ tradeRouteSellers: TradeRouteSeller[] }>(TRADE_ROUTE_SELLERS_QUERY, {
+        destinationBuildingId,
+        productTypeId: itemKind === 'product' ? itemId : null,
+        resourceTypeId: itemKind === 'resource' ? itemId : null,
+      })
       if (request === latest) sellers.value = data.tradeRouteSellers ?? []
     } catch {
       if (request === latest) failed.value = true

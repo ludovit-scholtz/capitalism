@@ -86,6 +86,7 @@ public static partial class ProcurementPreviewService
 
         // ── Step 2 (mirrors tick phase 1.5): Local same-city B2B supply ──
         // Applies for LOCAL and OPTIMAL modes. Returns immediately if a qualifying supply is found.
+        ProcurementPreview? awaitingRoute = null;
         if (purchaseSource is "LOCAL" or "OPTIMAL")
         {
             var localPreview = await EvaluateLocalB2BAsync(db, unit, building, resourceId, productId, maxPrice, minQuality, company.Id);
@@ -95,6 +96,9 @@ public static partial class ProcurementPreviewService
             // For LOCAL-only mode with no qualifying supply, return the blocked result.
             if (purchaseSource == "LOCAL")
                 return localPreview;
+
+            if (localPreview.BlockReason == ProcurementBlockReason.AwaitingTradeRoute)
+                awaitingRoute = localPreview;
         }
 
         // ── Step 3 (mirrors tick phase 2): Global city exchange ──
@@ -123,7 +127,7 @@ public static partial class ProcurementPreviewService
         }
 
         // All sources exhausted (OPTIMAL with no qualifying offer or supply).
-        return new ProcurementPreview
+        return awaitingRoute ?? new ProcurementPreview
         {
             SourceType = ProcurementSourceType.NoSource,
             CanExecute = false,
@@ -455,7 +459,12 @@ public static partial class ProcurementPreviewService
         if (unit.VendorLockCompanyId.HasValue)
         {
             var vendorCompany = await db.Companies.FindAsync(unit.VendorLockCompanyId.Value);
-            if (await SellsFromAnotherCityAsync(db, unit.VendorLockCompanyId.Value, buyerCompanyId, building.CityId, resourceId, productId))
+            // A route needs the buyer's maximum price, and a vendor with stock here is held back by something else.
+            var localUnitIds = salesUnits.Select(u => u.Id).ToList();
+            if (unit.MaxPrice is not null
+                && !await db.Inventories.AnyAsync(i => i.BuildingUnitId != null && localUnitIds.Contains(i.BuildingUnitId.Value)
+                    && i.Quantity > 0m && i.ResourceTypeId == resourceId && i.ProductTypeId == productId)
+                && await SellsFromAnotherCityAsync(db, unit.VendorLockCompanyId.Value, buyerCompanyId, building.CityId, resourceId, productId))
             {
                 return new ProcurementPreview
                 {

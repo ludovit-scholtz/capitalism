@@ -30,12 +30,8 @@ describe('trade route documents', () => {
 
 describe('trade route messages', () => {
   it('names a translation for each server failure reason', () => {
-    expect(failureReasonKey('The buyer cannot pay for this delivery.')).toBe(
-      'tradeRoutes.failures.cannotPay',
-    )
-    expect(failureReasonKey('Destination unit full (free space=1.00, needed=2.00).')).toBe(
-      'tradeRoutes.failures.unitFull',
-    )
+    expect(failureReasonKey('The buyer cannot pay for this delivery.')).toBe('tradeRoutes.failures.cannotPay')
+    expect(failureReasonKey('Destination unit full (free space=1.00, needed=2.00).')).toBe('tradeRoutes.failures.unitFull')
     expect(failureReasonKey('Something new.')).toBeNull()
   })
 

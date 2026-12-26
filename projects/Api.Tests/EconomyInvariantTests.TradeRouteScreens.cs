@@ -103,10 +103,12 @@ public sealed partial class EconomyInvariantTests
         Assert.False(target.GetProperty("isOwn").GetBoolean());
         Assert.Equal(10m, target.GetProperty("maxPrice").GetDecimal());
 
-        var preview = await RunAsync(client, buyer.Token,
-            "query($u: UUID!) { procurementPreview(buildingUnitId: $u) { blockReason } }",
-            new { u = target.GetProperty("unitId").GetGuid() });
-        Assert.Equal("AWAITING_TRADE_ROUTE", preview.GetProperty("procurementPreview").GetProperty("blockReason").GetString());
+        var orderingUnitId = target.GetProperty("unitId").GetGuid();
+        Assert.Equal("AWAITING_TRADE_ROUTE", await PreviewBlockReasonAsync(client, buyer.Token, orderingUnitId));
+
+        await SetMaxPriceAsync(factory, orderingUnitId, null);
+        Assert.Equal("LOCKED_SOURCE_UNAVAILABLE", await PreviewBlockReasonAsync(client, buyer.Token, orderingUnitId));
+        await SetMaxPriceAsync(factory, orderingUnitId, 10m);
 
         await SetSuspendedAsync(factory, destinationId, true);
         var suspended = await RunAsync(client, seller.Token, DestinationsQuery, destinations);
@@ -221,6 +223,21 @@ public sealed partial class EconomyInvariantTests
             client, "query($a: UUID!) { estimateTradeRoute(sourceBuildingId: $a, destinationBuildingId: $a, quantity: 1) { transitTicks } }", new { a = id });
 
         Assert.Contains("not authorized", anonymous.GetProperty("errors").GetRawText());
+    }
+
+    private static async Task<string?> PreviewBlockReasonAsync(HttpClient client, string token, Guid unitId)
+    {
+        var data = await RunAsync(client, token,
+            "query($u: UUID!) { procurementPreview(buildingUnitId: $u) { blockReason } }", new { u = unitId });
+        return data.GetProperty("procurementPreview").GetProperty("blockReason").GetString();
+    }
+
+    private static async Task SetMaxPriceAsync(ApiWebApplicationFactory factory, Guid unitId, decimal? maxPrice)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.BuildingUnits.SingleAsync(u => u.Id == unitId)).MaxPrice = maxPrice;
+        await db.SaveChangesAsync();
     }
 
     private static List<JsonElement> Destinations(JsonElement data)
