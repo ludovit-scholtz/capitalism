@@ -152,6 +152,9 @@ public sealed partial class Mutation
             }
         }
 
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
+        await CompanyMergeReferences.MoveAsync(db, targetCompany, destinationCompany, currentTick);
+
         var transferredBalances = targetCompany.BankAccounts.Sum(account => Math.Max(account.Balance, 0m));
         foreach (var account in targetCompany.BankAccounts)
         {
@@ -202,7 +205,24 @@ public sealed partial class Mutation
 
         db.Companies.Remove(targetCompany);
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        // Loans and contracts can change outside the order-book lock while the merger is being prepared.
+        catch (DbUpdateException)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The company changed while it was being merged. Try again.")
+                    .SetCode("CONCURRENT_MODIFICATION")
+                    .Build());
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync();
+        }
 
         return new MergeCompanyResult
         {

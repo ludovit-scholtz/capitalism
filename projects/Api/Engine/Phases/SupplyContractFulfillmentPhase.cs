@@ -53,7 +53,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
-        var buyerPurchaseUnit = ResolveBuyerPurchaseUnit(context, buyerCompany.Id, contract.ResourceTypeId, contract.ProductTypeId);
+        var buyerPurchaseUnit = ResolveBuyerPurchaseUnit(context, buyerCompany.Id, contract);
         if (buyerPurchaseUnit is null)
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Buyer has no matching purchase unit.");
@@ -305,14 +305,20 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         return true;
     }
 
-    private static BuildingUnit? ResolveBuyerPurchaseUnit(TickContext context, Guid buyerCompanyId, Guid? resourceTypeId, Guid? productTypeId)
+    private static BuildingUnit? ResolveBuyerPurchaseUnit(TickContext context, Guid buyerCompanyId, SupplyContract contract)
     {
-        return context.UnitsByBuilding.Values
+        var (resourceTypeId, productTypeId) = (contract.ResourceTypeId, contract.ProductTypeId);
+        var matching = context.UnitsByBuilding.Values
             .SelectMany(units => units)
-            .Where(unit => unit.UnitType == UnitType.Purchase)
-            .FirstOrDefault(unit =>
-                context.BuildingsById.TryGetValue(unit.BuildingId, out var building)
+            .Where(unit => unit.UnitType == UnitType.Purchase
+                && context.BuildingsById.TryGetValue(unit.BuildingId, out var building)
                 && building.CompanyId == buyerCompanyId
-                && (resourceTypeId.HasValue ? unit.ResourceTypeId == resourceTypeId : unit.ProductTypeId == productTypeId));
+                && building.DestroyedAtUtc == null
+                && (resourceTypeId.HasValue ? unit.ResourceTypeId == resourceTypeId : unit.ProductTypeId == productTypeId))
+            .ToList();
+
+        // Several contracts for the same goods must not all queue at a full unit while another stands free.
+        decimal Space(BuildingUnit unit) => context.GetUnitReceivingSpace(unit, resourceTypeId, productTypeId);
+        return matching.FirstOrDefault(unit => Space(unit) >= contract.QuantityPerTick) ?? matching.MaxBy(Space);
     }
 }
