@@ -4057,7 +4057,7 @@ export default {
       empty: 'No seller in another city offers this item publicly.',
       loadFailed: 'Could not load sellers.',
       minPrice: 'from {price}',
-      transit: '{ticks} ticks in transit',
+      transit: 'Transit time in ticks: {ticks}',
       needMaxPrice: 'Set a maximum price, or the seller cannot ship to this unit.',
     },
     create: {
@@ -4071,7 +4071,7 @@ export default {
       noDestinations: 'No destination takes this item. A buyer in another city has to lock your company in a purchasing unit set to it.',
       buyerLimits: 'The buyer pays up to {price} a unit and needs quality of at least {quality}%.',
       price: 'Price per unit ({currency})',
-      estimate: 'Estimated shipping {cost}, arrives after {ticks} ticks.',
+      estimate: 'Estimated shipping {cost}. Transit time in ticks: {ticks}.',
       created: 'Route created. The goods are on their way.',
     },
     failures: {

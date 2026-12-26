@@ -4046,7 +4046,7 @@ export default {
       empty: 'Túto položku verejne neponúka žiadny predajca v inom meste.',
       loadFailed: 'Predajcov sa nepodarilo načítať.',
       minPrice: 'od {price}',
-      transit: '{ticks} tikov na ceste',
+      transit: 'Čas prepravy v tikoch: {ticks}',
       needMaxPrice: 'Nastavte maximálnu cenu, inak predajca nemôže do tejto jednotky posielať.',
     },
     create: {
@@ -4060,7 +4060,7 @@ export default {
       noDestinations: 'Túto položku neberie žiadny cieľ. Kupujúci v inom meste musí uzamknúť vašu firmu v nákupnej jednotke nastavenej na túto položku.',
       buyerLimits: 'Kupujúci platí najviac {price} za kus a vyžaduje kvalitu aspoň {quality} %.',
       price: 'Cena za kus ({currency})',
-      estimate: 'Odhad dopravy {cost}, doručenie o {ticks} tikov.',
+      estimate: 'Odhad dopravy {cost}. Čas prepravy v tikoch: {ticks}.',
       created: 'Trasa vytvorená. Tovar je na ceste.',
     },
     failures: {

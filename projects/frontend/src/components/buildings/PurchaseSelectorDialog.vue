@@ -28,15 +28,27 @@ const sourcingComparisonRows = computed(() =>
   sourcingCandidates.value.filter((candidate) => candidate.deliveredPricePerUnit != null),
 )
 
-const sourceBeforeSeller = new WeakMap<object, string | null>()
+type SellerPick = {
+  seller: string
+  source: string | null
+  lockedCityId: string | null
+}
+const sellerPicks = new WeakMap<object, SellerPick>()
 
-/** Choosing another vendor after a cross-city seller gives the unit its earlier purchase source back. */
+/** Whether the unit is still as the seller pick left it, so that nothing the player chose since gets undone. */
+function pickStands(unit: { vendorLockCompanyId: string | null; purchaseSource: string | null }, pick: SellerPick) {
+  return unit.vendorLockCompanyId === pick.seller && unit.purchaseSource === 'LOCAL'
+}
+
+/** Choosing another vendor after a cross-city seller gives the unit its earlier sourcing back. */
 function chooseVendor(companyId: string | null) {
   const unit = selectedDraftPurchaseUnit.value
-  if (unit && sourceBeforeSeller.has(unit)) {
-    unit.purchaseSource = sourceBeforeSeller.get(unit) ?? null
-    sourceBeforeSeller.delete(unit)
+  const pick = unit && sellerPicks.get(unit)
+  if (unit && pick && pickStands(unit, pick)) {
+    unit.purchaseSource = pick.source
+    unit.lockedCityId = pick.lockedCityId
   }
+  if (unit) sellerPicks.delete(unit)
   selectPurchaseVendor(companyId)
 }
 
@@ -44,7 +56,11 @@ function chooseVendor(companyId: string | null) {
 function selectCrossCitySeller(companyId: string) {
   const unit = selectedDraftPurchaseUnit.value
   if (!unit) return
-  if (!sourceBeforeSeller.has(unit)) sourceBeforeSeller.set(unit, unit.purchaseSource)
+  const earlier = sellerPicks.get(unit)
+  const original = earlier && pickStands(unit, earlier)
+    ? earlier
+    : { source: unit.purchaseSource, lockedCityId: unit.lockedCityId }
+  sellerPicks.set(unit, { seller: companyId, source: original.source, lockedCityId: original.lockedCityId })
   selectPurchaseVendor(companyId)
   unit.purchaseSource = 'LOCAL'
   unit.lockedCityId = null

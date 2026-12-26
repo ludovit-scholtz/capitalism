@@ -229,7 +229,7 @@ test.describe('Trade route creation', () => {
 
     const form = await fillRoute(page)
     await expect(form.getByText(/pays up to .*300/)).toBeVisible()
-    await expect(form.getByText(/arrives after 2 ticks/)).toBeVisible()
+    await expect(form.getByText(/Transit time in ticks: 2/)).toBeVisible()
     await form.getByRole('button', { name: 'Create Route' }).click()
 
     await expect(form.getByRole('status')).toContainText('Route created')

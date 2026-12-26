@@ -4062,7 +4062,7 @@ export default {
       empty: 'Kein Anbieter in einer anderen Stadt bietet diesen Artikel öffentlich an.',
       loadFailed: 'Anbieter konnten nicht geladen werden.',
       minPrice: 'ab {price}',
-      transit: '{ticks} Ticks unterwegs',
+      transit: 'Transportzeit in Ticks: {ticks}',
       needMaxPrice: 'Legen Sie einen Höchstpreis fest, sonst kann der Anbieter nicht an diese Einheit liefern.',
     },
     create: {
@@ -4076,7 +4076,7 @@ export default {
       noDestinations: 'Kein Ziel nimmt diesen Artikel an. Ein Käufer in einer anderen Stadt muss Ihr Unternehmen in einer dafür eingestellten Einkaufseinheit binden.',
       buyerLimits: 'Der Käufer zahlt höchstens {price} pro Stück und verlangt mindestens {quality} % Qualität.',
       price: 'Preis pro Stück ({currency})',
-      estimate: 'Geschätzter Versand {cost}, Ankunft nach {ticks} Ticks.',
+      estimate: 'Geschätzter Versand {cost}. Transportzeit in Ticks: {ticks}.',
       created: 'Route erstellt. Die Ware ist unterwegs.',
     },
     failures: {

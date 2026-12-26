@@ -23,7 +23,7 @@
         <span>{{ t('tradeRoutes.create.destination') }}</span>
         <select v-model="destinationUnitId" class="form-input">
           <option value="">{{ t('tradeRoutes.create.choose') }}</option>
-          <option v-for="d in destinations" :key="d.unitId" :value="d.unitId">
+          <option v-for="d in qualifiedDestinations" :key="d.unitId" :value="d.unitId">
             {{ d.buildingName }} {{ unitAt(d) }}, {{ d.cityName }} · {{ d.companyName }}
             <template v-if="d.maxPrice != null">
               · ≤ {{ formatRouteMoney(d.maxPrice, d.currencyCode) }}
@@ -31,7 +31,7 @@
           </option>
         </select>
       </label>
-      <p v-if="source && destinationsLoaded && destinations.length === 0" class="text-sm text-muted">
+      <p v-if="source && destinationsLoaded && qualifiedDestinations.length === 0" class="text-sm text-muted">
         {{ t('tradeRoutes.create.noDestinations') }}
       </p>
 
@@ -105,6 +105,10 @@ const unitAt = (unit: { gridX: number; gridY: number }) =>
   t('tradeRoutes.create.unitAt', { column: unit.gridX + 1, row: unit.gridY + 1 })
 const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
 const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
+// A buyer whose minimum quality the goods miss would refuse the route.
+const qualifiedDestinations = computed(() =>
+  destinations.value.filter((d) => (d.minQuality ?? 0) <= (source.value?.quality ?? 0)),
+)
 const destination = computed(
   () => destinations.value.find((d) => d.unitId === destinationUnitId.value) ?? null,
 )
@@ -218,6 +222,8 @@ async function submit() {
     if (!result.isSuccess) {
       const key = createErrorKey(result.errorCode)
       errorMessage.value = key ? t(key) : (result.errorMessage ?? '')
+      // Stock moves with every tick: show what the unit holds now.
+      await loadSources()
       return
     }
     quantity.value = ''
