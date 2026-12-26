@@ -138,7 +138,7 @@ public sealed partial class Mutation
         if (!escrowAvailable)
         {
             var buyerBalance = CompanyBankingService.GetCurrencyBalance(
-                offer.BuyerCompany.BankAccounts, currencyCode);
+                offer.BuyerCompany.BankAccounts.Where(account => !account.IsBankDeposit), currencyCode);
             if (buyerBalance < salePrice)
             {
                 throw new GraphQLException(
@@ -251,7 +251,8 @@ public sealed partial class Mutation
             sellerNetProceeds = Math.Max(0m, salePrice - debtPaidFromSale);
         }
 
-        if (!escrowAvailable && !CompanyBankingService.TryDebit(offer.BuyerCompany.BankAccounts, salePrice, currencyCode))
+        if (!escrowAvailable && !CompanyBankingService.TryDebit(
+                offer.BuyerCompany.BankAccounts.Where(account => !account.IsBankDeposit), salePrice, currencyCode))
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
