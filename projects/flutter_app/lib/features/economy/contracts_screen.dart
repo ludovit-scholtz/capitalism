@@ -133,18 +133,18 @@ class _ContractsScreenState extends State<ContractsScreen> {
         case 'accept':
           await _service.acceptContract(id, termsRevision: _contracts.firstWhere((c) => c.id == id).termsRevision);
         case 'reject':
-          await _service.rejectContract(id);
+          await _service.rejectContract(id, termsRevision: _contracts.firstWhere((c) => c.id == id).termsRevision);
         case 'cancel':
           await _service.cancelContract(id);
       }
       await _load();
-    } catch (_) {
-      // The offer may have changed under the player, so show it as it now stands.
+    } catch (error) {
+      // The offer may have changed under the player, so show it as it now stands, with the server's reason.
       if (!mounted) return;
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Action failed. Check the current terms and try again.')),
+          SnackBar(content: Text(error is GraphQlException ? error.message : 'Action failed. Please try again.')),
         );
       }
     } finally {

@@ -1,4 +1,5 @@
 import 'package:capitalism_app/core/auth/auth_state.dart';
+import 'package:capitalism_app/core/graphql/graphql_service.dart';
 import 'package:capitalism_app/features/economy/contracts_models.dart';
 import 'package:capitalism_app/features/economy/contracts_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -143,6 +144,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(service.rejectedIds, ['contract-1']);
+    });
+
+    testWidgets('a refused action shows the reason the server gave', (tester) async {
+      final service = FakeContractsService(
+        contracts: [_active],
+        actionError: GraphQlException('Your accounts cannot cover the early cancellation fee.'),
+      );
+
+      await _pumpContracts(tester, service: service);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your accounts cannot cover the early cancellation fee.'), findsOneWidget);
     });
 
     testWidgets('cancelling an active contract calls cancelContract', (tester) async {

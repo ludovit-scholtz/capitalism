@@ -311,6 +311,7 @@ public sealed partial class Mutation
     [Authorize]
     public async Task<SupplyContractActionResult> RejectSupplyContract(
         Guid id,
+        int? termsRevision,
         [Service] AppDbContext db,
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization,
@@ -319,6 +320,8 @@ public sealed partial class Mutation
         // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
         using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var contract = await EnsurePendingCounterpartyContractAsync(id, db, httpContextAccessor, objectAuthorization, cancellationToken);
+        // Refusing terms one has not seen would throw away a counter offer unread.
+        EnsureTermsSeen(contract, termsRevision);
         var currentTick = await GetCurrentTickAsync(db);
         contract.Status = SupplyContractStatus.Cancelled;
         contract.CancelledAtTick = currentTick;

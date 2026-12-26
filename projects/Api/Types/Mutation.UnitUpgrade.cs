@@ -24,6 +24,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // Applying a due plan can end supply contracts, which counters, sales and the tick also change.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
 
         var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync()
             ?? throw new GraphQLException(

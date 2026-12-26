@@ -31,7 +31,7 @@ const _acceptMutation = r'''
 ''';
 
 const _rejectMutation = r'''
-  mutation RejectSupplyContract($id: UUID!) { rejectSupplyContract(id: $id) { success } }
+  mutation RejectSupplyContract($id: UUID!, $termsRevision: Int) { rejectSupplyContract(id: $id, termsRevision: $termsRevision) { success } }
 ''';
 
 const _cancelMutation = r'''
@@ -105,7 +105,8 @@ class ContractsService {
   Future<void> acceptContract(String id, {int termsRevision = 0}) =>
       _graphQlService.request(_acceptMutation, variables: {'id': id, 'termsRevision': termsRevision});
 
-  Future<void> rejectContract(String id) => _graphQlService.request(_rejectMutation, variables: {'id': id});
+  Future<void> rejectContract(String id, {int termsRevision = 0}) =>
+      _graphQlService.request(_rejectMutation, variables: {'id': id, 'termsRevision': termsRevision});
 
   Future<void> cancelContract(String id) => _graphQlService.request(_cancelMutation, variables: {'id': id});
 }

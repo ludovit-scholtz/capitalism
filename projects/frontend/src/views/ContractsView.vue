@@ -132,7 +132,12 @@ async function runAction(action: 'accept' | 'reject' | 'cancel', id: string, ter
         { id, termsRevision },
       )
     } else if (action === 'reject') {
-      await gqlRequest(`mutation RejectSupplyContract($id: UUID!) { rejectSupplyContract(id: $id) { success } }`, { id })
+      await gqlRequest(
+        `mutation RejectSupplyContract($id: UUID!, $termsRevision: Int) {
+          rejectSupplyContract(id: $id, termsRevision: $termsRevision) { success }
+        }`,
+        { id, termsRevision },
+      )
     } else {
       await gqlRequest(`mutation CancelSupplyContract($id: UUID!) { cancelSupplyContract(id: $id) { success } }`, { id })
     }
@@ -230,7 +235,7 @@ onMounted(() => {
             <p v-if="!canAccept(contract)" class="text-sm text-muted">{{ t('contractsPage.awaitingOtherSide') }}</p>
             <div class="mt-2 flex gap-2">
               <button v-if="canAccept(contract)" class="btn btn-primary btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('accept', contract.id, contract.termsRevision)">{{ t('contractsPage.accept') }}</button>
-              <button class="btn btn-danger btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('reject', contract.id)">{{ t('contractsPage.reject') }}</button>
+              <button class="btn btn-danger btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('reject', contract.id, contract.termsRevision)">{{ t('contractsPage.reject') }}</button>
             </div>
           </article>
           <p v-if="pendingContracts.length === 0" class="text-sm text-muted">{{ t('contractsPage.emptyPending') }}</p>
