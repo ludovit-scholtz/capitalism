@@ -74,7 +74,9 @@ public sealed partial class Mutation
         }
 
         var currencyCode = building.City.CurrencyCode;
-        var availableBalance = CompanyBankingService.GetCurrencyBalance(buyerCompany.BankAccounts, currencyCode);
+        // Money in a bank deposit is lent to that bank and has to be withdrawn before it can be offered.
+        var spendableAccounts = buyerCompany.BankAccounts.Where(account => !account.IsBankDeposit).ToList();
+        var availableBalance = CompanyBankingService.GetCurrencyBalance(spendableAccounts, currencyCode);
         if (availableBalance < input.OfferedPrice)
         {
             throw new GraphQLException(
@@ -101,7 +103,7 @@ public sealed partial class Mutation
 
         var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync();
         var escrowReserved = CompanyBankingService.TryDebit(
-            buyerCompany.BankAccounts,
+            spendableAccounts,
             input.OfferedPrice,
             currencyCode);
         if (!escrowReserved)
