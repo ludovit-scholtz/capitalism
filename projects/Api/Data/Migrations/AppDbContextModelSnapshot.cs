@@ -5739,12 +5739,6 @@ namespace Api.Data.Migrations
                         .HasForeignKey("ResourceTypeId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Api.Data.Entities.BuildingUnit", "SellerBuildingUnit")
-                        .WithMany()
-                        .HasForeignKey("SellerBuildingUnitId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("Api.Data.Entities.Company", "SellerCompany")
                         .WithMany()
                         .HasForeignKey("SellerCompanyId")
@@ -5756,8 +5750,6 @@ namespace Api.Data.Migrations
                     b.Navigation("ProductType");
 
                     b.Navigation("ResourceType");
-
-                    b.Navigation("SellerBuildingUnit");
 
                     b.Navigation("SellerCompany");
                 });

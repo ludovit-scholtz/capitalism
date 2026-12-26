@@ -136,4 +136,33 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(owner.CompanyId, await LockOf(owner.Buildings[0]));
         Assert.Equal(absorbedId, await LockOf(other.Buildings[0]));
     }
+
+    /// <summary>An offer can outlive its sales unit; accepting it would make the seller pay penalties for goods that cannot ship.</summary>
+    [Fact]
+    public async Task AnOfferWhoseSalesUnitIsGone_CannotBeAccepted()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 928);
+        var (seller, buyer) = (world.Players[1], world.Players[2]);
+        var contractId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.BuildingUnits.Remove(await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId));
+            db.SupplyContracts.Add(new SupplyContract
+            {
+                Id = contractId, SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
+                SellerBuildingUnitId = seller.SalesUnitId, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 1m,
+                PricePerUnit = 10m, DurationTicks = 5, RemainingTicks = 5, CurrencyCode = world.CityCurrency,
+                Status = SupplyContractStatus.Pending,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var result = await TestHelpers.ExecuteGraphQlAsync(
+            client, "mutation($id: UUID!) { acceptSupplyContract(id: $id) { success } }", new { id = contractId }, buyer.Token);
+
+        Assert.Contains("SUPPLY_CONTRACT_SOURCE_GONE", result.GetProperty("errors").ToString());
+    }
 }

@@ -16,7 +16,6 @@ public sealed class SupplyContract
     public Company BuyerCompany { get; set; } = null!;
 
     public Guid SellerBuildingUnitId { get; set; }
-    public BuildingUnit SellerBuildingUnit { get; set; } = null!;
 
     public Guid? ResourceTypeId { get; set; }
     public ResourceType? ResourceType { get; set; }
