@@ -234,6 +234,10 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         {
             bank.CompanyId = governmentCompanyId.Value;
             bank.IsGovernmentOwned = true;
+            // Nobody acts for the government on an offer, so the bank does not stay listed.
+            bank.IsForSale = false;
+            bank.AskingPrice = null;
+            bank.ListedAtUtc = null;
             bank.DepositInterestRatePercent = GovernmentDepositRatePercent;
             bank.LendingInterestRatePercent = GovernmentLendingRatePercent;
             bank.PendingDepositInterestRatePercent = null;

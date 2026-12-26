@@ -57,7 +57,7 @@ public sealed class PlayerAccountPurgePostgresTests
             var city = await db.Cities.OrderBy(c => c.Name).FirstAsync();
             var bank = new Building
             {
-                Id = Guid.NewGuid(), CompanyId = victimCompany.Id, CityId = city.Id, Type = BuildingType.Bank, Name = "Victim Bank",
+                Id = Guid.NewGuid(), CompanyId = victimCompany.Id, CityId = city.Id, Type = BuildingType.Bank, Name = "Victim Bank", IsForSale = true, AskingPrice = 100m,
                 Latitude = city.Latitude, Longitude = city.Longitude, BuiltAtUtc = DateTime.UtcNow,
             };
             db.Buildings.Add(bank);
@@ -87,6 +87,7 @@ public sealed class PlayerAccountPurgePostgresTests
 
             Assert.True(result.PlayerFound);
             Assert.Equal(60m, (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == buyerAccount.Id)).Balance);
+            Assert.False((await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == bank.Id)).IsForSale);
             var left = await db.BuildingSaleOffers.AsNoTracking().SingleAsync();
             Assert.Equal((bank.Id, BuildingSaleOfferStatus.Rejected, 0m), (left.BuildingId, left.Status, left.EscrowAmount));
             Assert.False(await db.BankAccounts.AsNoTracking().AnyAsync(a => a.Id == wallet.Id));
