@@ -135,7 +135,10 @@ async function runAction(action: 'accept' | 'reject' | 'cancel', id: string, ter
     }
     await loadData()
   } catch (caughtError) {
-    error.value = caughtError instanceof Error ? caughtError.message : t('common.unknownError')
+    const message = caughtError instanceof Error ? caughtError.message : t('common.unknownError')
+    // The offer may have changed under the player, so show it as it now stands, with the reason.
+    await loadData()
+    error.value = message
   } finally {
     actionLoadingId.value = null
   }
@@ -211,9 +214,9 @@ onMounted(() => {
       </section>
 
       <p v-if="loading" class="text-sm text-muted">{{ t('common.loading') }}</p>
-      <p v-else-if="error" class="text-sm text-danger">{{ error }}</p>
+      <p v-if="error && !loading" class="mb-4 text-sm text-danger" role="alert">{{ error }}</p>
 
-      <div v-else class="grid gap-6 lg:grid-cols-3">
+      <div v-if="!loading" class="grid gap-6 lg:grid-cols-3">
         <section>
           <h2 class="mb-3 text-lg font-semibold">{{ t('contractsPage.pending') }}</h2>
           <article v-for="contract in pendingContracts" :key="contract.id" class="contract-card mb-3 rounded-xl border border-divider bg-card p-4">

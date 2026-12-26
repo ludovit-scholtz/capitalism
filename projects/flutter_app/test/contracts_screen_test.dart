@@ -120,6 +120,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(service.acceptedIds, ['contract-1']);
+      expect(service.acceptedRevisions, [_pending.termsRevision]);
     });
 
     testWidgets('the side that made the last proposal cannot accept it', (tester) async {

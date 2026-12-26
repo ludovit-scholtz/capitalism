@@ -134,6 +134,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var contract = await EnsurePendingCounterpartyContractAsync(id, db, httpContextAccessor, objectAuthorization, cancellationToken);
 
         if (input.QuantityPerTick.HasValue)
@@ -208,6 +210,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var contract = await db.SupplyContracts
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
@@ -221,7 +225,8 @@ public sealed partial class Mutation
         if (approverCompany is null || approverCompany.PlayerId != userId)
         {
             var proposerId = contract.AwaitingSellerApproval ? contract.BuyerCompanyId : contract.SellerCompanyId;
-            if (await db.Companies.AnyAsync(company => company.Id == proposerId && company.PlayerId == userId, cancellationToken))
+            if (contract.Status == SupplyContractStatus.Pending
+                && await db.Companies.AnyAsync(company => company.Id == proposerId && company.PlayerId == userId, cancellationToken))
             {
                 throw new GraphQLException(ErrorBuilder.New().SetMessage("Your proposal is waiting for the other side to accept it.").SetCode("SUPPLY_CONTRACT_AWAITING_OTHER_SIDE").Build());
             }
@@ -305,6 +310,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var contract = await EnsurePendingCounterpartyContractAsync(id, db, httpContextAccessor, objectAuthorization, cancellationToken);
         var currentTick = await GetCurrentTickAsync(db);
         contract.Status = SupplyContractStatus.Cancelled;

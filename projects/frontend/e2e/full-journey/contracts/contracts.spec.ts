@@ -123,4 +123,32 @@ test.describe('Supply contracts page', () => {
       await expect(page.getByText('Waiting for the other side to accept')).toHaveCount(offered ? 0 : 1)
     })
   }
+
+  test('accepts a countered offer at the revision shown, and reloads when the terms change', async ({ page }) => {
+    const onboardingCompletedAtUtc = '2026-01-01T00:00:00Z'
+    const seller = makePlayer({ id: 'player-seller', email: 'seller@test.com', onboardingCompletedAtUtc })
+    seller.companies = [
+      { id: 'company-seller', playerId: seller.id, name: 'Seller Co', cash: 0, foundedAtUtc: onboardingCompletedAtUtc, buildings: [] },
+    ]
+    const state = setupMockApi(page, { players: [seller] })
+    const offer = {
+      id: 'offer-1', sellerCompanyId: 'company-seller', sellerCompanyName: 'Seller Co', buyerCompanyId: 'company-buyer',
+      buyerCompanyName: 'Buyer Co', sellerBuildingUnitId: 'unit-b2b-1', resourceTypeId: 'res-wood', resourceTypeName: 'Wood',
+      productTypeId: null, productTypeName: null, quantityPerTick: 5, pricePerUnit: 8, durationTicks: 100,
+      remainingTicks: 100, startTick: 10, penaltyRatePercent: 10, currencyCode: 'EUR', status: 'PENDING' as const,
+      awaitingSellerApproval: true, termsRevision: 1, createdAtTick: 5, totalDeliveredQuantity: 0,
+      totalUndeliveredQuantity: 0, totalPenaltyAmount: 0, penaltyCount: 0,
+    }
+    state.supplyContracts = [offer]
+    await loginAs(page, state, seller)
+    await page.goto('/contracts')
+    await expect(page.getByText('100 ticks, 10% penalty')).toBeVisible()
+
+    Object.assign(offer, { pricePerUnit: 1, termsRevision: 2 })
+    await page.getByRole('button', { name: 'Accept', exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText('The terms have changed')
+
+    await page.getByRole('button', { name: 'Accept', exact: true }).click()
+    await expect(page.getByText('No pending offers.')).toBeVisible()
+  })
 })

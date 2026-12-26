@@ -17,6 +17,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var contract = await db.SupplyContracts
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken)

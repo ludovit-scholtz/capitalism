@@ -199,7 +199,7 @@ export type MockSupplyContract = {
   penaltyRatePercent: number
   currencyCode: string
   status: 'PENDING' | 'ACTIVE' | 'FULFILLED' | 'BREACHED' | 'CANCELLED'
-  awaitingSellerApproval?: boolean
+  awaitingSellerApproval?: boolean; termsRevision?: number
   createdAtTick: number
   totalDeliveredQuantity: number
   totalUndeliveredQuantity: number
@@ -218,7 +218,6 @@ export type MockCompany = {
   citySalaryMultipliers?: Record<string, number>
   buildings: MockBuilding[]
 }
-
 export type MockShareholding = {
   companyId: string
   ownerPlayerId: string | null
@@ -11695,6 +11694,7 @@ export function setupMockApi(page: Page, initial?: Partial<MockState>): MockStat
       const contractId = (body.variables?.id as string | undefined) ?? ''
       const contract = state.supplyContracts.find((item) => item.id === contractId)
       if (!contract) return routeJsonError("You don't have permission to perform this action.", 'FORBIDDEN')
+      if ((body.variables?.termsRevision ?? 0) !== (contract.termsRevision ?? 0)) return routeJsonError('The terms have changed. Reload the offer before accepting it.', 'SUPPLY_CONTRACT_TERMS_CHANGED')
       contract.status = 'ACTIVE'
       contract.startTick = state.gameState.currentTick + 1
       return route.fulfill({

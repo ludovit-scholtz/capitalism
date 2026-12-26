@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/graphql/graphql_service.dart';
+import '../../core/i18n/locale_state.dart';
+import '../../core/utils/app_number_format.dart';
 import 'contracts_models.dart';
 import 'contracts_service.dart';
 
@@ -137,8 +139,12 @@ class _ContractsScreenState extends State<ContractsScreen> {
       }
       await _load();
     } catch (_) {
+      // The offer may have changed under the player, so show it as it now stands.
+      await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Action failed. Please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Action failed. Check the current terms and try again.')),
+        );
       }
     } finally {
       if (mounted) setState(() => _actionLoadingIds.remove(id));
@@ -378,7 +384,10 @@ class _ContractCard extends StatelessWidget {
             if (status == 'Pending')
               Text('${contract.pricePerUnit.toStringAsFixed(2)} ${contract.currencyCode} / ${contract.quantityPerTick}'),
             if (status == 'Pending')
-              Text('${contract.durationTicks} ticks, ${contract.penaltyRatePercent}% penalty'),
+              Text(
+                '${contract.durationTicks} ticks, '
+                '${AppNumberFormat.number(contract.penaltyRatePercent, languageCode: context.watch<LocaleState?>()?.languageCode ?? 'en', fractionDigits: 1)}% penalty',
+              ),
             if (status == 'Active') ...[
               Text('${contract.remainingTicks} ticks remaining'),
               Text('Delivered: ${contract.totalDeliveredQuantity.toStringAsFixed(1)}'),
