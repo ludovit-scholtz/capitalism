@@ -63,16 +63,14 @@ public sealed partial class Mutation
             var accounts = await db.BankAccounts
                 .Where(account => account.CompanyId == contract.BuyerCompanyId || account.CompanyId == contract.SellerCompanyId)
                 .ToListAsync(cancellationToken);
-            var buyerAccounts = accounts.Where(account => account.CompanyId == contract.BuyerCompanyId).ToList();
-            var sellerAccounts = accounts.Where(account => account.CompanyId == contract.SellerCompanyId).ToList();
+            // Ordinary accounts only, as for deliveries: deposits are neither spent nor paid into.
+            var buyerAccounts = accounts.Where(account => account.CompanyId == contract.BuyerCompanyId && !account.IsBankDeposit).ToList();
+            var sellerAccounts = accounts.Where(account => account.CompanyId == contract.SellerCompanyId && !account.IsBankDeposit).ToList();
             feeReceiverAccount = CompanyBankingService.FindPreferredAccount(sellerAccounts, contract.CurrencyCode);
             if (cancellationFee > 0m && feeReceiverAccount is null)
             {
-                throw new GraphQLException(
-                    ErrorBuilder.New()
-                        .SetMessage("The seller cannot currently receive the early cancellation fee. Please contact the seller or try again later.")
-                        .SetCode("SUPPLY_CONTRACT_FEE_RECEIVER_UNAVAILABLE")
-                        .Build());
+                feeReceiverAccount = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(
+                    db, contract.SellerCompanyId, contract.CurrencyCode, cancellationToken);
             }
 
             // Pay across the buyer accounts in the contract currency, in the order TryDebit drains them.

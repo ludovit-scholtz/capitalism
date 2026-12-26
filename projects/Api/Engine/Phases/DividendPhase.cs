@@ -58,7 +58,9 @@ public sealed class DividendPhase : ITickPhase
             }
 
             var targetPool = decimal.Round(postTaxIncome * company.DividendPayoutRatio, 4, MidpointRounding.AwayFromZero);
-            var dividendPool = Math.Min(context.GetCompanyBankBalance(company.Id), targetPool);
+            // Money in a bank deposit is not paid out: it would leave the bank's deposit total standing.
+            var payerAccounts = context.GetCompanyBankAccounts(company.Id).Where(account => !account.IsBankDeposit).ToList();
+            var dividendPool = Math.Min(CompanyBankingService.GetTotalBalance(payerAccounts), targetPool);
             if (dividendPool <= 0m)
             {
                 continue;
@@ -146,7 +148,6 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            var payerAccounts = context.GetCompanyBankAccounts(company.Id);
             var balancesBefore = payerAccounts.Select(account => (Account: account, account.Balance)).ToList();
             CompanyBankingService.TryDebit(payerAccounts, totalPaid);
 
