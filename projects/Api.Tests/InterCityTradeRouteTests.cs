@@ -180,7 +180,7 @@ public sealed class InterCityTradeRouteTests
             Level = 1,
             GridX = 0,
             GridY = 0,
-            ResourceTypeId = wood.Id,
+            ResourceTypeId = wood.Id, MaxPrice = 1_000m,
         };
         db.BuildingUnits.Add(purchaseUnit);
 

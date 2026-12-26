@@ -8,6 +8,9 @@ namespace Api.Engine;
 /// </summary>
 public static partial class GameConstants
 {
+    /// <summary>Share of the amount kept as the fee when money changes currency.</summary>
+    public const decimal ForexFeePercent = 1m;
+
     public const int GameStartYear = 2000;
     public const int TicksPerDay = 24;
     public const int DaysPerYear = 365;

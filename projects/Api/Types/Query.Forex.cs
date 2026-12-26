@@ -5,11 +5,12 @@ using Api.Utilities;
 using HotChocolate.Authorization;
 using Microsoft.EntityFrameworkCore;
 
+using Api.Engine;
+
 namespace Api.Types;
 
 public sealed partial class Query
 {
-    private const decimal ForexFeePercent = 1m;
     private const string EurCurrencyCode = "EUR";
     internal const int QuoteTtlSeconds = 30;
 
@@ -36,7 +37,7 @@ public sealed partial class Query
 
         var rate = await ComputeForexRateAsync(db, fromCode, toCode);
 
-        var feeAmount = Math.Round(input.Amount * (ForexFeePercent / 100m), 4);
+        var feeAmount = Math.Round(input.Amount * (GameConstants.ForexFeePercent / 100m), 4);
         var netFromAmount = input.Amount - feeAmount;
         var toAmount = Math.Round(netFromAmount * rate, 4);
         var isCompanyContext = player.ActiveAccountType == AccountContextType.Company && player.ActiveCompanyId.HasValue;
@@ -115,7 +116,7 @@ public sealed partial class Query
             FromAmount = input.Amount,
             ToAmount = toAmount,
             FeeAmount = feeAmount,
-            FeePercent = ForexFeePercent,
+            FeePercent = GameConstants.ForexFeePercent,
             Rate = Math.Round(rate, 6),
             AvailableFromBalance = availableBalance,
             QuoteNonce = nonce,

@@ -15,6 +15,7 @@ internal static partial class TickBenchmarkWorld
     internal const int DueTicks = 6;
 
     private const int DepotStorage = 0;
+    private const int DepotPurchase = 1;
     private const int DepotB2B = 2;
 
     private static async Task SeedContractsAsync(
@@ -64,7 +65,7 @@ internal static partial class TickBenchmarkWorld
                 BrandQualityBoostPerTick = 0.001m, LaborCostPerTick = 1m, EnergyCostPerTick = 1m, IsActive = true,
             });
 
-            // Storage receives the trade routes, the purchase unit (which never buys) the supply contract, and B2B sales supplies one.
+            // The purchase unit (which never buys) receives the trade routes and the supply contract, and B2B sales supplies one.
             db.Buildings.Add(ExtraBuilding(Depot(p), Company(p), city, BuildingType.Factory, $"Bench depot {p}", _ => { }));
             string[] depotUnits = [UnitType.Storage, UnitType.Purchase, UnitType.B2BSales];
             for (var u = 0; u < depotUnits.Length; u++)
@@ -72,7 +73,10 @@ internal static partial class TickBenchmarkWorld
                 db.BuildingUnits.Add(new BuildingUnit
                 {
                     Id = DepotUnit(p, u), BuildingId = Depot(p), UnitType = depotUnits[u], GridX = u, GridY = 0, Level = 1,
-                    ProductTypeId = goods.Id, MaxPrice = 0m,
+                    ProductTypeId = goods.Id,
+                    // Orders the previous player's routes, at a price below anything it could buy locally.
+                    MaxPrice = u == DepotPurchase ? 5m : 0m,
+                    VendorLockCompanyId = u == DepotPurchase ? Company((p + scale.Players - 1) % scale.Players) : null,
                 });
             }
 
@@ -101,7 +105,7 @@ internal static partial class TickBenchmarkWorld
                 {
                     Id = DeterministicGuid(seed, "route", p * DueTicks + tick), CompanyId = Company(p), SourceBuildingId = Depot(p),
                     SourceBuildingUnitId = DepotUnit(p, DepotStorage), DestinationBuildingId = Depot(next),
-                    DestinationBuildingUnitId = DepotUnit(next, DepotStorage), ProductTypeId = goods.Id, Quantity = 1m,
+                    DestinationBuildingUnitId = DepotUnit(next, DepotPurchase), ProductTypeId = goods.Id, Quantity = 1m,
                     PricePerUnit = 5m, ExpectedArrivalTick = tick, TransitTicks = 1, Status = TradeRouteStatus.InTransit,
                 });
             }

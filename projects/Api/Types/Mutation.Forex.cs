@@ -1,6 +1,7 @@
 using Api.Configuration;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
 using Api.Security;
 using Api.Utilities;
 using HotChocolate.Authorization;
@@ -90,7 +91,7 @@ public sealed partial class Mutation
                 }
             }
 
-            var feeAmount = Math.Round(input.Amount * (1m / 100m), 4);
+            var feeAmount = Math.Round(input.Amount * (GameConstants.ForexFeePercent / 100m), 4);
             var netFromAmount = input.Amount - feeAmount;
             var toAmount = Math.Round(netFromAmount * rate, 4);
             BankAccount? fromCompanyAccount = null;

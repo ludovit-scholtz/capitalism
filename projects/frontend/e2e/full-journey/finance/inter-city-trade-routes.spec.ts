@@ -72,6 +72,11 @@ test.describe('Trade Routes Management View', () => {
     await expect(page.locator('.tr-empty-msg')).toBeVisible()
   })
 
+  test('Route_TradeRoutes_ManagementView_Price_IsInDestinationCurrency', async ({ page }) => {
+    await loginAndNavigate(page, [makeRoute({ pricePerUnit: 15 })])
+    await expect(page.getByRole('cell', { name: /CZK|Kč/ })).toContainText('15')
+  })
+
   test('Route_TradeRoutes_ManagementView_Lists_AllRoutes', async ({ page }) => {
     const routes = [
       makeRoute({ status: 'IN_TRANSIT' }),
