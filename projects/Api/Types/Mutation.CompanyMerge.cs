@@ -113,6 +113,7 @@ public sealed partial class Mutation
             }
         }
 
+        await TellOthersAboutLocksAsync(db, targetCompany, userId, currentTick);
         await RepointVendorLocksAsync(
             db, targetCompany.Id, destinationCompany.Id,
             companies.Where(c => c.PlayerId == userId).Select(c => c.Id).Append(targetCompany.Id).ToList());
@@ -251,6 +252,27 @@ public sealed partial class Mutation
             offer.Status = BuildingSaleOfferStatus.Rejected;
             offer.ResolvedAtUtc = DateTime.UtcNow;
             offer.OfferVersion = Guid.NewGuid();
+        }
+    }
+
+    /// <summary>Other players' locks on the absorbed company now buy nothing, so their owners are told.</summary>
+    private static async Task TellOthersAboutLocksAsync(AppDbContext db, Company absorbed, Guid mergingPlayerId, long currentTick)
+    {
+        var playerIds = await db.BuildingUnits
+            .Where(unit => unit.VendorLockCompanyId == absorbed.Id && unit.Building.Company.PlayerId != mergingPlayerId)
+            .Select(unit => unit.Building.Company.PlayerId)
+            .Distinct()
+            .ToListAsync();
+        foreach (var playerId in playerIds)
+        {
+            PlayerNotificationService.Add(
+                db,
+                playerId,
+                PlayerNotificationType.VendorLockCompanyMerged,
+                "Your supplier was merged",
+                $"{absorbed.Name} was merged into another company. Purchasing units locked to it no longer buy; choose a new supplier.",
+                currentTick,
+                severity: PlayerNotificationSeverity.Warning);
         }
     }
 

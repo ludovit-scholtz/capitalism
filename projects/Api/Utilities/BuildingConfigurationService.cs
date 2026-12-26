@@ -260,6 +260,12 @@ public static partial class BuildingConfigurationService
                     liveUnit.ConfiguredAtTick = currentTick;
                 }
 
+                // Contracts ship from a sales unit, so turning it into something else ends them.
+                if (liveUnit.UnitType == UnitType.B2BSales && pendingUnit.UnitType != UnitType.B2BSales)
+                {
+                    await SupplyContractRetirement.CancelOpenAsync(db, [liveUnit.Id], currentTick);
+                }
+
                 liveUnit.UnitType = pendingUnit.UnitType;
                 liveUnit.GridX = pendingUnit.GridX;
                 liveUnit.GridY = pendingUnit.GridY;
