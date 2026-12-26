@@ -63,8 +63,9 @@ public sealed partial class Mutation
             var accounts = await db.BankAccounts
                 .Where(account => account.CompanyId == contract.BuyerCompanyId || account.CompanyId == contract.SellerCompanyId)
                 .ToListAsync(cancellationToken);
-            var buyerAccounts = accounts.Where(account => account.CompanyId == contract.BuyerCompanyId).ToList();
-            var sellerAccounts = accounts.Where(account => account.CompanyId == contract.SellerCompanyId).ToList();
+            // Ordinary accounts only, as for deliveries: deposits are neither spent nor paid into.
+            var buyerAccounts = accounts.Where(account => account.CompanyId == contract.BuyerCompanyId && !account.IsBankDeposit).ToList();
+            var sellerAccounts = accounts.Where(account => account.CompanyId == contract.SellerCompanyId && !account.IsBankDeposit).ToList();
             feeReceiverAccount = CompanyBankingService.FindPreferredAccount(sellerAccounts, contract.CurrencyCode);
             if (cancellationFee > 0m && feeReceiverAccount is null)
             {

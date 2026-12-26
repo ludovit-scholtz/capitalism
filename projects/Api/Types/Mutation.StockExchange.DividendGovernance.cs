@@ -120,7 +120,9 @@ public sealed partial class Mutation
                     .Build());
         }
 
-        if (CompanyBankingService.GetTotalBalance(company.BankAccounts) < totalPayout)
+        // Money in a bank deposit has to be withdrawn before it can be paid out.
+        var spendableAccounts = company.BankAccounts.Where(account => !account.IsBankDeposit).ToList();
+        if (CompanyBankingService.GetTotalBalance(spendableAccounts) < totalPayout)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
@@ -129,7 +131,7 @@ public sealed partial class Mutation
                     .Build());
         }
 
-        if (!CompanyBankingService.TryDebit(company.BankAccounts, totalPayout))
+        if (!CompanyBankingService.TryDebit(spendableAccounts, totalPayout))
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
