@@ -313,6 +313,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             .Where(unit => unit.UnitType == UnitType.Purchase
                 && context.BuildingsById.TryGetValue(unit.BuildingId, out var building)
                 && building.CompanyId == buyerCompanyId
+                && building.DestroyedAtUtc == null
                 && (resourceTypeId.HasValue ? unit.ResourceTypeId == resourceTypeId : unit.ProductTypeId == productTypeId))
             .ToList();
 

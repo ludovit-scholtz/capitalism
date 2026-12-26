@@ -34,6 +34,17 @@ public sealed partial class EconomyInvariantTests
                 Id = Guid.NewGuid(), BuildingId = building, BuildingUnitId = unit, ResourceTypeId = world.ResourceTypeId, Quantity = quantity,
             };
             db.Inventories.Add(Stock(buildingId, full.Id, 1_000_000m));
+            var cityId = (await db.Buildings.SingleAsync(b => b.Id == buildingId)).CityId;
+            var ruin = new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = buyer.CompanyId, CityId = cityId, Type = BuildingType.SalesShop,
+                Name = "Ruin", DestroyedAtUtc = DateTime.UtcNow,
+            };
+            db.Buildings.Add(ruin);
+            db.BuildingUnits.Add(new BuildingUnit
+            {
+                Id = Guid.NewGuid(), BuildingId = ruin.Id, UnitType = UnitType.Purchase, Level = 4, ResourceTypeId = world.ResourceTypeId,
+            });
             var source = await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId);
             source.UnitType = UnitType.B2BSales;
             db.Inventories.Add(Stock(source.BuildingId, source.Id, 10m));
