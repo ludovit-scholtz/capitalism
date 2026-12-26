@@ -123,6 +123,15 @@ public sealed partial class EconomyInvariantTests
     }
 
     [Fact]
+    public void ARevenueInAnotherCurrency_IsConvertedLessTheForexFee()
+    {
+        var rates = new Dictionary<string, decimal> { ["EUR"] = 1m, ["CZK"] = 25m };
+
+        Assert.Equal(100m, TradeRouteTerms.SellerReceives(100m, "CZK", "CZK", rates));
+        Assert.Equal(3.96m, TradeRouteTerms.SellerReceives(100m, "CZK", "EUR", rates));
+    }
+
+    [Fact]
     public void OwnBuildings_TakeAnyPriceOfZeroOrMore_AndAVendorLockKeepsOthersOut()
     {
         var (owner, other, company) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());

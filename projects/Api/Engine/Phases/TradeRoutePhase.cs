@@ -229,12 +229,12 @@ public sealed class TradeRoutePhase : ITickPhase
         }
 
         // The seller receives the equivalent in its own city's currency, only when the buyer was successfully debited.
-        var sellerRevenue = Math.Round(FxRateHelper.ConvertAmount(
-            totalRevenue, CurrencyOf(context, destBuilding), CurrencyOf(context, sourceBuilding), context.EurFxRates), 4);
+        var sellerRevenue = TradeRouteTerms.SellerReceives(
+            totalRevenue, CurrencyOf(context, destBuilding), CurrencyOf(context, sourceBuilding), context.EurFxRates);
         BankAccount? revenueAccount = null;
         if (paidFrom.Count > 0 && totalRevenue > 0m)
         {
-            // There is one: ProcessAsync opened it when the company had none that could be paid into.
+            // There is one: ProcessArrivalAsync opened it when the company had none that could be paid into.
             revenueAccount = GetPayeeAccount(context, sourceBuilding, sellerCompany.Id);
             if (revenueAccount is not null)
                 revenueAccount.Balance += sellerRevenue;
@@ -391,7 +391,10 @@ public sealed class TradeRoutePhase : ITickPhase
             return;
 
         var shippingCostPerUnit = route.ShippingCostActual / route.Quantity;
-        var shippingCostShare = shippingCostPerUnit / route.PricePerUnit;
+        // Shipping is taken in the seller's currency, so the price is compared in it.
+        var priceAtSource = FxRateHelper.ConvertAmount(
+            route.PricePerUnit, CurrencyOf(context, destBuilding), CurrencyOf(context, sourceBuilding), context.EurFxRates);
+        var shippingCostShare = shippingCostPerUnit / priceAtSource;
         const decimal marginErosionThreshold = 0.15m;
         if (shippingCostShare <= marginErosionThreshold)
             return;
