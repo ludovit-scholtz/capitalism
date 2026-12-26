@@ -13,12 +13,12 @@ public static class TradeRouteHolds
 {
     /// <summary>
     /// A route in transit holds room as long as the buyer's order covers it: changing the lock, price, quality or item frees
-    /// the room at once. Whether the buyer can pay is settled on arrival, not here, since balances move every tick.
+    /// the room at once. Whether the buyer can pay is settled on arrival, not here, since balances move every tick. An
+    /// upgrade or a suspension may end before the goods arrive, so neither lets other sources into the room.
     /// </summary>
     public static bool Holds(InterCityTradeRoute route, BuildingUnit unit, Building destination, Company seller, Company buyer)
         => unit.UnitType == UnitType.Purchase
             && destination.DestroyedAtUtc is null
-            && !destination.IsSuspendedForFunds
             && TradeRouteTerms.BuyerAccepts(
                 unit, seller.PlayerId, seller.Id, buyer.PlayerId,
                 route.ResourceTypeId, route.ProductTypeId, route.PricePerUnit, route.Quality);

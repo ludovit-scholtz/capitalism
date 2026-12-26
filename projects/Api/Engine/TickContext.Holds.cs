@@ -27,8 +27,7 @@ public sealed partial class TickContext
     }
 
     private bool Holds(InterCityTradeRoute route, BuildingUnit unit)
-        => !UnitsUnderUpgrade.Contains(unit.Id)
-            && BuildingsById.TryGetValue(route.DestinationBuildingId, out var destination)
+        => BuildingsById.TryGetValue(route.DestinationBuildingId, out var destination)
             && CompaniesById.TryGetValue(route.CompanyId, out var seller)
             && CompaniesById.TryGetValue(destination.CompanyId, out var buyer)
             && TradeRouteHolds.Holds(route, unit, destination, seller, buyer);
