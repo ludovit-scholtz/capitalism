@@ -4068,6 +4068,8 @@ export default {
       destination: 'Destination',
       choose: 'Choose…',
       unitAt: 'unit {column}/{row}',
+      failed: 'The route could not be created. Try again.',
+      qualityTooLow: 'Buyers ordered from you, but they require a higher quality than these goods have.',
       noDestinations: 'No destination takes this item. A buyer in another city has to lock your company in a purchasing unit set to it.',
       buyerLimits: 'The buyer pays up to {price} a unit and needs quality of at least {quality}%.',
       price: 'Price per unit ({currency})',
@@ -4084,7 +4086,7 @@ export default {
       unitFull: 'The destination unit had no room for the whole delivery.',
     },
     errors: {
-      BUILDING_NOT_FOUND: 'The building no longer exists or is not yours.',
+      BUILDING_NOT_FOUND: 'The source or destination building no longer exists, or the source is not yours.',
       BUILDING_SUSPENDED: 'The source building is suspended for lack of funds.',
       INVALID_SOURCE_UNIT: 'Choose a B2B sales unit as the source.',
       DESTINATION_SUSPENDED: 'The destination building is suspended for lack of funds.',

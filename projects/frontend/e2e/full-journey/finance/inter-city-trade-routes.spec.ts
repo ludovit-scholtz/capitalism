@@ -189,6 +189,7 @@ const source = {
   productTypeId: null,
   resourceTypeId: 'res-wood',
   itemName: 'Wood',
+  itemSlug: 'wood',
   quantity: 80,
   quality: 0.7,
 }
@@ -266,6 +267,26 @@ test.describe('Trade route creation', () => {
 
     await expect(form.getByRole('status')).toContainText('Route created')
     expect(mock.created).toHaveLength(1)
+  })
+
+  test('a refusal stays readable when the stock is gone meanwhile', async ({ page }) => {
+    const player = makePlayer()
+    const state = setupMockApi(page, { players: [player] })
+    const sources = [source]
+    await mockTradeRouteScreens(page, {
+      sources,
+      destinations: [destination],
+      createError: { errorCode: 'INSUFFICIENT_INVENTORY', errorMessage: 'raw' },
+    })
+    await loginAs(page, state, player)
+    await page.goto('/trade-routes')
+
+    const form = await fillRoute(page)
+    sources.length = 0
+    await form.getByRole('button', { name: 'Create Route' }).click()
+
+    await expect(form.getByRole('alert')).toContainText('does not hold that much')
+    await expect(form.getByText('None of your B2B sales units')).toBeVisible()
   })
 
   test('a refused route says why', async ({ page }) => {

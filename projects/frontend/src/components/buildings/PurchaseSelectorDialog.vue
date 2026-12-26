@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BUILDING_DETAIL_KEY } from '@/composables/useBuildingDetail'
 import AdvancedItemSelector from '@/components/buildings/AdvancedItemSelector.vue'
@@ -65,6 +65,16 @@ function selectCrossCitySeller(companyId: string) {
   unit.purchaseSource = 'LOCAL'
   unit.lockedCityId = null
 }
+
+// A seller picked for one item is not kept for another.
+watch(
+  () => [selectedDraftPurchaseUnit.value, selectedPurchaseSelection.value?.id] as const,
+  ([unit, itemId], [previousUnit, previousItemId]) => {
+    if (!unit || unit !== previousUnit || itemId === previousItemId) return
+    const pick = sellerPicks.get(unit)
+    if (pick && pickStands(unit, pick)) chooseVendor(null)
+  },
+)
 
 type TransitEfficiency = 'good' | 'warning' | 'bad' | 'neutral'
 

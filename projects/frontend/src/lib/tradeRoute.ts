@@ -4,7 +4,7 @@ export const TRADE_ROUTE_SOURCES_QUERY = `
   query MyTradeRouteSources {
     myTradeRouteSources {
       companyId companyName buildingId buildingName cityName currencyCode unitId gridX gridY
-      productTypeId resourceTypeId itemName quantity quality
+      productTypeId resourceTypeId itemName itemSlug quantity quality
     }
   }
 `
@@ -72,6 +72,7 @@ export interface TradeRouteSource {
   productTypeId: string | null
   resourceTypeId: string | null
   itemName: string
+  itemSlug: string
   quantity: number
   quality: number
 }

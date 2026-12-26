@@ -64,7 +64,7 @@ public sealed partial class Query
         // One offer per building, at its lowest price.
         return units
             .GroupBy(u => u.BuildingId)
-            .Select(group => group.OrderBy(u => u.MinPrice ?? decimal.MaxValue).First())
+            .Select(group => group.OrderBy(u => AskingPrice(u, productTypeId, resourceTypeId) ?? decimal.MaxValue).First())
             .Select(u => new TradeRouteSeller(
                 u.Building.CompanyId,
                 u.Building.Company.Name,
@@ -72,8 +72,8 @@ public sealed partial class Query
                 u.Building.Name,
                 u.Building.City?.Name ?? string.Empty,
                 u.Building.City?.CurrencyCode ?? "EUR",
-                u.MinPrice,
-                u.MinPrice is { } price
+                AskingPrice(u, productTypeId, resourceTypeId),
+                AskingPrice(u, productTypeId, resourceTypeId) is { } price
                     ? Math.Round(FxRateHelper.ConvertAmount(price, u.Building.City?.CurrencyCode ?? "EUR", currency, rates), 2)
                     : null,
                 currency,
@@ -81,6 +81,10 @@ public sealed partial class Query
                     u.Building.Latitude, u.Building.Longitude, destination.Latitude, destination.Longitude))))
             .ToList();
     }
+
+    /// <summary>A unit listed for stock left over from another item has no price for this one.</summary>
+    private static decimal? AskingPrice(BuildingUnit unit, Guid? productTypeId, Guid? resourceTypeId)
+        => unit.ProductTypeId == productTypeId && unit.ResourceTypeId == resourceTypeId ? unit.MinPrice : null;
 
     /// <summary>The caller's sales units that hold goods a route can take.</summary>
     [Authorize]
@@ -115,6 +119,7 @@ public sealed partial class Query
                 i.ProductTypeId,
                 i.ResourceTypeId,
                 i.ProductType?.Name ?? i.ResourceType?.Name ?? string.Empty,
+                i.ProductType?.Slug ?? i.ResourceType?.Slug ?? string.Empty,
                 i.Quantity,
                 i.Quality))
             .OrderBy(s => s.CompanyName).ThenBy(s => s.BuildingName).ThenBy(s => s.ItemName).ThenBy(s => s.UnitId)
@@ -213,6 +218,7 @@ public record TradeRouteSource(
     Guid? ProductTypeId,
     Guid? ResourceTypeId,
     string ItemName,
+    string ItemSlug,
     decimal Quantity,
     decimal Quality);
 

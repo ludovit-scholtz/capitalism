@@ -58,7 +58,18 @@ public sealed partial class EconomyInvariantTests
         var listed = await RunAsync(client, buyer.Token, SellersQuery, item);
         var offer = Assert.Single(listed.GetProperty("tradeRouteSellers").EnumerateArray().ToList());
         Assert.Equal(seller.CompanyId, offer.GetProperty("companyId").GetGuid());
-        Assert.Equal(7m, offer.GetProperty("minPrice").GetDecimal());
+        // The unit is set to no item, so its price is for none: the stock alone lists it.
+        Assert.Equal(JsonValueKind.Null, offer.GetProperty("minPrice").ValueKind);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId)).ResourceTypeId = world.ResourceTypeId;
+            await db.SaveChangesAsync();
+        }
+
+        var priced = await RunAsync(client, buyer.Token, SellersQuery, item);
+        Assert.Equal(7m, priced.GetProperty("tradeRouteSellers")[0].GetProperty("minPrice").GetDecimal());
 
         var destinations = new { u = seller.SalesUnitId, r = world.ResourceTypeId };
         var before = await RunAsync(client, seller.Token, DestinationsQuery, destinations);

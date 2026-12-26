@@ -4073,6 +4073,8 @@ export default {
       destination: 'Ziel',
       choose: 'Auswählen…',
       unitAt: 'Einheit {column}/{row}',
+      failed: 'Die Route konnte nicht erstellt werden. Versuchen Sie es erneut.',
+      qualityTooLow: 'Käufer haben bei Ihnen bestellt, verlangen aber eine höhere Qualität, als diese Ware hat.',
       noDestinations: 'Kein Ziel nimmt diesen Artikel an. Ein Käufer in einer anderen Stadt muss Ihr Unternehmen in einer dafür eingestellten Einkaufseinheit binden.',
       buyerLimits: 'Der Käufer zahlt höchstens {price} pro Stück und verlangt mindestens {quality} % Qualität.',
       price: 'Preis pro Stück ({currency})',
@@ -4089,7 +4091,7 @@ export default {
       unitFull: 'In der Zieleinheit war kein Platz für die ganze Lieferung.',
     },
     errors: {
-      BUILDING_NOT_FOUND: 'Das Gebäude existiert nicht mehr oder gehört Ihnen nicht.',
+      BUILDING_NOT_FOUND: 'Das Ausgangs- oder Zielgebäude existiert nicht mehr, oder das Ausgangsgebäude gehört Ihnen nicht.',
       BUILDING_SUSPENDED: 'Das Ausgangsgebäude ist mangels Geld stillgelegt.',
       INVALID_SOURCE_UNIT: 'Wählen Sie eine B2B-Verkaufseinheit als Ausgang.',
       DESTINATION_SUSPENDED: 'Das Zielgebäude ist mangels Geld stillgelegt.',

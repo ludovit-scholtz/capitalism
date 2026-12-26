@@ -4,6 +4,8 @@
 
     <p v-if="created" class="text-sm text-success" role="status">{{ t('tradeRoutes.create.created') }}</p>
 
+    <p v-if="errorMessage" class="text-sm text-danger" role="alert">{{ errorMessage }}</p>
+
     <p v-if="loadFailed" class="text-sm text-danger">{{ t('tradeRoutes.create.loadFailed') }}</p>
     <p v-else-if="sourcesLoaded && sources.length === 0" class="text-sm text-muted">
       {{ t('tradeRoutes.create.noSources') }}
@@ -14,7 +16,7 @@
         <select v-model="sourceKey" class="form-input">
           <option value="">{{ t('tradeRoutes.create.choose') }}</option>
           <option v-for="s in sources" :key="keyOfSource(s)" :value="keyOfSource(s)">
-            {{ s.itemName }} ({{ s.quantity }}) · {{ s.buildingName }} {{ unitAt(s) }}, {{ s.cityName }} · {{ s.companyName }}
+            {{ itemLabel(s) }} ({{ s.quantity }}) · {{ s.buildingName }} {{ unitAt(s) }}, {{ s.cityName }} · {{ s.companyName }}
           </option>
         </select>
       </label>
@@ -32,7 +34,11 @@
         </select>
       </label>
       <p v-if="source && destinationsLoaded && qualifiedDestinations.length === 0" class="text-sm text-muted">
-        {{ t('tradeRoutes.create.noDestinations') }}
+        {{
+          destinations.length === 0
+            ? t('tradeRoutes.create.noDestinations')
+            : t('tradeRoutes.create.qualityTooLow')
+        }}
       </p>
 
       <template v-if="destination">
@@ -58,7 +64,6 @@
         </p>
       </template>
 
-      <p v-if="errorMessage" class="text-sm text-danger" role="alert">{{ errorMessage }}</p>
       <div>
         <button type="submit" class="btn btn-primary" :disabled="!canSubmit">
           {{ t('tradeRoutes.createRoute') }}
@@ -69,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gqlRequest } from '@/lib/graphql'
 import {
@@ -82,10 +87,11 @@ import {
   type TradeRouteDestination,
   type TradeRouteSource,
 } from '@/lib/tradeRoute'
+import { getLocalizedProductName, getLocalizedResourceName } from '@/lib/catalogPresentation'
 
 const emit = defineEmits<{ created: [] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const sources = ref<TradeRouteSource[]>([])
 const sourcesLoaded = ref(false)
@@ -103,6 +109,12 @@ const saving = ref(false)
 
 const unitAt = (unit: { gridX: number; gridY: number }) =>
   t('tradeRoutes.create.unitAt', { column: unit.gridX + 1, row: unit.gridY + 1 })
+const itemLabel = (s: TradeRouteSource) => {
+  const item = { name: s.itemName, slug: s.itemSlug }
+  return s.productTypeId
+    ? getLocalizedProductName(item, locale.value)
+    : getLocalizedResourceName(item, locale.value)
+}
 const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
 const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
 // A buyer whose minimum quality the goods miss would refuse the route.
@@ -115,6 +127,7 @@ const destination = computed(
 const canSubmit = computed(
   () =>
     !saving.value &&
+    !!source.value &&
     !!destination.value &&
     typeof quantity.value === 'number' &&
     quantity.value > 0 &&
@@ -138,12 +151,8 @@ async function loadSources() {
 
 let latestDestinations = 0
 
-watch(sourceKey, async () => {
+async function loadDestinations() {
   const request = ++latestDestinations
-  destinationUnitId.value = ''
-  destinations.value = []
-  destinationsLoaded.value = false
-  quantity.value = ''
   const from = source.value
   if (!from) return
   try {
@@ -158,10 +167,31 @@ watch(sourceKey, async () => {
     if (request !== latestDestinations) return
     destinations.value = data.tradeRouteDestinations ?? []
     destinationsLoaded.value = true
-  } catch (e: unknown) {
-    if (request === latestDestinations) errorMessage.value = e instanceof Error ? e.message : ''
+    if (!qualifiedDestinations.value.some((d) => d.unitId === destinationUnitId.value)) {
+      destinationUnitId.value = ''
+    }
+  } catch {
+    if (request === latestDestinations) errorMessage.value = t('tradeRoutes.create.failed')
   }
+}
+
+watch(sourceKey, () => {
+  destinationUnitId.value = ''
+  destinations.value = []
+  destinationsLoaded.value = false
+  quantity.value = ''
+  void loadDestinations()
 })
+
+/** Stock and buyers' orders move with every tick: show what holds now, then why the route was refused. */
+async function showRefusal(message: string) {
+  await loadSources()
+  if (!source.value) sourceKey.value = ''
+  else await loadDestinations()
+  // After the watchers have cleared whatever no longer applies, which also clears an older message.
+  await nextTick()
+  errorMessage.value = message
+}
 
 // A price is in the destination's currency, so it never carries over to another destination.
 watch(destinationUnitId, () => {
@@ -221,9 +251,7 @@ async function submit() {
     const result = data.createTradeRoute
     if (!result.isSuccess) {
       const key = createErrorKey(result.errorCode)
-      errorMessage.value = key ? t(key) : (result.errorMessage ?? '')
-      // Stock moves with every tick: show what the unit holds now.
-      await loadSources()
+      await showRefusal(key ? t(key) : t('tradeRoutes.create.failed'))
       return
     }
     quantity.value = ''
@@ -231,8 +259,8 @@ async function submit() {
     await loadSources()
     created.value = true
     emit('created')
-  } catch (e: unknown) {
-    errorMessage.value = e instanceof Error ? e.message : ''
+  } catch {
+    errorMessage.value = t('tradeRoutes.create.failed')
   } finally {
     saving.value = false
   }

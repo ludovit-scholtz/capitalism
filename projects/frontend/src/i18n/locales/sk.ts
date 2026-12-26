@@ -4057,6 +4057,8 @@ export default {
       destination: 'Cieľ',
       choose: 'Vyberte…',
       unitAt: 'jednotka {column}/{row}',
+      failed: 'Trasu sa nepodarilo vytvoriť. Skúste to znova.',
+      qualityTooLow: 'Kupujúci si od vás objednali, ale požadujú vyššiu kvalitu, než má tento tovar.',
       noDestinations: 'Túto položku neberie žiadny cieľ. Kupujúci v inom meste musí uzamknúť vašu firmu v nákupnej jednotke nastavenej na túto položku.',
       buyerLimits: 'Kupujúci platí najviac {price} za kus a vyžaduje kvalitu aspoň {quality} %.',
       price: 'Cena za kus ({currency})',
@@ -4073,7 +4075,7 @@ export default {
       unitFull: 'V cieľovej jednotke nebolo miesto na celú dodávku.',
     },
     errors: {
-      BUILDING_NOT_FOUND: 'Budova už neexistuje alebo nie je vaša.',
+      BUILDING_NOT_FOUND: 'Zdrojová alebo cieľová budova už neexistuje, prípadne zdrojová nie je vaša.',
       BUILDING_SUSPENDED: 'Zdrojová budova je pozastavená pre nedostatok peňazí.',
       INVALID_SOURCE_UNIT: 'Ako zdroj vyberte B2B predajnú jednotku.',
       DESTINATION_SUSPENDED: 'Cieľová budova je pozastavená pre nedostatok peňazí.',

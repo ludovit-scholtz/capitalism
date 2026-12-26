@@ -72,6 +72,7 @@ watch(
     const request = ++latest
     loading.value = true
     failed.value = false
+    sellers.value = []
     try {
       const data = await gqlRequest<{ tradeRouteSellers: TradeRouteSeller[] }>(
         TRADE_ROUTE_SELLERS_QUERY,
