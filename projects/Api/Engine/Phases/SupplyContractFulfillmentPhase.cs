@@ -36,6 +36,15 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
+        // A sale ends the building's contracts; one that outlived a sale ends here, with nothing shipped and no penalty.
+        if (IsSourceSold(context, contract))
+        {
+            contract.Status = SupplyContractStatus.Cancelled;
+            contract.CancelledAtTick = context.CurrentTick;
+            contract.CancelledAtUtc = DateTime.UtcNow;
+            return;
+        }
+
         if (!TryResolveSource(context, contract, out var sourceBuilding, out var sourceUnit, out var sourceInventory))
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Source B2B unit or inventory unavailable.");
@@ -266,6 +275,12 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         contract.CompletedAtTick ??= contract.Status == SupplyContractStatus.Fulfilled ? currentTick : null;
         contract.CompletedAtUtc ??= contract.Status == SupplyContractStatus.Fulfilled ? DateTime.UtcNow : null;
     }
+
+    private static bool IsSourceSold(TickContext context, SupplyContract contract)
+        => context.UnitsByBuilding.Values.SelectMany(units => units)
+            .FirstOrDefault(unit => unit.Id == contract.SellerBuildingUnitId) is { } source
+        && context.BuildingsById.TryGetValue(source.BuildingId, out var building)
+        && building.CompanyId != contract.SellerCompanyId;
 
     private static bool TryResolveSource(TickContext context, SupplyContract contract, out Building sourceBuilding, out BuildingUnit sourceUnit, out Inventory sourceInventory)
     {
