@@ -341,7 +341,7 @@ public sealed partial class Mutation
         building.AskingPrice = null;
         building.ConcurrencyToken = Guid.NewGuid();
 
-        await RetireEnergyListingsAsync(db, building.Id);
+        await RetireSellerArrangementsAsync(db, building.Id);
         // Reject all other pending offers for this building
         var otherOffers = await db.BuildingSaleOffers
             .Include(o => o.BuyerPlayer)
