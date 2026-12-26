@@ -41,7 +41,7 @@ const listedCompanyIds = computed(() => [
 function chooseVendor(companyId: string | null) {
   const unit = selectedDraftPurchaseUnit.value
   if (unit) {
-    undoSellerPick(unit, sellerPicks.get(unit), listedCompanyIds.value)
+    undoSellerPick(unit, sellerPicks.get(unit), listedCompanyIds.value, companyId)
     sellerPicks.delete(unit)
   }
   selectPurchaseVendor(companyId)

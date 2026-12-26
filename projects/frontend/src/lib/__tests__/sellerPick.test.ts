@@ -50,6 +50,14 @@ describe('picking a seller in another city', () => {
     expect(unit.purchaseSource).toBe('OPTIMAL')
   })
 
+  it.each([false, true])('keeps local purchasing for another vendor (seller clicked first: %s)', (clicked) => {
+    const unit = savedPick()
+    const pick = clicked ? pickSeller(unit, 'far', undefined, ['mine']) : undefined
+
+    undoSellerPick(unit, pick, ['mine'], 'mine')
+    expect(unit.purchaseSource).toBe('LOCAL')
+  })
+
   it('keeps a local lock on a company of the player', () => {
     const unit = { ...savedPick(), vendorLockCompanyId: 'mine' }
 

@@ -15,6 +15,8 @@ export interface SellerPick {
   seller: string
   source: string | null
   lockedCityId: string | null
+  /** Made over a saved pick: the source from before it is not known, and `source` is only the fallback. */
+  earlierUnknown?: boolean
 }
 
 /** Whether the unit is still as the pick left it, so that nothing the player chose since gets undone. */
@@ -32,28 +34,38 @@ function holdsSavedPick(unit: SourcingUnit, listedCompanyIds: readonly string[])
 
 /** Sets the unit up for a seller and returns what to remember for undoing it. */
 export function pickSeller(unit: SourcingUnit, seller: string, earlier: SellerPick | undefined, listedCompanyIds: readonly string[]): SellerPick {
-  let original: Pick<SellerPick, 'source' | 'lockedCityId'>
+  let original: Pick<SellerPick, 'source' | 'lockedCityId' | 'earlierUnknown'>
   if (earlier && pickStands(unit, earlier)) {
     original = earlier
   } else if (holdsSavedPick(unit, listedCompanyIds)) {
     // What the unit bought from before the saved pick is not known: any source.
-    original = { source: 'OPTIMAL', lockedCityId: null }
+    original = { source: 'OPTIMAL', lockedCityId: null, earlierUnknown: true }
   } else {
     original = { source: unit.purchaseSource, lockedCityId: unit.lockedCityId }
   }
-  const pick = { seller, source: original.source, lockedCityId: original.lockedCityId }
+  const pick: SellerPick = {
+    seller,
+    source: original.source,
+    lockedCityId: original.lockedCityId,
+    ...(original.earlierUnknown && { earlierUnknown: true }),
+  }
   unit.vendorLockCompanyId = seller
   unit.purchaseSource = 'LOCAL'
   unit.lockedCityId = null
   return pick
 }
 
-/** Gives the unit its earlier sourcing back before the player drops the seller; the caller then sets the new lock. */
-export function undoSellerPick(unit: SourcingUnit, pick: SellerPick | undefined, listedCompanyIds: readonly string[]): void {
+/**
+ * Gives the unit its earlier sourcing back before the player drops the seller; the caller then sets `nextLock`. With the
+ * earlier source unknown, another vendor keeps LOCAL (the exchange would ignore its lock) and only automatic sourcing
+ * opens the unit to every source.
+ */
+export function undoSellerPick(unit: SourcingUnit, pick: SellerPick | undefined, listedCompanyIds: readonly string[], nextLock: string | null = null): void {
   if (pick && pickStands(unit, pick)) {
+    if (pick.earlierUnknown && nextLock) return
     unit.purchaseSource = pick.source
     unit.lockedCityId = pick.lockedCityId
-  } else if (holdsSavedPick(unit, listedCompanyIds)) {
+  } else if (!nextLock && holdsSavedPick(unit, listedCompanyIds)) {
     unit.purchaseSource = 'OPTIMAL'
   }
 }
