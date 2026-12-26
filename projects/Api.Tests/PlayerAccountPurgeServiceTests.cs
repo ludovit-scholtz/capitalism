@@ -165,7 +165,6 @@ public sealed class PlayerAccountPurgeServiceTests
         var shop = new Building { Id = Guid.NewGuid(), CompanyId = otherCompany.Id, CityId = city.Id, Type = BuildingType.SalesShop, Name = "Shop" };
         db.Buildings.AddRange(bank, shop);
         db.BankAccounts.AddRange(
-            new BankAccount { Id = Guid.NewGuid(), AccountNumber = "1111111111111111", CurrencyCode = "EUR", CompanyId = companyId, Balance = 0m },
             new BankAccount
             {
                 Id = Guid.NewGuid(), AccountNumber = "2222222222222222", CurrencyCode = "EUR", CompanyId = otherCompany.Id,

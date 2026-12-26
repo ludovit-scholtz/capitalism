@@ -58,7 +58,6 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         var nonBankBuildingIds = nonBankBuildings.Select(building => building.Id).ToHashSet();
 
         await RefundOffersOnBuildingsAsync(buildings, companyIds, cancellationToken);
-        await ReleaseOwnOffersAsync(companyIds, cancellationToken);
         // Before the banks change hands, while every account still shows who of the player's companies owns it.
         await HandOverDepositCashAsync(player.Id, bankBuildings, companyIds, governmentCompanyId, cancellationToken);
         await TransferBanksToGovernmentAsync(bankBuildings, companyIds, governmentCompanyId, cancellationToken);
@@ -118,22 +117,6 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
                 "Offer rejected",
                 $"Your offer for {names[offer.BuildingId]} was cancelled because its owner left the game. Your money was returned.",
                 currentTick);
-        }
-    }
-
-    /// <summary>
-    /// Money held in the player's own pending offers goes back first, so that it counts as their cash when their bank's
-    /// depositors are covered. The offers themselves are deleted with the companies.
-    /// </summary>
-    private async Task ReleaseOwnOffersAsync(IReadOnlySet<Guid> companyIds, CancellationToken cancellationToken)
-    {
-        var offers = await db.BuildingSaleOffers
-            .Where(offer => companyIds.Contains(offer.BuyerCompanyId) && offer.Status == BuildingSaleOfferStatus.Pending)
-            .ToListAsync(cancellationToken);
-        foreach (var offer in offers)
-        {
-            await Types.Mutation.ReleaseOfferEscrowAsync(db, offer.BuyerCompanyId, offer.EscrowAmount, offer.EscrowCurrencyCode);
-            offer.EscrowAmount = 0m;
         }
     }
 
@@ -347,6 +330,15 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         var cash = spendable
             .GroupBy(account => account.CurrencyCode)
             .ToDictionary(group => group.Key, group => group.Sum(account => account.Balance + reserved[account.Id].Sum()));
+        // Money held in pending building offers is the owner's cash too, whichever account it came from.
+        var offered = await db.BuildingSaleOffers.AsNoTracking()
+            .Where(offer => companyIds.Contains(offer.BuyerCompanyId) && offer.Status == BuildingSaleOfferStatus.Pending)
+            .Select(offer => new { offer.EscrowCurrencyCode, offer.EscrowAmount })
+            .ToListAsync(cancellationToken);
+        foreach (var offer in offered)
+        {
+            cash[offer.EscrowCurrencyCode] = cash.GetValueOrDefault(offer.EscrowCurrencyCode) + offer.EscrowAmount;
+        }
 
         var currentTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick)
             .FirstOrDefaultDeterministicAsync(cancellationToken);
