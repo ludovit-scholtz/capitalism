@@ -4064,7 +4064,7 @@ export default {
       minPrice: 'ab {price}',
       transit: 'Transportzeit in Ticks: {ticks}',
       exchangeOnly: 'Diese Einheit kauft nur an der Börse, daher kann der Anbieter nicht an sie liefern. Ändern Sie die Einkaufsquelle.',
-      lockedElsewhere: 'Diese Einheit ist an ein Unternehmen gebunden, das diesen Artikel hier nicht anbietet. Wählen Sie einen anderen Anbieter oder die automatische Beschaffung.',
+      lockedElsewhere: 'Diese Einheit ist an ein Unternehmen gebunden, das diesen Artikel nicht öffentlich aus einer anderen Stadt anbietet. Wählen Sie einen anderen Anbieter oder die automatische Beschaffung.',
       needMaxPrice: 'Legen Sie einen Höchstpreis fest, sonst kann der Anbieter nicht an diese Einheit liefern.',
     },
     create: {

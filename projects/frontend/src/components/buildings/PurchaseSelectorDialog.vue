@@ -45,11 +45,23 @@ function restoreSourcing(unit: { purchaseSource: string | null; lockedCityId: st
   unit.lockedCityId = pick.lockedCityId
 }
 
+const isOtherLock = (companyId: string | null) => !!companyId && !listedCompanyIds.value.includes(companyId)
+
+/** Companies the vendor list itself can lock; any other lock was chosen among the sellers in other cities. */
+const listedCompanyIds = computed(() => [
+  building.value?.companyId ?? '',
+  ...purchaseVendorOptions.value.map((option) => option.companyId),
+])
+
 /** Choosing another vendor after a cross-city seller gives the unit its earlier sourcing back. */
 function chooseVendor(companyId: string | null) {
   const unit = selectedDraftPurchaseUnit.value
   const pick = unit && sellerPicks.get(unit)
   if (unit && pick && pickStands(unit, pick)) restoreSourcing(unit, pick)
+  // A saved pick has no memory of the earlier source: don't leave the unit on local purchasing without a vendor.
+  else if (unit && companyId === null && isOtherLock(unit.vendorLockCompanyId) && unit.purchaseSource === 'LOCAL') {
+    unit.purchaseSource = 'OPTIMAL'
+  }
   if (unit) sellerPicks.delete(unit)
   selectPurchaseVendor(companyId)
 }
@@ -260,7 +272,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             :selected-company-id="selectedDraftPurchaseUnit.vendorLockCompanyId"
             :max-price="selectedDraftPurchaseUnit.maxPrice"
             :purchase-source="selectedDraftPurchaseUnit.purchaseSource"
-            :own-company-id="building.companyId"
+            :listed-company-ids="listedCompanyIds"
             @select="selectCrossCitySeller"
           />
         </section>

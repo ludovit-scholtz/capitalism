@@ -4059,7 +4059,7 @@ export default {
       minPrice: 'from {price}',
       transit: 'Transit time in ticks: {ticks}',
       exchangeOnly: 'This unit buys only from the exchange, so the seller cannot ship to it. Change the purchase source.',
-      lockedElsewhere: 'This unit is locked to a company that does not offer this item here. Choose another seller or automatic sourcing.',
+      lockedElsewhere: 'This unit is locked to a company that does not publicly offer this item from another city. Choose another seller or automatic sourcing.',
       needMaxPrice: 'Set a maximum price, or the seller cannot ship to this unit.',
     },
     create: {

@@ -21,7 +21,7 @@
         <select v-model="sourceKey" class="form-input">
           <option value="">{{ t('tradeRoutes.create.choose') }}</option>
           <option v-for="s in sources" :key="keyOfSource(s)" :value="keyOfSource(s)">
-            {{ itemLabel(s) }} ({{ s.quantity }}) · {{ s.buildingName }} {{ unitAt(s) }}, {{ s.cityName }} · {{ s.companyName }}
+            {{ itemLabel(s) }} ({{ formatQuantity(s.quantity) }}) · {{ s.buildingName }} {{ unitAt(s) }}, {{ s.cityName }} · {{ s.companyName }}
           </option>
         </select>
       </label>
@@ -120,6 +120,8 @@ const itemLabel = (s: TradeRouteSource) => {
     ? getLocalizedProductName(item, locale.value)
     : getLocalizedResourceName(item, locale.value)
 }
+const formatQuantity = (value: number) =>
+  new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(value)
 const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
 const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
 // A buyer whose minimum quality the goods miss would refuse the route.

@@ -60,7 +60,7 @@ const props = defineProps<{
   selectedCompanyId: string | null
   maxPrice: number | null
   purchaseSource: string | null
-  ownCompanyId: string
+  listedCompanyIds: string[]
 }>()
 const emit = defineEmits<{ select: [companyId: string] }>()
 
@@ -78,7 +78,7 @@ const lockedElsewhere = computed(
     !loading.value &&
     !failed.value &&
     !!props.selectedCompanyId &&
-    props.selectedCompanyId !== props.ownCompanyId &&
+    !props.listedCompanyIds.includes(props.selectedCompanyId) &&
     !selectedIsListed.value,
 )
 

@@ -4048,7 +4048,7 @@ export default {
       minPrice: 'od {price}',
       transit: 'Čas prepravy v tikoch: {ticks}',
       exchangeOnly: 'Táto jednotka nakupuje iba z burzy, takže predajca do nej nemôže posielať. Zmeňte zdroj nákupu.',
-      lockedElsewhere: 'Táto jednotka je uzamknutá na firmu, ktorá tu túto položku neponúka. Vyberte iného predajcu alebo automatický nákup.',
+      lockedElsewhere: 'Táto jednotka je uzamknutá na firmu, ktorá túto položku verejne neponúka z iného mesta. Vyberte iného predajcu alebo automatický nákup.',
       needMaxPrice: 'Nastavte maximálnu cenu, inak predajca nemôže do tejto jednotky posielať.',
     },
     create: {
