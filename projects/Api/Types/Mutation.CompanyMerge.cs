@@ -110,6 +110,10 @@ public sealed partial class Mutation
             }
         }
 
+        await RepointVendorLocksAsync(
+            db, targetCompany.Id, destinationCompany.Id,
+            companies.Where(c => c.PlayerId == userId).Select(c => c.Id).Append(targetCompany.Id).ToList());
+
         // Transfer buildings
         var buildings = await db.Buildings
             .Where(b => b.CompanyId == targetCompany.Id)
@@ -208,6 +212,34 @@ public sealed partial class Mutation
             CashTransferred = transferredBalances,
             BuildingsTransferred = buildingsTransferred,
         };
+    }
+
+    /// <summary>
+    /// A lock naming the absorbed company would find no supplier once it is gone. The merging player's own units follow the
+    /// company into the destination. Other players chose the absorbed company, not its successor, so their lock is dropped.
+    /// </summary>
+    private static async Task RepointVendorLocksAsync(
+        AppDbContext db, Guid absorbedCompanyId, Guid destinationCompanyId, IReadOnlyCollection<Guid> mergingCompanyIds)
+    {
+        var units = await db.BuildingUnits
+            .Include(unit => unit.Building)
+            .Where(unit => unit.VendorLockCompanyId == absorbedCompanyId)
+            .ToListAsync();
+        foreach (var unit in units)
+        {
+            unit.VendorLockCompanyId = mergingCompanyIds.Contains(unit.Building.CompanyId) ? destinationCompanyId : null;
+        }
+
+        var plannedUnits = await db.BuildingConfigurationPlanUnits
+            .Include(unit => unit.BuildingConfigurationPlan).ThenInclude(plan => plan.Building)
+            .Where(unit => unit.VendorLockCompanyId == absorbedCompanyId)
+            .ToListAsync();
+        foreach (var unit in plannedUnits)
+        {
+            unit.VendorLockCompanyId = mergingCompanyIds.Contains(unit.BuildingConfigurationPlan.Building.CompanyId)
+                ? destinationCompanyId
+                : null;
+        }
     }
 
     // ── Additional Company IPO constants ──────────────────────────────────────

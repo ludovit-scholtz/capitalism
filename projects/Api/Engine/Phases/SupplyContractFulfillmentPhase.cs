@@ -279,7 +279,9 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return false;
         }
 
-        if (!context.BuildingsById.TryGetValue(sourceUnit.BuildingId, out var resolvedBuilding))
+        // Once the seller has sold the building, what is in the unit belongs to someone else.
+        if (!context.BuildingsById.TryGetValue(sourceUnit.BuildingId, out var resolvedBuilding)
+            || resolvedBuilding.CompanyId != contract.SellerCompanyId)
         {
             return false;
         }
