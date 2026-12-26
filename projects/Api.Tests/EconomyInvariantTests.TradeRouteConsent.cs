@@ -146,7 +146,7 @@ public sealed partial class EconomyInvariantTests
             db.BuildingUnits.Add(new BuildingUnit
             {
                 Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId,
-                MaxPrice = 1_000m, VendorLockCompanyId = seller.CompanyId, Level = 1,
+                MaxPrice = 1_000m, VendorLockCompanyId = seller.CompanyId, PurchaseSource = "LOCAL", Level = 1,
             });
             db.BankAccounts.Add(NewAccount(buyer.CompanyId, currency, 100_000m));
             db.InterCityTradeRoutes.Add(new InterCityTradeRoute
@@ -169,6 +169,8 @@ public sealed partial class EconomyInvariantTests
         var paid = rows.Single(e => e.Category == LedgerCategory.PurchasingCost);
         var received = rows.Single(e => e.Category == LedgerCategory.Revenue);
         Assert.Equal(-10_000m, paid.Amount);
+        // The delivered goods cost the buyer what was paid for them.
+        Assert.Equal(10_000m, (await after.Inventories.AsNoTracking().SingleAsync(i => i.BuildingUnitId == unitId)).SourcingCostTotal);
         Assert.Equal(currency, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == paid.BankAccountId)).CurrencyCode);
         Assert.Equal(world.CityCurrency, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == received.BankAccountId)).CurrencyCode);
         var forex = 10_000m * 0.99m * await Query.ComputeForexRateAsync(after, currency, world.CityCurrency);

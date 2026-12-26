@@ -352,10 +352,7 @@ public sealed partial class TickProcessor(
             GameConstants.MarketEventMultiplierMin,
             GameConstants.MarketEventMultiplierMax);
 
-        var globalEventTradeRouteMultiplier = Math.Clamp(
-            nonExpiredEvents.Aggregate(1m, (acc, next) => acc * next.TradeRouteMultiplier),
-            GameConstants.MarketEventMultiplierMin,
-            GameConstants.MarketEventMultiplierMax);
+        var globalEventTradeRouteMultiplier = GlobalEventTradeRoutes.Multiplier(nonExpiredEvents, gameState.CurrentTick);
 
         var globalEventRdMultiplier = Math.Clamp(
             nonExpiredEvents.Aggregate(1m, (acc, next) => acc * next.RdMultiplier),

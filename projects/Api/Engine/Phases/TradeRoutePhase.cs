@@ -154,7 +154,11 @@ public sealed class TradeRoutePhase : ITickPhase
             destUnit.Id,
             route.ResourceTypeId,
             route.ProductTypeId);
-        context.AddInventory(destInventory, route.Quantity, route.SourcingCostTotal, route.Quality);
+        // Goods bought from another company cost the buyer what they paid, not what they cost the seller.
+        context.AddInventory(
+            destInventory, route.Quantity,
+            buyer.Id == seller.Id ? route.SourcingCostTotal : route.Quantity * route.PricePerUnit,
+            route.Quality);
 
         // Record inflow history on the destination unit.
         context.RecordUnitResourceHistory(

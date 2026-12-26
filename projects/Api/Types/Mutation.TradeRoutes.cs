@@ -153,7 +153,11 @@ public sealed partial class Mutation
             destBuilding.Latitude, destBuilding.Longitude,
             itemWeight, fuelIndex);
 
-        var totalShippingCost = shippingCostPerUnit * input.Quantity;
+        var gameState = await db.GameStates.FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Game state not found.");
+        var currentTick = gameState.CurrentTick;
+        var totalShippingCost = shippingCostPerUnit * input.Quantity * GlobalEventTradeRoutes.Multiplier(
+            await db.GlobalEvents.AsNoTracking().Where(e => e.IsActive).ToListAsync(cancellationToken), currentTick);
 
         var distanceKm = GlobalExchangeCalculator.ComputeDistanceKm(
             sourceBuilding.Latitude, sourceBuilding.Longitude,
@@ -161,12 +165,18 @@ public sealed partial class Mutation
 
         var transitTicks = TradeRoutePhase.ComputeTransitTicks(distanceKm);
 
-        // ── Load current game tick ────────────────────────────────────────────────
-        var gameState = await db.GameStates.FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException("Game state not found.");
-
-        var currentTick = gameState.CurrentTick;
         var arrivalTick = currentTick + transitTicks;
+
+        // Arrival would find the unit still upgrading and send the goods back.
+        if (await db.BuildingConfigurationPlanUnits.AnyAsync(
+                u => u.BuildingConfigurationPlan.BuildingId == destBuilding.Id
+                    && u.GridX == destUnit.GridX && u.GridY == destUnit.GridY
+                    && u.IsChanged && u.TicksRequired > 0 && u.AppliesAtTick >= arrivalTick,
+                cancellationToken))
+        {
+            return CreateTradeRoutePayload.Fail(
+                "The destination unit is still being upgraded when the goods would arrive.", "DESTINATION_UPGRADING");
+        }
 
         // ── Deduct inventory from source unit ─────────────────────────────────────
         var costRemoved = inventory.SourcingCostTotal > 0m && inventory.Quantity > 0m
