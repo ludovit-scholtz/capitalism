@@ -4272,6 +4272,9 @@ namespace Api.Data.Migrations
                     b.Property<DateTime?>("ActivatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("AwaitingSellerApproval")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("BuyerCompanyId")
                         .HasColumnType("uuid");
 

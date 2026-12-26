@@ -177,6 +177,7 @@ public sealed partial class Mutation
         var buyerPlayerId = await db.Companies.Where(company => company.Id == contract.BuyerCompanyId).Select(company => company.PlayerId).FirstAsync(cancellationToken);
         var actorId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var targetPlayer = actorId == sellerPlayerId ? buyerPlayerId : sellerPlayerId;
+        contract.AwaitingSellerApproval = actorId != sellerPlayerId;
         PlayerNotificationService.Add(
             db,
             targetPlayer,
@@ -210,16 +211,18 @@ public sealed partial class Mutation
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
             ?? throw objectAuthorization.Deny(userId, "supply_contract", id, ObjectAuthorizationService.NotFoundReason);
 
-        var buyerCompany = await db.Companies
+        // The side that did not make the last proposal accepts it.
+        var approverCompanyId = contract.AwaitingSellerApproval ? contract.SellerCompanyId : contract.BuyerCompanyId;
+        var approverCompany = await db.Companies
             .AsNoTracking()
-            .FirstOrDefaultAsync(company => company.Id == contract.BuyerCompanyId, cancellationToken);
-        if (buyerCompany is null || buyerCompany.PlayerId != userId)
+            .FirstOrDefaultAsync(company => company.Id == approverCompanyId, cancellationToken);
+        if (approverCompany is null || approverCompany.PlayerId != userId)
         {
             throw objectAuthorization.Deny(
                 userId,
                 "company",
-                contract.BuyerCompanyId,
-                buyerCompany is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
+                approverCompanyId,
+                approverCompany is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
         if (contract.Status != SupplyContractStatus.Pending)
@@ -230,7 +233,7 @@ public sealed partial class Mutation
         var hasPurchaseUnit = await db.BuildingUnits
             .Include(unit => unit.Building)
             .AnyAsync(unit =>
-                unit.Building.CompanyId == buyerCompany.Id
+                unit.Building.CompanyId == contract.BuyerCompanyId
                 && unit.UnitType == UnitType.Purchase
                 && (contract.ResourceTypeId.HasValue ? unit.ResourceTypeId == contract.ResourceTypeId : unit.ProductTypeId == contract.ProductTypeId),
                 cancellationToken);
@@ -257,15 +260,16 @@ public sealed partial class Mutation
         contract.ActivatedAtUtc = DateTime.UtcNow;
         contract.StartTick = currentTick + 1;
 
-        var sellerCompany = await db.Companies.AsNoTracking().FirstAsync(company => company.Id == contract.SellerCompanyId, cancellationToken);
+        var proposerCompanyId = contract.AwaitingSellerApproval ? contract.BuyerCompanyId : contract.SellerCompanyId;
+        var proposerCompany = await db.Companies.AsNoTracking().FirstAsync(company => company.Id == proposerCompanyId, cancellationToken);
         PlayerNotificationService.Add(
             db,
-            sellerCompany.PlayerId,
+            proposerCompany.PlayerId,
             PlayerNotificationType.SupplyContractAccepted,
             "Supply contract accepted",
-            $"{buyerCompany.Name} accepted your supply contract.",
+            $"{approverCompany.Name} accepted your supply contract.",
             currentTick,
-            contract.SellerCompanyId,
+            proposerCompanyId,
             relatedEntityType: "SUPPLY_CONTRACT",
             relatedEntityId: contract.Id);
 

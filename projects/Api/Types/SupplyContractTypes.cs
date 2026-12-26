@@ -20,6 +20,7 @@ public sealed class SupplyContractCard
     public decimal PenaltyRatePercent { get; set; }
     public string CurrencyCode { get; set; } = "EUR";
     public string Status { get; set; } = string.Empty;
+    public bool AwaitingSellerApproval { get; set; }
     public long CreatedAtTick { get; set; }
     public decimal TotalDeliveredQuantity { get; set; }
     public decimal TotalUndeliveredQuantity { get; set; }

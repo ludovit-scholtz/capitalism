@@ -4492,6 +4492,7 @@ export default {
     active: 'Active contracts',
     history: 'History',
     accept: 'Accept',
+    awaitingOtherSide: 'Waiting for the other side to accept',
     reject: 'Reject',
     cancel: 'Cancel',
     emptyPending: 'No pending offers.',

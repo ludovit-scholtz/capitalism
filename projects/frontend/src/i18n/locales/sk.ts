@@ -4481,6 +4481,7 @@ export default {
     active: 'Aktívne kontrakty',
     history: 'História',
     accept: 'Prijať',
+    awaitingOtherSide: 'Čaká sa na prijatie druhou stranou',
     reject: 'Odmietnuť',
     cancel: 'Zrušiť',
     emptyPending: 'Žiadne čakajúce ponuky.',

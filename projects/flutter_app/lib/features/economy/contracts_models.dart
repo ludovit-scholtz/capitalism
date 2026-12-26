@@ -20,6 +20,7 @@ class SupplyContract {
     required this.penaltyRatePercent,
     required this.currencyCode,
     required this.status,
+    this.awaitingSellerApproval = false,
     required this.totalDeliveredQuantity,
     required this.totalUndeliveredQuantity,
     required this.totalPenaltyAmount,
@@ -41,6 +42,12 @@ class SupplyContract {
 
   /// `PENDING`, `ACTIVE`, `FULFILLED`, `BREACHED`, or `CANCELLED`.
   final String status;
+
+  /// The buyer made the last proposal, so the seller is the one to accept it.
+  final bool awaitingSellerApproval;
+
+  /// The side that did not make the last proposal accepts it.
+  String get approverCompanyId => awaitingSellerApproval ? sellerCompanyId : buyerCompanyId;
   final double totalDeliveredQuantity;
   final double totalUndeliveredQuantity;
   final double totalPenaltyAmount;
@@ -69,6 +76,7 @@ class SupplyContract {
     penaltyRatePercent: (json['penaltyRatePercent'] as num?)?.toDouble() ?? 0,
     currencyCode: (json['currencyCode'] as String?) ?? 'USD',
     status: (json['status'] as String?) ?? 'PENDING',
+    awaitingSellerApproval: (json['awaitingSellerApproval'] as bool?) ?? false,
     totalDeliveredQuantity: (json['totalDeliveredQuantity'] as num?)?.toDouble() ?? 0,
     totalUndeliveredQuantity: (json['totalUndeliveredQuantity'] as num?)?.toDouble() ?? 0,
     totalPenaltyAmount: (json['totalPenaltyAmount'] as num?)?.toDouble() ?? 0,

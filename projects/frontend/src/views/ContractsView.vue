@@ -39,6 +39,12 @@ const canSubmit = computed(() => {
   return !!form.value.sellerCompanyId && !!form.value.buyerCompanyId && !!form.value.sellerBuildingUnitId && hasItem
 })
 
+// The side that did not make the last proposal accepts it.
+function canAccept(contract: SupplyContractCard): boolean {
+  const approverId = contract.awaitingSellerApproval ? contract.sellerCompanyId : contract.buyerCompanyId
+  return myCompanies.value.some((company) => company.id === approverId)
+}
+
 function deliveryBadge(contract: SupplyContractCard): 'ok' | 'warning' | 'error' {
   if (contract.penaltyCount > 0) return 'error'
   if (contract.totalUndeliveredQuantity > 0) return 'warning'
@@ -54,7 +60,7 @@ async function loadData() {
         myContracts(take: 200, skip: 0) {
           id sellerCompanyId sellerCompanyName buyerCompanyId buyerCompanyName sellerBuildingUnitId
           resourceTypeId resourceTypeName productTypeId productTypeName quantityPerTick pricePerUnit
-          durationTicks remainingTicks startTick penaltyRatePercent currencyCode status createdAtTick
+          durationTicks remainingTicks startTick penaltyRatePercent currencyCode status awaitingSellerApproval createdAtTick
           totalDeliveredQuantity totalUndeliveredQuantity totalPenaltyAmount penaltyCount
         }
       }`,
@@ -209,8 +215,9 @@ onMounted(() => {
             <h3 class="font-semibold">{{ contract.resourceTypeName ?? contract.productTypeName }}</h3>
             <p class="text-sm text-muted">{{ contract.sellerCompanyName }} → {{ contract.buyerCompanyName }}</p>
             <p class="text-sm">{{ formatMoney(contract.pricePerUnit, contract.currencyCode, locale) }} / {{ contract.quantityPerTick }}</p>
+            <p v-if="!canAccept(contract)" class="text-sm text-muted">{{ t('contractsPage.awaitingOtherSide') }}</p>
             <div class="mt-2 flex gap-2">
-              <button class="btn btn-primary btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('accept', contract.id)">{{ t('contractsPage.accept') }}</button>
+              <button v-if="canAccept(contract)" class="btn btn-primary btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('accept', contract.id)">{{ t('contractsPage.accept') }}</button>
               <button class="btn btn-danger btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('reject', contract.id)">{{ t('contractsPage.reject') }}</button>
             </div>
           </article>

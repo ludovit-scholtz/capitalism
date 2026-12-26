@@ -6,7 +6,7 @@ const _myContractsQuery = r'''
     myContracts(take: 200, skip: 0) {
       id sellerCompanyId sellerCompanyName buyerCompanyId buyerCompanyName sellerBuildingUnitId
       resourceTypeId resourceTypeName productTypeId productTypeName quantityPerTick pricePerUnit
-      durationTicks remainingTicks startTick penaltyRatePercent currencyCode status createdAtTick
+      durationTicks remainingTicks startTick penaltyRatePercent currencyCode status awaitingSellerApproval createdAtTick
       totalDeliveredQuantity totalUndeliveredQuantity totalPenaltyAmount penaltyCount
     }
   }

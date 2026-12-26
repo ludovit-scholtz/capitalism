@@ -199,13 +199,13 @@ export type MockSupplyContract = {
   penaltyRatePercent: number
   currencyCode: string
   status: 'PENDING' | 'ACTIVE' | 'FULFILLED' | 'BREACHED' | 'CANCELLED'
+  awaitingSellerApproval?: boolean
   createdAtTick: number
   totalDeliveredQuantity: number
   totalUndeliveredQuantity: number
   totalPenaltyAmount: number
   penaltyCount: number
 }
-
 export type MockCompany = {
   id: string
   playerId: string

@@ -272,6 +272,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
             title: 'Pending',
             emptyLabel: 'No pending offers.',
             contracts: pending,
+            myCompanyIds: {for (final company in _myCompanies) company.id},
             actionLoadingIds: _actionLoadingIds,
             onAction: _runAction,
           ),
@@ -302,6 +303,7 @@ class _ContractColumn extends StatelessWidget {
     required this.title,
     required this.emptyLabel,
     required this.contracts,
+    this.myCompanyIds = const {},
     required this.actionLoadingIds,
     required this.onAction,
   });
@@ -309,6 +311,7 @@ class _ContractColumn extends StatelessWidget {
   final String title;
   final String emptyLabel;
   final List<SupplyContract> contracts;
+  final Set<String> myCompanyIds;
   final Set<String> actionLoadingIds;
   final Future<void> Function(String action, String id) onAction;
 
@@ -328,6 +331,7 @@ class _ContractColumn extends StatelessWidget {
               contract: contract,
               status: title,
               busy: actionLoadingIds.contains(contract.id),
+              canAccept: myCompanyIds.contains(contract.approverCompanyId),
               onAction: onAction,
             ),
       ],
@@ -336,11 +340,12 @@ class _ContractColumn extends StatelessWidget {
 }
 
 class _ContractCard extends StatelessWidget {
-  const _ContractCard({super.key, required this.contract, required this.status, required this.busy, required this.onAction});
+  const _ContractCard({super.key, required this.contract, required this.status, required this.busy, required this.canAccept, required this.onAction});
 
   final SupplyContract contract;
   final String status;
   final bool busy;
+  final bool canAccept;
   final Future<void> Function(String action, String id) onAction;
 
   Color _healthColor(BuildContext context) {
@@ -388,14 +393,17 @@ class _ContractCard extends StatelessWidget {
               Text('Penalties: ${contract.totalPenaltyAmount.toStringAsFixed(2)} ${contract.currencyCode}'),
             ],
             const SizedBox(height: 8),
+            if (status == 'Pending' && !canAccept) const Text('Waiting for the other side to accept'),
             if (status == 'Pending')
               Row(
                 children: [
-                  FilledButton(
-                    onPressed: busy ? null : () => onAction('accept', contract.id),
-                    child: const Text('Accept'),
-                  ),
-                  const SizedBox(width: 8),
+                  if (canAccept) ...[
+                    FilledButton(
+                      onPressed: busy ? null : () => onAction('accept', contract.id),
+                      child: const Text('Accept'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   OutlinedButton(
                     onPressed: busy ? null : () => onAction('reject', contract.id),
                     child: const Text('Reject'),

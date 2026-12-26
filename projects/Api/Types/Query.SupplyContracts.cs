@@ -119,6 +119,7 @@ public sealed partial class Query
             PenaltyRatePercent = contract.PenaltyRatePercent,
             CurrencyCode = contract.CurrencyCode,
             Status = contract.Status,
+            AwaitingSellerApproval = contract.AwaitingSellerApproval,
             CreatedAtTick = contract.CreatedAtTick,
             TotalDeliveredQuantity = contract.TotalDeliveredQuantity,
             TotalUndeliveredQuantity = contract.TotalUndeliveredQuantity,

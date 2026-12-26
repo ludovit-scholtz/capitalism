@@ -68,6 +68,8 @@ const _history = SupplyContract(
   penaltyCount: 1,
 );
 
+const _buyer = [ContractCompanyOption(id: 'buyer-1', name: 'Acme Foundry')];
+
 Future<void> _pumpContracts(WidgetTester tester, {required FakeContractsService service}) async {
   // The create-offer form is tall; a larger virtual screen keeps the
   // Pending/Active/History cards and action buttons mounted and hit-testable
@@ -90,7 +92,7 @@ Future<void> _pumpContracts(WidgetTester tester, {required FakeContractsService 
 void main() {
   group('ContractsScreen', () {
     testWidgets('shows pending, active, and history contracts in their columns', (tester) async {
-      final service = FakeContractsService(contracts: [_pending, _active, _history]);
+      final service = FakeContractsService(contracts: [_pending, _active, _history], myCompanies: _buyer);
 
       await _pumpContracts(tester, service: service);
 
@@ -111,13 +113,25 @@ void main() {
     });
 
     testWidgets('accepting a pending contract calls acceptContract and reloads', (tester) async {
-      final service = FakeContractsService(contracts: [_pending]);
+      final service = FakeContractsService(contracts: [_pending], myCompanies: _buyer);
 
       await _pumpContracts(tester, service: service);
       await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
       await tester.pumpAndSettle();
 
       expect(service.acceptedIds, ['contract-1']);
+    });
+
+    testWidgets('the side that made the last proposal cannot accept it', (tester) async {
+      final service = FakeContractsService(
+        contracts: [_pending],
+        myCompanies: const [ContractCompanyOption(id: 'seller-1', name: 'Acme Mining')],
+      );
+
+      await _pumpContracts(tester, service: service);
+
+      expect(find.widgetWithText(FilledButton, 'Accept'), findsNothing);
+      expect(find.text('Waiting for the other side to accept'), findsOneWidget);
     });
 
     testWidgets('rejecting a pending contract calls rejectContract', (tester) async {
