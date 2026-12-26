@@ -4087,7 +4087,7 @@ export default {
       INVALID_DEST_UNIT: 'Cieľ už nie je nákupná jednotka.',
       SAME_CITY: 'Cieľ musí byť v inom meste.',
       INVALID_PRICE: 'Cena nemôže byť záporná.',
-      INVALID_QUANTITY: 'Zadajte množstvo väčšie ako nula.',
+      INVALID_QUANTITY: 'Zadajte množstvo väčšie ako nula, najviac na štyri desatinné miesta.',
       INSUFFICIENT_INVENTORY: 'Predajná jednotka toľko tovaru nemá.',
       BUYER_NOT_ORDERING: 'Kupujúci si to od vás za túto cenu a kvalitu neobjednáva.',
     },

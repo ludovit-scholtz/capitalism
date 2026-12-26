@@ -4103,7 +4103,7 @@ export default {
       INVALID_DEST_UNIT: 'Das Ziel ist keine Einkaufseinheit mehr.',
       SAME_CITY: 'Das Ziel muss in einer anderen Stadt liegen.',
       INVALID_PRICE: 'Der Preis darf nicht negativ sein.',
-      INVALID_QUANTITY: 'Geben Sie eine Menge größer als null ein.',
+      INVALID_QUANTITY: 'Geben Sie eine Menge größer als null mit höchstens vier Nachkommastellen ein.',
       INSUFFICIENT_INVENTORY: 'Die Verkaufseinheit hat nicht so viel Bestand.',
       BUYER_NOT_ORDERING: 'Der Käufer bestellt das bei Ihnen nicht zu diesem Preis und dieser Qualität.',
     },

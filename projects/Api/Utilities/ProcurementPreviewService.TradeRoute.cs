@@ -25,9 +25,12 @@ public static partial class ProcurementPreviewService
             && u.Building.Company.PlayerId != buyerPlayerId
             && u.Building.CityId != buyerCityId
             && !u.Building.IsSuspendedForFunds
+            && u.Building.DestroyedAtUtc == null
             && ((u.ResourceTypeId == resourceId && u.ProductTypeId == productId)
                 || db.Inventories.Any(i => i.BuildingUnitId == u.Id && i.Quantity > 0m
-                    && i.ResourceTypeId == resourceId && i.ProductTypeId == productId)));
+                    && i.ResourceTypeId == resourceId && i.ProductTypeId == productId)
+                || db.InterCityTradeRoutes.Any(r => r.SourceBuildingUnitId == u.Id && r.CompanyId == u.Building.CompanyId
+                    && r.ResourceTypeId == resourceId && r.ProductTypeId == productId)));
         var stock = db.Inventories.Where(i => i.Quantity > 0m && i.ResourceTypeId == resourceId && i.ProductTypeId == productId
             && offering.Any(u => u.Id == i.BuildingUnitId));
 

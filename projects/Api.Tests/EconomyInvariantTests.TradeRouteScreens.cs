@@ -136,6 +136,33 @@ public sealed partial class EconomyInvariantTests
                 },
             });
         Assert.True(route.GetProperty("createTradeRoute").GetProperty("isSuccess").GetBoolean(), route.ToString());
+
+        // With everything under way, the seller is still the seller.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Inventories.RemoveRange(db.Inventories.Where(i => i.BuildingUnitId == seller.SalesUnitId));
+            (await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId)).ResourceTypeId = null;
+            await db.SaveChangesAsync();
+        }
+
+        var emptied = await RunAsync(client, buyer.Token, SellersQuery, item);
+        Assert.Single(emptied.GetProperty("tradeRouteSellers").EnumerateArray().ToList());
+
+        // A demolished building sells and receives nothing.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Buildings.SingleAsync(b => b.Id == seller.Buildings[0])).DestroyedAtUtc = DateTime.UtcNow;
+            (await db.Buildings.SingleAsync(b => b.Id == destinationId)).DestroyedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        var demolished = await RunAsync(client, buyer.Token, "{ myTradeRouteSources { unitId } }");
+        Assert.DoesNotContain(demolished.GetProperty("myTradeRouteSources").EnumerateArray().ToList(),
+            s => s.GetProperty("unitId").GetGuid() == seller.SalesUnitId);
+        var gone = await RunAsync(client, seller.Token, DestinationsQuery, destinations);
+        Assert.DoesNotContain(Destinations(gone), d => d.GetProperty("buildingId").GetGuid() == destinationId);
     }
 
     [Fact]
@@ -215,6 +242,19 @@ public sealed partial class EconomyInvariantTests
             "mutation($input: CreateTradeRouteInput!) { createTradeRoute(input: $input) { isSuccess } }", variables)));
 
         Assert.Single(results, r => r.GetProperty("createTradeRoute").GetProperty("isSuccess").GetBoolean());
+
+        var fine = await RunAsync(client, seller.Token,
+            "mutation($input: CreateTradeRouteInput!) { createTradeRoute(input: $input) { errorCode } }",
+            new
+            {
+                input = new
+                {
+                    companyId = seller.CompanyId, sourceBuildingId = seller.Buildings[0], sourceBuildingUnitId = seller.SalesUnitId,
+                    destinationBuildingId = destinationId, destinationBuildingUnitId = unitId,
+                    resourceTypeId = world.ResourceTypeId, quantity = 0.00005m, pricePerUnit = 0m,
+                },
+            });
+        Assert.NotNull(fine.GetProperty("createTradeRoute").GetProperty("errorCode").GetString());
     }
 
     [Fact]

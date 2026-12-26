@@ -4098,7 +4098,7 @@ export default {
       INVALID_DEST_UNIT: 'The destination is no longer a purchasing unit.',
       SAME_CITY: 'The destination must be in another city.',
       INVALID_PRICE: 'The price cannot be negative.',
-      INVALID_QUANTITY: 'Enter a quantity above zero.',
+      INVALID_QUANTITY: 'Enter a quantity above zero, with at most four decimals.',
       INSUFFICIENT_INVENTORY: 'The sales unit does not hold that much.',
       BUYER_NOT_ORDERING: 'The buyer does not order this from you at this price and quality.',
     },

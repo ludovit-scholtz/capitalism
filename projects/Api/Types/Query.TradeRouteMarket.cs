@@ -46,7 +46,11 @@ public sealed partial class Query
                 // The sales unit editor offers products only, so what a unit holds counts as much as what it is set to.
                 && ((u.ProductTypeId == productTypeId && u.ResourceTypeId == resourceTypeId)
                     || db.Inventories.Any(i => i.BuildingUnitId == u.Id && i.Quantity > 0m
-                        && i.ProductTypeId == productTypeId && i.ResourceTypeId == resourceTypeId))
+                        && i.ProductTypeId == productTypeId && i.ResourceTypeId == resourceTypeId)
+                    // A seller who just shipped the last of its stock is still the seller.
+                    || db.InterCityTradeRoutes.Any(r => r.SourceBuildingUnitId == u.Id && r.CompanyId == u.Building.CompanyId
+                        && r.ProductTypeId == productTypeId && r.ResourceTypeId == resourceTypeId))
+                && u.Building.DestroyedAtUtc == null
                 && u.Building.CityId != destination.CityId
                 && !u.Building.IsSuspendedForFunds
                 && u.Building.Company.PlayerId != userId)
@@ -98,7 +102,8 @@ public sealed partial class Query
                 && i.BuildingUnit != null
                 && i.BuildingUnit.UnitType == UnitType.B2BSales
                 && i.BuildingUnit.Building.Company.PlayerId == userId
-                && !i.BuildingUnit.Building.IsSuspendedForFunds)
+                && !i.BuildingUnit.Building.IsSuspendedForFunds
+                && i.BuildingUnit.Building.DestroyedAtUtc == null)
             .Include(i => i.BuildingUnit!).ThenInclude(u => u.Building).ThenInclude(b => b.City)
             .Include(i => i.BuildingUnit!).ThenInclude(u => u.Building).ThenInclude(b => b.Company)
             .Include(i => i.ProductType)
@@ -162,6 +167,7 @@ public sealed partial class Query
                     || (u.ProductTypeId == null && u.ResourceTypeId == null && u.Building.Company.PlayerId == userId))
                 && u.Building.CityId != sourceCityId
                 && !u.Building.IsSuspendedForFunds
+                && u.Building.DestroyedAtUtc == null
                 && (u.Building.Company.PlayerId == userId
                     || (u.VendorLockCompanyId == sellerCompanyId
                         && u.MaxPrice != null

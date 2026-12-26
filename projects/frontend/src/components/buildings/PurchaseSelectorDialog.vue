@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, watch } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BUILDING_DETAIL_KEY } from '@/composables/useBuildingDetail'
 import AdvancedItemSelector from '@/components/buildings/AdvancedItemSelector.vue'
@@ -53,20 +53,17 @@ function selectCrossCitySeller(companyId: string) {
   sellerPicks.set(unit, pickSeller(unit, companyId, sellerPicks.get(unit), listedCompanyIds.value))
 }
 
-// A seller picked for one item is not kept for another.
-watch(
-  () =>
-    [
-      selectedDraftPurchaseUnit.value,
-      selectedPurchaseSelection.value?.id,
-      selectedDraftPurchaseUnit.value?.vendorLockCompanyId,
-    ] as const,
-  ([unit, itemId], [previousUnit, previousItemId, previousLock]) => {
-    if (!unit || unit !== previousUnit || itemId === previousItemId) return
-    dropSellerPickForItem(unit, sellerPicks.get(unit), previousLock ?? null, listedCompanyIds.value)
-    sellerPicks.delete(unit)
-  },
-)
+/** A seller picked for one item is not kept for another. Only for items chosen here: a pasted layout stays as pasted. */
+function chooseItem(selection: Parameters<typeof applyPurchaseSelection>[0]) {
+  const unit = selectedDraftPurchaseUnit.value
+  if (!unit) return
+  const previousItemId = selectedPurchaseSelection.value?.id
+  const previousLock = unit.vendorLockCompanyId
+  applyPurchaseSelection(selection)
+  if (selection?.id === previousItemId) return
+  dropSellerPickForItem(unit, sellerPicks.get(unit), previousLock, listedCompanyIds.value)
+  sellerPicks.delete(unit)
+}
 
 type TransitEfficiency = 'good' | 'warning' | 'bad' | 'neutral'
 
@@ -120,7 +117,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             :label="t('buildingDetail.config.inputItem')"
             :placeholder="t('buildingDetail.selector.searchPlaceholder')"
             :empty-text="t('buildingDetail.selector.noItems')"
-            @update:model-value="applyPurchaseSelection"
+            @update:model-value="chooseItem"
           />
         </section>
 
