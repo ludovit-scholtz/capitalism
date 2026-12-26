@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BUILDING_DETAIL_KEY } from '@/composables/useBuildingDetail'
 import AdvancedItemSelector from '@/components/buildings/AdvancedItemSelector.vue'
@@ -31,9 +31,6 @@ const sourcingComparisonRows = computed(() =>
 )
 
 const sellerPicks = new WeakMap<object, SellerPick>()
-/** The sellers in other cities last listed for this dialog. */
-const otherCitySellerIds = ref<string[]>([])
-
 /** Companies this player can lock from here; any other lock was chosen among the sellers in other cities. */
 const listedCompanyIds = computed(() => [
   building.value?.companyId ?? '',
@@ -44,7 +41,7 @@ const listedCompanyIds = computed(() => [
 function chooseVendor(companyId: string | null) {
   const unit = selectedDraftPurchaseUnit.value
   if (unit) {
-    undoSellerPick(unit, sellerPicks.get(unit), otherCitySellerIds.value)
+    undoSellerPick(unit, sellerPicks.get(unit), listedCompanyIds.value)
     sellerPicks.delete(unit)
   }
   selectPurchaseVendor(companyId)
@@ -53,7 +50,7 @@ function chooseVendor(companyId: string | null) {
 function selectCrossCitySeller(companyId: string) {
   const unit = selectedDraftPurchaseUnit.value
   if (!unit) return
-  sellerPicks.set(unit, pickSeller(unit, companyId, sellerPicks.get(unit), otherCitySellerIds.value))
+  sellerPicks.set(unit, pickSeller(unit, companyId, sellerPicks.get(unit), listedCompanyIds.value))
 }
 
 // A seller picked for one item is not kept for another.
@@ -66,7 +63,7 @@ watch(
     ] as const,
   ([unit, itemId], [previousUnit, previousItemId, previousLock]) => {
     if (!unit || unit !== previousUnit || itemId === previousItemId) return
-    dropSellerPickForItem(unit, sellerPicks.get(unit), previousLock ?? null, otherCitySellerIds.value)
+    dropSellerPickForItem(unit, sellerPicks.get(unit), previousLock ?? null, listedCompanyIds.value)
     sellerPicks.delete(unit)
   },
 )
@@ -250,7 +247,6 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             :purchase-source="selectedDraftPurchaseUnit.purchaseSource"
             :listed-company-ids="listedCompanyIds"
             @select="selectCrossCitySeller"
-            @listed="otherCitySellerIds = $event"
           />
         </section>
       </div>

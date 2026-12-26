@@ -1890,6 +1890,7 @@ export default {
       blockReason_MAX_PRICE_EXCEEDED: 'Max price exceeded',
       blockReason_MIN_QUALITY_FAILED: 'Min quality not met',
       blockReason_NO_STOCK: 'No qualifying stock',
+      blockReason_AWAITING_TRADE_ROUTE: 'Delivered by trade route',
       blockReason_LOCKED_SOURCE_UNAVAILABLE: 'Locked source unavailable',
       blockReason_INSUFFICIENT_CASH: 'Insufficient cash',
       blockReason_UNKNOWN: 'Unknown reason',

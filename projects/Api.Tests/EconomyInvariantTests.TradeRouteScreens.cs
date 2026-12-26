@@ -87,7 +87,7 @@ public sealed partial class EconomyInvariantTests
                         new
                         {
                             unitType = UnitType.Purchase, gridX = 0, gridY = 0, resourceTypeId = world.ResourceTypeId,
-                            maxPrice = 10m, vendorLockCompanyId = seller.CompanyId, purchaseSource = "OPTIMAL",
+                            maxPrice = 10m, vendorLockCompanyId = seller.CompanyId, purchaseSource = "LOCAL",
                             linkUp = false, linkDown = false, linkLeft = false, linkRight = false,
                             linkUpLeft = false, linkUpRight = false, linkDownLeft = false, linkDownRight = false,
                         },
@@ -102,6 +102,11 @@ public sealed partial class EconomyInvariantTests
         var target = Destinations(after).Single(d => d.GetProperty("buildingId").GetGuid() == destinationId);
         Assert.False(target.GetProperty("isOwn").GetBoolean());
         Assert.Equal(10m, target.GetProperty("maxPrice").GetDecimal());
+
+        var preview = await RunAsync(client, buyer.Token,
+            "query($u: UUID!) { procurementPreview(buildingUnitId: $u) { blockReason } }",
+            new { u = target.GetProperty("unitId").GetGuid() });
+        Assert.Equal("AWAITING_TRADE_ROUTE", preview.GetProperty("procurementPreview").GetProperty("blockReason").GetString());
 
         await SetSuspendedAsync(factory, destinationId, true);
         var suspended = await RunAsync(client, seller.Token, DestinationsQuery, destinations);

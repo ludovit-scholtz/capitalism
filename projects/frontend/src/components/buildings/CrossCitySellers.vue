@@ -62,7 +62,7 @@ const props = defineProps<{
   purchaseSource: string | null
   listedCompanyIds: string[]
 }>()
-const emit = defineEmits<{ select: [companyId: string]; listed: [companyIds: string[]] }>()
+const emit = defineEmits<{ select: [companyId: string] }>()
 
 const { t } = useI18n()
 const sellers = ref<TradeRouteSeller[]>([])
@@ -100,9 +100,7 @@ watch(
           resourceTypeId: itemKind === 'resource' ? itemId : null,
         },
       )
-      if (request !== latest) return
-      sellers.value = data.tradeRouteSellers ?? []
-      emit('listed', sellers.value.map((seller) => seller.companyId))
+      if (request === latest) sellers.value = data.tradeRouteSellers ?? []
     } catch {
       if (request === latest) failed.value = true
     } finally {

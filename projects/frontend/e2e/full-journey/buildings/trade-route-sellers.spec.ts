@@ -13,6 +13,16 @@ const links = {
   linkDownRight: false,
 }
 
+// Unseen tutorial tooltips appear after a moment and would cover the dialog.
+const seenTooltips = ['FIRST_BUILDING_DETAIL_VISIT', 'FIRST_GRID_EDITOR_OPEN', 'TOOLTIP_BUILDING_DETAIL_SHOWN', 'TOOLTIP_DASHBOARD_SHOWN', 'TOOLTIP_GRID_EDITOR_SHOWN'].map((milestone) => ({
+  milestone,
+  isCompleted: true,
+  completedAtUtc: '2026-01-01T00:00:00Z',
+  bountyAwarded: false,
+  bountyAwardedAtUtc: null,
+  bountyPoints: null,
+}))
+
 test('a buyer picks a seller in another city in the purchasing unit', async ({ page }) => {
   const player = makePlayer()
   player.onboardingCompletedAtUtc = '2026-01-01T00:00:00Z'
@@ -53,6 +63,7 @@ test('a buyer picks a seller in another city in the purchasing unit', async ({ p
     ],
   })
   const state = setupMockApi(page, { players: [player] })
+  state.tutorialProgress = seenTooltips
   await mockTradeRouteScreens(page, {
     sellers: [
       {
@@ -135,6 +146,7 @@ test('removing the item after a seller pick gives the unit its earlier source ba
     ],
   })
   const state = setupMockApi(page, { players: [player] })
+  state.tutorialProgress = seenTooltips
   await mockTradeRouteScreens(page, {
     sellers: [
       {
@@ -215,6 +227,7 @@ test('choosing automatic after a saved seller pick does not leave the unit local
     ],
   })
   const state = setupMockApi(page, { players: [player] })
+  state.tutorialProgress = seenTooltips
   await mockTradeRouteScreens(page, {
     sellers: [
       {

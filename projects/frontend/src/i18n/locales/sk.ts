@@ -1890,6 +1890,7 @@ export default {
       blockReason_MAX_PRICE_EXCEEDED: 'Prekročená max. cena',
       blockReason_MIN_QUALITY_FAILED: 'Min. kvalita nie je splnená',
       blockReason_NO_STOCK: 'Žiadne kvalifikujúce zásoby',
+      blockReason_AWAITING_TRADE_ROUTE: 'Dodáva obchodná trasa',
       blockReason_LOCKED_SOURCE_UNAVAILABLE: 'Uzamknutý zdroj nedostupný',
       blockReason_INSUFFICIENT_CASH: 'Nedostatok hotovosti',
       blockReason_UNKNOWN: 'Neznámy dôvod',

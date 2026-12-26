@@ -127,6 +127,8 @@ public static class ProcurementBlockReason
     public const string NoStock = "NO_STOCK";
     public const string LockedSourceUnavailable = "LOCKED_SOURCE_UNAVAILABLE";
     public const string InsufficientCash = "INSUFFICIENT_CASH";
+    /// <summary>Nothing is bought on the tick: the locked seller ships from another city by trade route.</summary>
+    public const string AwaitingTradeRoute = "AWAITING_TRADE_ROUTE";
 }
 
 /// <summary>

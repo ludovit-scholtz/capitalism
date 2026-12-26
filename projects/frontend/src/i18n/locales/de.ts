@@ -1896,6 +1896,7 @@ export default {
       blockReason_MAX_PRICE_EXCEEDED: 'Maximaler Preis überschritten',
       blockReason_MIN_QUALITY_FAILED: 'Mindestqualität nicht erfüllt',
       blockReason_NO_STOCK: 'Kein qualifizierendes Lager',
+      blockReason_AWAITING_TRADE_ROUTE: 'Lieferung per Handelsroute',
       blockReason_LOCKED_SOURCE_UNAVAILABLE: 'Gesperrte Quelle nicht verfügbar',
       blockReason_INSUFFICIENT_CASH: 'Nicht genug Bargeld',
       blockReason_UNKNOWN: 'Unbekannter Grund',

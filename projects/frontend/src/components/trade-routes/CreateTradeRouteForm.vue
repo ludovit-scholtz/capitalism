@@ -123,7 +123,7 @@ const itemLabel = (s: TradeRouteSource) => {
 // Rounded down, so that typing the figure shown never asks for more than the unit holds.
 const formatQuantity = (value: number) =>
   new Intl.NumberFormat(locale.value, { maximumFractionDigits: 4 }).format(
-    Math.floor(value * 10_000) / 10_000,
+    Math.floor(Number((value * 10_000).toFixed(6))) / 10_000,
   )
 const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
 const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
