@@ -277,7 +277,8 @@ public sealed partial class Mutation
                 playerId,
                 PlayerNotificationType.VendorLockCompanyMerged,
                 "Your supplier was merged",
-                $"{absorbed.Name} was merged into another company. Purchasing units locked to it no longer buy; choose a new supplier.",
+                $"{absorbed.Name} was merged into another company. Purchasing units locked to it can no longer buy from it "
+                + "(those that also use the global exchange still buy there); choose a new supplier.",
                 currentTick,
                 severity: PlayerNotificationSeverity.Warning);
         }

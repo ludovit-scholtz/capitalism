@@ -28,7 +28,7 @@ public static class SupplyContractRetirement
                     buyer.PlayerId,
                     PlayerNotificationType.SupplyContractEnded,
                     "Supply contract ended",
-                    $"{seller.Name} no longer has the sales unit that supplied {buyer.Name}, so the contract was cancelled.",
+                    $"{seller.Name} no longer has the sales unit behind its supply contract with {buyer.Name}, so the contract was cancelled.",
                     currentTick,
                     buyer.Id,
                     severity: PlayerNotificationSeverity.Warning,
