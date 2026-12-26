@@ -57,6 +57,7 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
         var nonBankBuildings = buildings.Where(building => building.Type != BuildingType.Bank).ToList();
         var nonBankBuildingIds = nonBankBuildings.Select(building => building.Id).ToHashSet();
 
+        await RefundOffersOnBuildingsAsync(buildings, companyIds, cancellationToken);
         // Before the banks change hands, while every account still shows who of the player's companies owns it.
         await HandOverDepositCashAsync(player.Id, bankBuildings, companyIds, governmentCompanyId, cancellationToken);
         await TransferBanksToGovernmentAsync(bankBuildings, companyIds, governmentCompanyId, cancellationToken);
@@ -79,6 +80,44 @@ public sealed class PlayerAccountPurgeService(AppDbContext db)
             CompaniesRemoved: companies.Count,
             BuildingsDestroyed: nonBankBuildings.Count,
             BanksTransferredToGovernment: bankBuildings.Count);
+    }
+
+    /// <summary>
+    /// Other players' pending offers on the player's buildings are rejected and their money returned: an offer is deleted
+    /// with a destroyed building, and nobody would answer one on a bank the government takes over.
+    /// </summary>
+    private async Task RefundOffersOnBuildingsAsync(
+        IReadOnlyCollection<Building> buildings, IReadOnlySet<Guid> companyIds, CancellationToken cancellationToken)
+    {
+        var names = buildings.ToDictionary(building => building.Id, building => building.Name);
+        var buildingIds = names.Keys.ToList();
+        var offers = await db.BuildingSaleOffers
+            .Where(offer => buildingIds.Contains(offer.BuildingId)
+                && offer.Status == BuildingSaleOfferStatus.Pending
+                && !companyIds.Contains(offer.BuyerCompanyId))
+            .ToListAsync(cancellationToken);
+        if (offers.Count == 0)
+        {
+            return;
+        }
+
+        var currentTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick)
+            .FirstOrDefaultDeterministicAsync(cancellationToken);
+        foreach (var offer in offers)
+        {
+            await Types.Mutation.ReleaseOfferEscrowAsync(db, offer.BuyerCompanyId, offer.EscrowAmount, offer.EscrowCurrencyCode);
+            offer.EscrowAmount = 0m;
+            offer.Status = BuildingSaleOfferStatus.Rejected;
+            offer.ResolvedAtUtc = DateTime.UtcNow;
+            offer.OfferVersion = Guid.NewGuid();
+            PlayerNotificationService.Add(
+                db,
+                offer.BuyerPlayerId,
+                PlayerNotificationType.BuildingOfferRejected,
+                "Offer rejected",
+                $"Your offer for {names[offer.BuildingId]} was cancelled because its owner left the game. Your money was returned.",
+                currentTick);
+        }
     }
 
     /// <summary>
