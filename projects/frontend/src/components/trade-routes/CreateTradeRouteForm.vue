@@ -120,8 +120,11 @@ const itemLabel = (s: TradeRouteSource) => {
     ? getLocalizedProductName(item, locale.value)
     : getLocalizedResourceName(item, locale.value)
 }
+// Rounded down, so that typing the figure shown never asks for more than the unit holds.
 const formatQuantity = (value: number) =>
-  new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(value)
+  new Intl.NumberFormat(locale.value, { maximumFractionDigits: 4 }).format(
+    Math.floor(value * 10_000) / 10_000,
+  )
 const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
 const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
 // A buyer whose minimum quality the goods miss would refuse the route.

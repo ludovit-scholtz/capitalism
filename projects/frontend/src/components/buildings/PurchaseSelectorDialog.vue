@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, inject, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BUILDING_DETAIL_KEY } from '@/composables/useBuildingDetail'
 import AdvancedItemSelector from '@/components/buildings/AdvancedItemSelector.vue'
 import CrossCitySellers from '@/components/buildings/CrossCitySellers.vue'
+import { dropSellerPickForItem, pickSeller, undoSellerPick, type SellerPick } from '@/lib/sellerPick'
 
 const { t } = useI18n()
 const bd = inject(BUILDING_DETAIL_KEY)!
@@ -14,6 +15,7 @@ const {
   purchaseSelectorItems,
   selectedPurchaseSelection,
   purchaseVendorOptions,
+  ownedCompanies,
   sourcingCandidates,
   sourcingCandidatesLoading,
   closePurchaseSelector,
@@ -28,69 +30,43 @@ const sourcingComparisonRows = computed(() =>
   sourcingCandidates.value.filter((candidate) => candidate.deliveredPricePerUnit != null),
 )
 
-type SellerPick = {
-  seller: string
-  source: string | null
-  lockedCityId: string | null
-}
 const sellerPicks = new WeakMap<object, SellerPick>()
+/** The sellers in other cities last listed for this dialog. */
+const otherCitySellerIds = ref<string[]>([])
 
-/** Whether the unit is still as the seller pick left it, so that nothing the player chose since gets undone. */
-function pickStands(unit: { vendorLockCompanyId: string | null; purchaseSource: string | null }, pick: SellerPick) {
-  return unit.vendorLockCompanyId === pick.seller && unit.purchaseSource === 'LOCAL'
-}
-
-function restoreSourcing(unit: { purchaseSource: string | null; lockedCityId: string | null }, pick: SellerPick) {
-  unit.purchaseSource = pick.source
-  unit.lockedCityId = pick.lockedCityId
-}
-
-const isOtherLock = (companyId: string | null) => !!companyId && !listedCompanyIds.value.includes(companyId)
-
-/** Companies the vendor list itself can lock; any other lock was chosen among the sellers in other cities. */
+/** Companies this player can lock from here; any other lock was chosen among the sellers in other cities. */
 const listedCompanyIds = computed(() => [
   building.value?.companyId ?? '',
+  ...ownedCompanies.value.map((company) => company.id),
   ...purchaseVendorOptions.value.map((option) => option.companyId),
 ])
 
-/** Choosing another vendor after a cross-city seller gives the unit its earlier sourcing back. */
 function chooseVendor(companyId: string | null) {
   const unit = selectedDraftPurchaseUnit.value
-  const pick = unit && sellerPicks.get(unit)
-  if (unit && pick && pickStands(unit, pick)) restoreSourcing(unit, pick)
-  // A saved pick has no memory of the earlier source: don't leave the unit on local purchasing without a vendor.
-  else if (unit && companyId === null && isOtherLock(unit.vendorLockCompanyId) && unit.purchaseSource === 'LOCAL') {
-    unit.purchaseSource = 'OPTIMAL'
+  if (unit) {
+    undoSellerPick(unit, sellerPicks.get(unit), otherCitySellerIds.value)
+    sellerPicks.delete(unit)
   }
-  if (unit) sellerPicks.delete(unit)
   selectPurchaseVendor(companyId)
 }
 
-/** The exchange ignores the vendor lock, so only a LOCAL unit keeps its space for the seller's goods. */
 function selectCrossCitySeller(companyId: string) {
   const unit = selectedDraftPurchaseUnit.value
   if (!unit) return
-  const earlier = sellerPicks.get(unit)
-  const original = earlier && pickStands(unit, earlier)
-    ? earlier
-    : { source: unit.purchaseSource, lockedCityId: unit.lockedCityId }
-  sellerPicks.set(unit, { seller: companyId, source: original.source, lockedCityId: original.lockedCityId })
-  selectPurchaseVendor(companyId)
-  unit.purchaseSource = 'LOCAL'
-  unit.lockedCityId = null
+  sellerPicks.set(unit, pickSeller(unit, companyId, sellerPicks.get(unit), otherCitySellerIds.value))
 }
 
 // A seller picked for one item is not kept for another.
 watch(
-  () => [selectedDraftPurchaseUnit.value, selectedPurchaseSelection.value?.id] as const,
-  ([unit, itemId], [previousUnit, previousItemId]) => {
+  () =>
+    [
+      selectedDraftPurchaseUnit.value,
+      selectedPurchaseSelection.value?.id,
+      selectedDraftPurchaseUnit.value?.vendorLockCompanyId,
+    ] as const,
+  ([unit, itemId], [previousUnit, previousItemId, previousLock]) => {
     if (!unit || unit !== previousUnit || itemId === previousItemId) return
-    const pick = sellerPicks.get(unit)
-    if (!pick || unit.purchaseSource !== 'LOCAL') return
-    // Removing the item has already cleared the lock.
-    if (unit.vendorLockCompanyId !== pick.seller && unit.vendorLockCompanyId !== null) return
-    unit.vendorLockCompanyId = null
-    restoreSourcing(unit, pick)
+    dropSellerPickForItem(unit, sellerPicks.get(unit), previousLock ?? null, otherCitySellerIds.value)
     sellerPicks.delete(unit)
   },
 )
@@ -274,6 +250,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             :purchase-source="selectedDraftPurchaseUnit.purchaseSource"
             :listed-company-ids="listedCompanyIds"
             @select="selectCrossCitySeller"
+            @listed="otherCitySellerIds = $event"
           />
         </section>
       </div>
