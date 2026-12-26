@@ -28,11 +28,24 @@ const sourcingComparisonRows = computed(() =>
   sourcingCandidates.value.filter((candidate) => candidate.deliveredPricePerUnit != null),
 )
 
+const sourceBeforeSeller = new WeakMap<object, string | null>()
+
+/** Choosing another vendor after a cross-city seller gives the unit its earlier purchase source back. */
+function chooseVendor(companyId: string | null) {
+  const unit = selectedDraftPurchaseUnit.value
+  if (unit && sourceBeforeSeller.has(unit)) {
+    unit.purchaseSource = sourceBeforeSeller.get(unit) ?? null
+    sourceBeforeSeller.delete(unit)
+  }
+  selectPurchaseVendor(companyId)
+}
+
 /** The exchange ignores the vendor lock, so only a LOCAL unit keeps its space for the seller's goods. */
 function selectCrossCitySeller(companyId: string) {
-  selectPurchaseVendor(companyId)
   const unit = selectedDraftPurchaseUnit.value
   if (!unit) return
+  if (!sourceBeforeSeller.has(unit)) sourceBeforeSeller.set(unit, unit.purchaseSource)
+  selectPurchaseVendor(companyId)
   unit.purchaseSource = 'LOCAL'
   unit.lockedCityId = null
 }
@@ -101,7 +114,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             type="button"
             class="purchase-vendor-card mt-3 grid w-full gap-0.5 rounded-xl border border-divider bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
             :class="{ selected: selectedDraftPurchaseUnit?.vendorLockCompanyId == null, 'border-primary bg-primary/10': selectedDraftPurchaseUnit?.vendorLockCompanyId == null }"
-            @click="selectPurchaseVendor(null)"
+            @click="chooseVendor(null)"
           >
             <strong>{{ t('buildingDetail.purchaseSelector.vendorAutoTitle') }}</strong>
             <span class="text-sm text-muted">{{ t('buildingDetail.purchaseSelector.vendorAuto') }}</span>
@@ -114,7 +127,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
               selected: selectedDraftPurchaseUnit?.vendorLockCompanyId === building?.companyId,
               'border-primary bg-primary/10': selectedDraftPurchaseUnit?.vendorLockCompanyId === building?.companyId,
             }"
-            @click="selectPurchaseVendor(building!.companyId)"
+            @click="chooseVendor(building!.companyId)"
           >
             <strong>{{ t('buildingDetail.purchaseSelector.vendorOwnCompany') }}</strong>
             <span class="text-sm text-muted">{{ t('buildingDetail.purchaseSelector.vendorOwnCompanyHelp') }}</span>
@@ -130,7 +143,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
                 selected: selectedDraftPurchaseUnit?.vendorLockCompanyId === option.companyId,
                 'border-primary bg-primary/10': selectedDraftPurchaseUnit?.vendorLockCompanyId === option.companyId,
               }"
-              @click="selectPurchaseVendor(option.companyId)"
+              @click="chooseVendor(option.companyId)"
             >
               <strong>{{ option.companyName }}</strong>
               <span class="text-sm text-muted">{{ option.buildingName }}</span>

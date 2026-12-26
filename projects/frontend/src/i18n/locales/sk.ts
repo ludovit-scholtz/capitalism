@@ -4042,7 +4042,7 @@ export default {
     subtitle: 'Posielajte tovar zo svojich predajných jednotiek do nákupných jednotiek v iných mestách.',
     sellers: {
       title: 'Predajcovia v iných mestách',
-      help: 'Uzamknite predajcu a objednajte z iného mesta. Tovar pošle obchodnou trasou. Výberom sa zdroj nákupu nastaví na lokálny, takže jednotka berie tovar iba od neho. Objednávku zadáte uložením konfigurácie.',
+      help: 'Uzamknite predajcu a objednajte z iného mesta. Tovar pošle obchodnou trasou. Výberom sa zdroj nákupu nastaví na lokálny, takže jednotka berie tovar iba od neho. Objednávku zadáte uložením konfigurácie. Voľba platí pre všetky budovy predajcu.',
       empty: 'Túto položku verejne neponúka žiadny predajca v inom meste.',
       loadFailed: 'Predajcov sa nepodarilo načítať.',
       minPrice: 'od {price}',
@@ -4056,6 +4056,7 @@ export default {
       source: 'Tovar na odoslanie',
       destination: 'Cieľ',
       choose: 'Vyberte…',
+      unitAt: 'jednotka {column}/{row}',
       noDestinations: 'Túto položku neberie žiadny cieľ. Kupujúci v inom meste musí uzamknúť vašu firmu v nákupnej jednotke nastavenej na túto položku.',
       buyerLimits: 'Kupujúci platí najviac {price} za kus a vyžaduje kvalitu aspoň {quality} %.',
       price: 'Cena za kus ({currency})',

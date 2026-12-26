@@ -184,6 +184,8 @@ const source = {
   cityName: 'Bratislava',
   currencyCode: 'EUR',
   unitId: 'u-sales',
+  gridX: 0,
+  gridY: 0,
   productTypeId: null,
   resourceTypeId: 'res-wood',
   itemName: 'Wood',
@@ -194,6 +196,8 @@ const source = {
 const destination = {
   buildingId: 'b-prague',
   unitId: 'u-purchase',
+  gridX: 1,
+  gridY: 0,
   buildingName: 'Prague Factory',
   companyName: 'Buyer Co',
   cityName: 'Prague',

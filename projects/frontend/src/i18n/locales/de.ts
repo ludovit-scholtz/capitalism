@@ -4058,7 +4058,7 @@ export default {
     subtitle: 'Versenden Sie Waren aus Ihren Verkaufseinheiten an Einkaufseinheiten in anderen Städten.',
     sellers: {
       title: 'Anbieter in anderen Städten',
-      help: 'Binden Sie einen Anbieter, um aus einer anderen Stadt zu bestellen. Er liefert per Handelsroute. Die Auswahl stellt die Einkaufsquelle auf lokal, sodass die Einheit nur seine Ware annimmt. Speichern Sie die Konfiguration, um zu bestellen.',
+      help: 'Binden Sie einen Anbieter, um aus einer anderen Stadt zu bestellen. Er liefert per Handelsroute. Die Auswahl stellt die Einkaufsquelle auf lokal, sodass die Einheit nur seine Ware annimmt. Speichern Sie die Konfiguration, um zu bestellen. Die Wahl gilt für alle Gebäude des Anbieters.',
       empty: 'Kein Anbieter in einer anderen Stadt bietet diesen Artikel öffentlich an.',
       loadFailed: 'Anbieter konnten nicht geladen werden.',
       minPrice: 'ab {price}',
@@ -4072,6 +4072,7 @@ export default {
       source: 'Zu versendende Ware',
       destination: 'Ziel',
       choose: 'Auswählen…',
+      unitAt: 'Einheit {column}/{row}',
       noDestinations: 'Kein Ziel nimmt diesen Artikel an. Ein Käufer in einer anderen Stadt muss Ihr Unternehmen in einer dafür eingestellten Einkaufseinheit binden.',
       buyerLimits: 'Der Käufer zahlt höchstens {price} pro Stück und verlangt mindestens {quality} % Qualität.',
       price: 'Preis pro Stück ({currency})',

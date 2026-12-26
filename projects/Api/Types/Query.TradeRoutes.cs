@@ -116,7 +116,8 @@ public sealed partial class Query
         => GetMyTradeRoutes(companyId, db, httpContextAccessor, objectAuthorization);
 
     /// <summary>
-    /// Estimates the shipping cost and transit time for a prospective trade route.
+    /// Estimates the shipping cost and transit time for a prospective trade route. Any signed-in player may ask about
+    /// any two buildings: the answer follows from their places on the public city maps.
     /// </summary>
     [Authorize]
     public async Task<TradeRouteEstimate> EstimateTradeRoute(

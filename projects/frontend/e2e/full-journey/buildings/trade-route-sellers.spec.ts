@@ -63,6 +63,8 @@ test('a buyer picks a seller in another city in the purchasing unit', async ({ p
         cityName: 'Prague',
         currencyCode: 'CZK',
         minPrice: 200,
+        minPriceInDestinationCurrency: 8,
+        destinationCurrencyCode: 'EUR',
         transitTicks: 2,
       },
     ],
@@ -82,8 +84,13 @@ test('a buyer picks a seller in another city in the purchasing unit', async ({ p
   const seller = dialog.getByRole('button', { name: /Far Timber/ })
   await seller.click()
 
+  await expect(seller).toContainText('≈')
   await expect(seller).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByRole('alert')).toContainText('Set a maximum price')
+  // Choosing automatic sourcing again gives the unit its earlier source back.
+  await dialog.getByRole('button', { name: /Auto-select best source/ }).click()
+  await expect(seller).toHaveAttribute('aria-pressed', 'false')
+  await seller.click()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText('Locked to another company').first()).toBeVisible()
 })

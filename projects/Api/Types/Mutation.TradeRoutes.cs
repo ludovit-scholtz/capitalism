@@ -32,6 +32,9 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // One route at a time: two requests reading the same stock would ship it twice.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
+
         var player = await db.Players
             .FirstOrDefaultAsync(p => p.Id == httpContextAccessor.HttpContext!.User.GetRequiredUserId(), cancellationToken)
             ?? throw new InvalidOperationException("Player not found.");
@@ -78,9 +81,6 @@ public sealed partial class Mutation
         if (sourceBuilding.CityId == destBuilding.CityId)
             return CreateTradeRoutePayload.Fail("Source and destination must be in different cities.", "SAME_CITY");
 
-        if (destBuilding.IsSuspendedForFunds)
-            return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
-
         var destUnit = destBuilding.Units.FirstOrDefault(u => u.Id == input.DestinationBuildingUnitId);
         if (destUnit is null || destUnit.UnitType != UnitType.Purchase)
             return CreateTradeRoutePayload.Fail("Destination unit is not a valid purchase unit.", "INVALID_DEST_UNIT");
@@ -121,6 +121,10 @@ public sealed partial class Mutation
             return CreateTradeRoutePayload.Fail(
                 "The buyer's purchasing unit must order this item from you, with a maximum price at or above the route price.", "BUYER_NOT_ORDERING");
         }
+
+        // After the buyer's consent, so that only an invited seller learns of the suspension.
+        if (destBuilding.IsSuspendedForFunds)
+            return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
 
         // ── Compute shipping cost ─────────────────────────────────────────────────
         var resourceTypesById = await db.ResourceTypes

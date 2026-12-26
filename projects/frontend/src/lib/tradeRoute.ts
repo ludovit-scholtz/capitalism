@@ -3,7 +3,7 @@
 export const TRADE_ROUTE_SOURCES_QUERY = `
   query MyTradeRouteSources {
     myTradeRouteSources {
-      companyId companyName buildingId buildingName cityName currencyCode unitId
+      companyId companyName buildingId buildingName cityName currencyCode unitId gridX gridY
       productTypeId resourceTypeId itemName quantity quality
     }
   }
@@ -16,7 +16,7 @@ export const TRADE_ROUTE_DESTINATIONS_QUERY = `
       productTypeId: $productTypeId
       resourceTypeId: $resourceTypeId
     ) {
-      buildingId unitId buildingName companyName cityName currencyCode isOwn maxPrice minQuality
+      buildingId unitId gridX gridY buildingName companyName cityName currencyCode isOwn maxPrice minQuality
     }
   }
 `
@@ -54,7 +54,7 @@ export const TRADE_ROUTE_SELLERS_QUERY = `
       productTypeId: $productTypeId
       resourceTypeId: $resourceTypeId
     ) {
-      companyId companyName buildingId buildingName cityName currencyCode minPrice transitTicks
+      companyId companyName buildingId buildingName cityName currencyCode minPrice minPriceInDestinationCurrency destinationCurrencyCode transitTicks
     }
   }
 `
@@ -67,6 +67,8 @@ export interface TradeRouteSource {
   cityName: string
   currencyCode: string
   unitId: string
+  gridX: number
+  gridY: number
   productTypeId: string | null
   resourceTypeId: string | null
   itemName: string
@@ -77,6 +79,8 @@ export interface TradeRouteSource {
 export interface TradeRouteDestination {
   buildingId: string
   unitId: string
+  gridX: number
+  gridY: number
   buildingName: string
   companyName: string
   cityName: string
@@ -94,6 +98,8 @@ export interface TradeRouteSeller {
   cityName: string
   currencyCode: string
   minPrice: number | null
+  minPriceInDestinationCurrency: number | null
+  destinationCurrencyCode: string
   transitTicks: number
 }
 

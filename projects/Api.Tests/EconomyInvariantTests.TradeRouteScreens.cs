@@ -39,7 +39,7 @@ public sealed partial class EconomyInvariantTests
                 Latitude = abroad.Latitude, Longitude = abroad.Longitude, BuiltAtUtc = DateTime.UtcNow,
             });
             var salesUnit = await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId);
-            (salesUnit.ResourceTypeId, salesUnit.ProductTypeId) = (world.ResourceTypeId, null);
+            (salesUnit.ResourceTypeId, salesUnit.ProductTypeId) = (null, null);
             (salesUnit.SaleVisibility, salesUnit.MinPrice) = ("COMPANY", 7m);
             await db.SaveChangesAsync();
         }
@@ -152,6 +152,59 @@ public sealed partial class EconomyInvariantTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         (await db.Buildings.SingleAsync(b => b.Id == buildingId)).IsSuspendedForFunds = suspended;
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task TwoRoutesForTheSameStock_ShipItOnce()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 942);
+        var seller = world.Players[0];
+        var (destinationId, unitId) = (Guid.NewGuid(), Guid.NewGuid());
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var home = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == seller.Buildings[0]);
+            var abroad = await db.Cities.OrderBy(c => c.Name).FirstAsync(c => c.Id != home.CityId);
+            db.Buildings.Add(new Building
+            {
+                Id = destinationId, CompanyId = seller.CompanyId, CityId = abroad.Id, Type = BuildingType.Factory, Name = "Own abroad",
+                Latitude = abroad.Latitude, Longitude = abroad.Longitude, BuiltAtUtc = DateTime.UtcNow,
+            });
+            db.BuildingUnits.Add(new BuildingUnit
+            {
+                Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId, Level = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var variables = new
+        {
+            input = new
+            {
+                companyId = seller.CompanyId, sourceBuildingId = seller.Buildings[0], sourceBuildingUnitId = seller.SalesUnitId,
+                destinationBuildingId = destinationId, destinationBuildingUnitId = unitId,
+                resourceTypeId = world.ResourceTypeId, quantity = 2000m, pricePerUnit = 0m,
+            },
+        };
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => RunAsync(client, seller.Token,
+            "mutation($input: CreateTradeRouteInput!) { createTradeRoute(input: $input) { isSuccess } }", variables)));
+
+        Assert.Single(results, r => r.GetProperty("createTradeRoute").GetProperty("isSuccess").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ARouteEstimate_NeedsSignIn()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var id = Guid.NewGuid();
+
+        var anonymous = await TestHelpers.ExecuteGraphQlAsync(
+            client, "query($a: UUID!) { estimateTradeRoute(sourceBuildingId: $a, destinationBuildingId: $a, quantity: 1) { transitTicks } }", new { a = id });
+
+        Assert.Contains("not authorized", anonymous.GetProperty("errors").GetRawText());
     }
 
     private static List<JsonElement> Destinations(JsonElement data)

@@ -22,7 +22,13 @@
         <span class="text-sm text-muted">{{ seller.buildingName }}, {{ seller.cityName }}</span>
         <span class="text-xs text-muted">
           <template v-if="seller.minPrice != null">
-            {{ t('tradeRoutes.sellers.minPrice', { price: formatRouteMoney(seller.minPrice, seller.currencyCode) }) }} ·
+            {{ t('tradeRoutes.sellers.minPrice', { price: formatRouteMoney(seller.minPrice, seller.currencyCode) }) }}
+            <template
+              v-if="seller.minPriceInDestinationCurrency != null && seller.currencyCode !== seller.destinationCurrencyCode"
+            >
+              (≈ {{ formatRouteMoney(seller.minPriceInDestinationCurrency, seller.destinationCurrencyCode) }})
+            </template>
+            ·
           </template>
           {{ t('tradeRoutes.sellers.transit', { ticks: seller.transitTicks }) }}
         </span>

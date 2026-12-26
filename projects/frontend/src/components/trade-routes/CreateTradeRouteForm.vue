@@ -14,7 +14,7 @@
         <select v-model="sourceKey" class="form-input">
           <option value="">{{ t('tradeRoutes.create.choose') }}</option>
           <option v-for="s in sources" :key="keyOfSource(s)" :value="keyOfSource(s)">
-            {{ s.itemName }} ({{ s.quantity }}) · {{ s.buildingName }}, {{ s.cityName }} · {{ s.companyName }}
+            {{ s.itemName }} ({{ s.quantity }}) · {{ s.buildingName }} {{ unitAt(s) }}, {{ s.cityName }} · {{ s.companyName }}
           </option>
         </select>
       </label>
@@ -24,7 +24,10 @@
         <select v-model="destinationUnitId" class="form-input">
           <option value="">{{ t('tradeRoutes.create.choose') }}</option>
           <option v-for="d in destinations" :key="d.unitId" :value="d.unitId">
-            {{ d.buildingName }}, {{ d.cityName }} · {{ d.companyName }}
+            {{ d.buildingName }} {{ unitAt(d) }}, {{ d.cityName }} · {{ d.companyName }}
+            <template v-if="d.maxPrice != null">
+              · ≤ {{ formatRouteMoney(d.maxPrice, d.currencyCode) }}
+            </template>
           </option>
         </select>
       </label>
@@ -98,6 +101,8 @@ const errorMessage = ref('')
 const created = ref(false)
 const saving = ref(false)
 
+const unitAt = (unit: { gridX: number; gridY: number }) =>
+  t('tradeRoutes.create.unitAt', { column: unit.gridX + 1, row: unit.gridY + 1 })
 const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
 const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
 const destination = computed(
@@ -114,6 +119,7 @@ const canSubmit = computed(
 )
 
 async function loadSources() {
+  loadFailed.value = false
   try {
     const data = await gqlRequest<{ myTradeRouteSources: TradeRouteSource[] }>(
       TRADE_ROUTE_SOURCES_QUERY,

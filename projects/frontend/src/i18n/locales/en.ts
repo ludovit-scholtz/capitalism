@@ -4053,7 +4053,7 @@ export default {
     subtitle: 'Ship goods from your sales units to purchasing units in other cities.',
     sellers: {
       title: 'Sellers in other cities',
-      help: 'Lock a seller to order from another city. They send the goods by trade route. Picking one sets the purchase source to local, so the unit takes goods only from them. Save the configuration to place the order.',
+      help: 'Lock a seller to order from another city. They send the goods by trade route. Picking one sets the purchase source to local, so the unit takes goods only from them. Save the configuration to place the order. The choice covers all of the seller\'s buildings.',
       empty: 'No seller in another city offers this item publicly.',
       loadFailed: 'Could not load sellers.',
       minPrice: 'from {price}',
@@ -4067,6 +4067,7 @@ export default {
       source: 'Goods to ship',
       destination: 'Destination',
       choose: 'Choose…',
+      unitAt: 'unit {column}/{row}',
       noDestinations: 'No destination takes this item. A buyer in another city has to lock your company in a purchasing unit set to it.',
       buyerLimits: 'The buyer pays up to {price} a unit and needs quality of at least {quality}%.',
       price: 'Price per unit ({currency})',

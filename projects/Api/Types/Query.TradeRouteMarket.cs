@@ -43,8 +43,10 @@ public sealed partial class Query
         var units = await db.BuildingUnits.AsNoTracking()
             .Where(u => u.UnitType == UnitType.B2BSales
                 && u.SaleVisibility == "PUBLIC"
-                && u.ProductTypeId == productTypeId
-                && u.ResourceTypeId == resourceTypeId
+                // The sales unit editor offers products only, so what a unit holds counts as much as what it is set to.
+                && ((u.ProductTypeId == productTypeId && u.ResourceTypeId == resourceTypeId)
+                    || db.Inventories.Any(i => i.BuildingUnitId == u.Id && i.Quantity > 0m
+                        && i.ProductTypeId == productTypeId && i.ResourceTypeId == resourceTypeId))
                 && u.Building.CityId != destination.CityId
                 && !u.Building.IsSuspendedForFunds
                 && u.Building.Company.PlayerId != userId)
@@ -54,6 +56,10 @@ public sealed partial class Query
             .ThenBy(u => u.Building.Name)
             .ThenBy(u => u.Id)
             .ToListAsync();
+
+        var currency = destination.City?.CurrencyCode ?? "EUR";
+        var rates = await FxRateHelper.BuildEurRatesLookupAsync(
+            db, units.Select(u => u.Building.City?.CurrencyCode ?? "EUR").Append(currency));
 
         // One offer per building, at its lowest price.
         return units
@@ -67,6 +73,10 @@ public sealed partial class Query
                 u.Building.City?.Name ?? string.Empty,
                 u.Building.City?.CurrencyCode ?? "EUR",
                 u.MinPrice,
+                u.MinPrice is { } price
+                    ? Math.Round(FxRateHelper.ConvertAmount(price, u.Building.City?.CurrencyCode ?? "EUR", currency, rates), 2)
+                    : null,
+                currency,
                 TradeRoutePhase.ComputeTransitTicks(GlobalExchangeCalculator.ComputeDistanceKm(
                     u.Building.Latitude, u.Building.Longitude, destination.Latitude, destination.Longitude))))
             .ToList();
@@ -100,6 +110,8 @@ public sealed partial class Query
                 i.BuildingUnit.Building.City?.Name ?? string.Empty,
                 i.BuildingUnit.Building.City?.CurrencyCode ?? "EUR",
                 i.BuildingUnit.Id,
+                i.BuildingUnit.GridX,
+                i.BuildingUnit.GridY,
                 i.ProductTypeId,
                 i.ResourceTypeId,
                 i.ProductType?.Name ?? i.ResourceType?.Name ?? string.Empty,
@@ -162,6 +174,8 @@ public sealed partial class Query
                 return new TradeRouteDestination(
                     u.BuildingId,
                     u.Id,
+                    u.GridX,
+                    u.GridY,
                     u.Building.Name,
                     u.Building.Company.Name,
                     u.Building.City?.Name ?? string.Empty,
@@ -182,6 +196,8 @@ public record TradeRouteSeller(
     string CityName,
     string CurrencyCode,
     decimal? MinPrice,
+    decimal? MinPriceInDestinationCurrency,
+    string DestinationCurrencyCode,
     long TransitTicks);
 
 public record TradeRouteSource(
@@ -192,6 +208,8 @@ public record TradeRouteSource(
     string CityName,
     string CurrencyCode,
     Guid UnitId,
+    int GridX,
+    int GridY,
     Guid? ProductTypeId,
     Guid? ResourceTypeId,
     string ItemName,
@@ -202,6 +220,8 @@ public record TradeRouteSource(
 public record TradeRouteDestination(
     Guid BuildingId,
     Guid UnitId,
+    int GridX,
+    int GridY,
     string BuildingName,
     string CompanyName,
     string CityName,
