@@ -23,14 +23,26 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             .OrderBy(contract => contract.StartTick).ThenBy(contract => contract.Id)
             .ToListAsync();
 
+        // Read once: contracts waiting for money pile up, and each would otherwise ask on every tick.
+        var toldSince = context.CurrentTick - UnpaidReminderTicks;
+        var toldLately = activeContracts.Count == 0
+            ? []
+            : (await context.Db.PlayerNotifications.AsNoTracking()
+                    .Where(notification => notification.Type == PlayerNotificationType.SupplyContractUnpaid
+                        && notification.CreatedAtTick > toldSince)
+                    .Select(notification => new { notification.RelatedEntityId, notification.PlayerId })
+                    .ToListAsync())
+                .Select(notification => (notification.RelatedEntityId, notification.PlayerId))
+                .ToHashSet();
+
         // An earlier phase can have ended one without it being saved yet.
         foreach (var contract in activeContracts.Where(contract => contract.Status == SupplyContractStatus.Active))
         {
-            await ProcessContractAsync(context, contract);
+            await ProcessContractAsync(context, contract, toldLately);
         }
     }
 
-    private static async Task ProcessContractAsync(TickContext context, SupplyContract contract)
+    private static async Task ProcessContractAsync(TickContext context, SupplyContract contract, HashSet<(Guid?, Guid)> toldLately)
     {
         if (!context.CompaniesById.TryGetValue(contract.SellerCompanyId, out var sellerCompany)
             || !context.CompaniesById.TryGetValue(contract.BuyerCompanyId, out var buyerCompany))
@@ -54,7 +66,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         var cost = decimal.Round(contract.QuantityPerTick * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero);
         if (cost > 0m && CompanyBankingService.GetAvailableBalance(buyerAccounts) < cost)
         {
-            await NotifyUnpaidAsync(context, contract, sellerCompany, buyerCompany);
+            NotifyUnpaid(context, contract, sellerCompany, buyerCompany, toldLately);
             return;
         }
 
@@ -299,15 +311,12 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
     private const long UnpaidReminderTicks = 24;
 
     /// <summary>Tells each side that money is short, at most once in <see cref="UnpaidReminderTicks"/>.</summary>
-    private static async Task NotifyUnpaidAsync(TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany)
+    private static void NotifyUnpaid(
+        TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany, HashSet<(Guid?, Guid)> toldLately)
     {
         foreach (var company in new[] { sellerCompany, buyerCompany }.DistinctBy(company => company.PlayerId))
         {
-            var toldLately = await context.Db.PlayerNotifications.AnyAsync(notification =>
-                notification.PlayerId == company.PlayerId && notification.RelatedEntityId == contract.Id
-                && notification.Type == PlayerNotificationType.SupplyContractUnpaid
-                && notification.CreatedAtTick > context.CurrentTick - UnpaidReminderTicks);
-            if (toldLately)
+            if (toldLately.Contains((contract.Id, company.PlayerId)))
             {
                 continue;
             }
