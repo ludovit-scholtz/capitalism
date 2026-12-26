@@ -94,3 +94,82 @@ test('a buyer picks a seller in another city in the purchasing unit', async ({ p
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText('Locked to another company').first()).toBeVisible()
 })
+
+test('removing the item after a seller pick gives the unit its earlier source back', async ({ page }) => {
+  const player = makePlayer()
+  player.onboardingCompletedAtUtc = '2026-01-01T00:00:00Z'
+  player.companies.push({
+    id: 'company-buyer',
+    playerId: player.id,
+    name: 'Buyer Co',
+    cash: 500000,
+    foundedAtUtc: '2026-01-01T00:00:00Z',
+    buildings: [
+      {
+        id: 'building-buyer',
+        companyId: 'company-buyer',
+        cityId: 'city-ba',
+        type: 'FACTORY',
+        name: 'Buyer Factory',
+        latitude: 48.15,
+        longitude: 17.11,
+        level: 1,
+        powerConsumption: 2,
+        isForSale: false,
+        builtAtUtc: '2026-01-01T00:00:00Z',
+        pendingConfiguration: null,
+        units: [
+          {
+            id: 'buyer-purchase',
+            buildingId: 'building-buyer',
+            unitType: 'PURCHASE',
+            gridX: 0,
+            gridY: 0,
+            level: 1,
+            ...links,
+            resourceTypeId: 'res-wood',
+            purchaseSource: 'EXCHANGE',
+          },
+        ],
+      },
+    ],
+  })
+  const state = setupMockApi(page, { players: [player] })
+  await mockTradeRouteScreens(page, {
+    sellers: [
+      {
+        companyId: 'company-far',
+        companyName: 'Far Timber',
+        buildingId: 'building-far',
+        buildingName: 'Far Sawmill',
+        cityName: 'Prague',
+        currencyCode: 'CZK',
+        minPrice: 200,
+        minPriceInDestinationCurrency: 8,
+        destinationCurrencyCode: 'EUR',
+        transitTicks: 2,
+      },
+    ],
+  })
+  await loginAs(page, state, player)
+  await page.goto('/building/building-buyer')
+  await page.getByRole('button', { name: 'Edit Building' }).click()
+  await page
+    .locator('.grid-section')
+    .filter({ has: page.getByRole('heading', { name: 'Planned Upgrade' }) })
+    .locator('.unit-row .grid-cell')
+    .first()
+    .click()
+  await page.getByRole('button', { name: /product and vendor/i }).click()
+  const dialog = page.getByRole('dialog', { name: 'Choose product and vendor' })
+
+  const stored = page.waitForRequest((request) => (request.postData() ?? '').includes('storeBuildingConfiguration('))
+
+  await dialog.getByRole('button', { name: /Far Timber/ }).click()
+  await dialog.getByRole('button', { name: '×' }).click()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Store Upgrade' }).click()
+
+  const units = (await stored).postDataJSON().variables.input.units
+  expect(units[0]).toMatchObject({ purchaseSource: 'EXCHANGE', vendorLockCompanyId: null })
+})

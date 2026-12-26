@@ -4058,6 +4058,8 @@ export default {
       loadFailed: 'Could not load sellers.',
       minPrice: 'from {price}',
       transit: 'Transit time in ticks: {ticks}',
+      exchangeOnly: 'This unit buys only from the exchange, so the seller cannot ship to it. Change the purchase source.',
+      lockedElsewhere: 'This unit is locked to a company that does not offer this item here. Choose another seller or automatic sourcing.',
       needMaxPrice: 'Set a maximum price, or the seller cannot ship to this unit.',
     },
     create: {
@@ -4070,6 +4072,8 @@ export default {
       unitAt: 'unit {column}/{row}',
       failed: 'The route could not be created. Try again.',
       qualityTooLow: 'Buyers ordered from you, but they require a higher quality than these goods have.',
+      refresh: 'Refresh',
+      destinationsFailed: 'Could not load the destinations. Refresh to try again.',
       noDestinations: 'No destination takes this item. A buyer in another city has to lock your company in a purchasing unit set to it.',
       buyerLimits: 'The buyer pays up to {price} a unit and needs quality of at least {quality}%.',
       price: 'Price per unit ({currency})',

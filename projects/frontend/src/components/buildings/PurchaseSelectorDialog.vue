@@ -40,14 +40,16 @@ function pickStands(unit: { vendorLockCompanyId: string | null; purchaseSource: 
   return unit.vendorLockCompanyId === pick.seller && unit.purchaseSource === 'LOCAL'
 }
 
+function restoreSourcing(unit: { purchaseSource: string | null; lockedCityId: string | null }, pick: SellerPick) {
+  unit.purchaseSource = pick.source
+  unit.lockedCityId = pick.lockedCityId
+}
+
 /** Choosing another vendor after a cross-city seller gives the unit its earlier sourcing back. */
 function chooseVendor(companyId: string | null) {
   const unit = selectedDraftPurchaseUnit.value
   const pick = unit && sellerPicks.get(unit)
-  if (unit && pick && pickStands(unit, pick)) {
-    unit.purchaseSource = pick.source
-    unit.lockedCityId = pick.lockedCityId
-  }
+  if (unit && pick && pickStands(unit, pick)) restoreSourcing(unit, pick)
   if (unit) sellerPicks.delete(unit)
   selectPurchaseVendor(companyId)
 }
@@ -72,7 +74,12 @@ watch(
   ([unit, itemId], [previousUnit, previousItemId]) => {
     if (!unit || unit !== previousUnit || itemId === previousItemId) return
     const pick = sellerPicks.get(unit)
-    if (pick && pickStands(unit, pick)) chooseVendor(null)
+    if (!pick || unit.purchaseSource !== 'LOCAL') return
+    // Removing the item has already cleared the lock.
+    if (unit.vendorLockCompanyId !== pick.seller && unit.vendorLockCompanyId !== null) return
+    unit.vendorLockCompanyId = null
+    restoreSourcing(unit, pick)
+    sellerPicks.delete(unit)
   },
 )
 
@@ -252,6 +259,8 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             :item-id="selectedPurchaseSelection.id"
             :selected-company-id="selectedDraftPurchaseUnit.vendorLockCompanyId"
             :max-price="selectedDraftPurchaseUnit.maxPrice"
+            :purchase-source="selectedDraftPurchaseUnit.purchaseSource"
+            :own-company-id="building.companyId"
             @select="selectCrossCitySeller"
           />
         </section>

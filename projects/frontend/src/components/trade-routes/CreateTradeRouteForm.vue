@@ -1,6 +1,11 @@
 <template>
   <form class="route-form" :aria-label="t('tradeRoutes.create.title')" @submit.prevent="submit">
-    <h2 class="text-lg font-semibold text-foreground">{{ t('tradeRoutes.create.title') }}</h2>
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-lg font-semibold text-foreground">{{ t('tradeRoutes.create.title') }}</h2>
+      <button type="button" class="btn btn-ghost btn-sm" @click="refresh">
+        {{ t('tradeRoutes.create.refresh') }}
+      </button>
+    </div>
 
     <p v-if="created" class="text-sm text-success" role="status">{{ t('tradeRoutes.create.created') }}</p>
 
@@ -171,7 +176,7 @@ async function loadDestinations() {
       destinationUnitId.value = ''
     }
   } catch {
-    if (request === latestDestinations) errorMessage.value = t('tradeRoutes.create.failed')
+    if (request === latestDestinations) errorMessage.value = t('tradeRoutes.create.destinationsFailed')
   }
 }
 
@@ -183,11 +188,17 @@ watch(sourceKey, () => {
   void loadDestinations()
 })
 
-/** Stock and buyers' orders move with every tick: show what holds now, then why the route was refused. */
-async function showRefusal(message: string) {
+/** Goods are produced and orders placed while the page is open. */
+async function refresh() {
+  errorMessage.value = ''
   await loadSources()
   if (!source.value) sourceKey.value = ''
   else await loadDestinations()
+}
+
+/** Stock and buyers' orders move with every tick: show what holds now, then why the route was refused. */
+async function showRefusal(message: string) {
+  await refresh()
   // After the watchers have cleared whatever no longer applies, which also clears an older message.
   await nextTick()
   errorMessage.value = message

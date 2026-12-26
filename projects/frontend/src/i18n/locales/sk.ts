@@ -4047,6 +4047,8 @@ export default {
       loadFailed: 'Predajcov sa nepodarilo načítať.',
       minPrice: 'od {price}',
       transit: 'Čas prepravy v tikoch: {ticks}',
+      exchangeOnly: 'Táto jednotka nakupuje iba z burzy, takže predajca do nej nemôže posielať. Zmeňte zdroj nákupu.',
+      lockedElsewhere: 'Táto jednotka je uzamknutá na firmu, ktorá tu túto položku neponúka. Vyberte iného predajcu alebo automatický nákup.',
       needMaxPrice: 'Nastavte maximálnu cenu, inak predajca nemôže do tejto jednotky posielať.',
     },
     create: {
@@ -4059,6 +4061,8 @@ export default {
       unitAt: 'jednotka {column}/{row}',
       failed: 'Trasu sa nepodarilo vytvoriť. Skúste to znova.',
       qualityTooLow: 'Kupujúci si od vás objednali, ale požadujú vyššiu kvalitu, než má tento tovar.',
+      refresh: 'Obnoviť',
+      destinationsFailed: 'Ciele sa nepodarilo načítať. Skúste obnoviť.',
       noDestinations: 'Túto položku neberie žiadny cieľ. Kupujúci v inom meste musí uzamknúť vašu firmu v nákupnej jednotke nastavenej na túto položku.',
       buyerLimits: 'Kupujúci platí najviac {price} za kus a vyžaduje kvalitu aspoň {quality} %.',
       price: 'Cena za kus ({currency})',

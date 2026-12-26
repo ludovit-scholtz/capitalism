@@ -4063,6 +4063,8 @@ export default {
       loadFailed: 'Anbieter konnten nicht geladen werden.',
       minPrice: 'ab {price}',
       transit: 'Transportzeit in Ticks: {ticks}',
+      exchangeOnly: 'Diese Einheit kauft nur an der Börse, daher kann der Anbieter nicht an sie liefern. Ändern Sie die Einkaufsquelle.',
+      lockedElsewhere: 'Diese Einheit ist an ein Unternehmen gebunden, das diesen Artikel hier nicht anbietet. Wählen Sie einen anderen Anbieter oder die automatische Beschaffung.',
       needMaxPrice: 'Legen Sie einen Höchstpreis fest, sonst kann der Anbieter nicht an diese Einheit liefern.',
     },
     create: {
@@ -4075,6 +4077,8 @@ export default {
       unitAt: 'Einheit {column}/{row}',
       failed: 'Die Route konnte nicht erstellt werden. Versuchen Sie es erneut.',
       qualityTooLow: 'Käufer haben bei Ihnen bestellt, verlangen aber eine höhere Qualität, als diese Ware hat.',
+      refresh: 'Aktualisieren',
+      destinationsFailed: 'Die Ziele konnten nicht geladen werden. Aktualisieren Sie, um es erneut zu versuchen.',
       noDestinations: 'Kein Ziel nimmt diesen Artikel an. Ein Käufer in einer anderen Stadt muss Ihr Unternehmen in einer dafür eingestellten Einkaufseinheit binden.',
       buyerLimits: 'Der Käufer zahlt höchstens {price} pro Stück und verlangt mindestens {quality} % Qualität.',
       price: 'Preis pro Stück ({currency})',

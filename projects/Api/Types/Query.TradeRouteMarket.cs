@@ -14,7 +14,7 @@ public sealed partial class Query
 {
     /// <summary>
     /// Other players' sales units in other cities that offer the item to the public. Only units whose owner set them to
-    /// PUBLIC are listed; stock levels are not disclosed.
+    /// PUBLIC are listed. Quantities are not disclosed; being listed by stock alone shows that the unit holds the item.
     /// </summary>
     [Authorize]
     public async Task<List<TradeRouteSeller>> GetTradeRouteSellers(

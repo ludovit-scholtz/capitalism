@@ -38,6 +38,12 @@
     <p v-if="selectedIsListed && maxPrice == null" class="mt-2 text-sm text-warning" role="alert">
       {{ t('tradeRoutes.sellers.needMaxPrice') }}
     </p>
+    <p v-if="selectedIsListed && purchaseSource === 'EXCHANGE'" class="mt-2 text-sm text-warning" role="alert">
+      {{ t('tradeRoutes.sellers.exchangeOnly') }}
+    </p>
+    <p v-if="lockedElsewhere" class="mt-2 text-sm text-warning" role="alert">
+      {{ t('tradeRoutes.sellers.lockedElsewhere') }}
+    </p>
   </div>
 </template>
 
@@ -53,6 +59,8 @@ const props = defineProps<{
   itemId: string
   selectedCompanyId: string | null
   maxPrice: number | null
+  purchaseSource: string | null
+  ownCompanyId: string
 }>()
 const emit = defineEmits<{ select: [companyId: string] }>()
 
@@ -62,6 +70,16 @@ const loading = ref(false)
 const failed = ref(false)
 const selectedIsListed = computed(() =>
   sellers.value.some((seller) => seller.companyId === props.selectedCompanyId),
+)
+
+/** A saved lock can outlive the item it was chosen for. */
+const lockedElsewhere = computed(
+  () =>
+    !loading.value &&
+    !failed.value &&
+    !!props.selectedCompanyId &&
+    props.selectedCompanyId !== props.ownCompanyId &&
+    !selectedIsListed.value,
 )
 
 let latest = 0
