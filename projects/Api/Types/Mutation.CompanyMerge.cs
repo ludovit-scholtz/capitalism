@@ -80,6 +80,9 @@ public sealed partial class Mutation
         // Orders of the absorbed company, and orders for its shares, end here: their reserved cash goes back first.
         await StockLimitOrderMatchingService.CancelOrdersInvolvingAsync(db, targetCompany.Id, currentTick);
 
+        // Likewise its pending building offers, and any that would leave the player buying from themselves.
+        await CancelBuildingOffersAsync(db, targetCompany.Id, userId);
+
         // Settle taxes for the target company at merge time
         var taxableEntries = await db.LedgerEntries
             .Where(e => e.CompanyId == targetCompany.Id)
@@ -232,6 +235,23 @@ public sealed partial class Mutation
             CashTransferred = transferredBalances,
             BuildingsTransferred = buildingsTransferred,
         };
+    }
+
+    private static async Task CancelBuildingOffersAsync(AppDbContext db, Guid absorbedCompanyId, Guid mergingPlayerId)
+    {
+        var offers = await db.BuildingSaleOffers
+            .Where(o => o.Status == BuildingSaleOfferStatus.Pending
+                && (o.BuyerCompanyId == absorbedCompanyId
+                    || (o.Building.CompanyId == absorbedCompanyId && o.BuyerPlayerId == mergingPlayerId)))
+            .ToListAsync();
+        foreach (var offer in offers)
+        {
+            await ReleaseOfferEscrowAsync(db, offer.BuyerCompanyId, offer.EscrowAmount, offer.EscrowCurrencyCode);
+            offer.EscrowAmount = 0m;
+            offer.Status = BuildingSaleOfferStatus.Rejected;
+            offer.ResolvedAtUtc = DateTime.UtcNow;
+            offer.OfferVersion = Guid.NewGuid();
+        }
     }
 
     /// <summary>

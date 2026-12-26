@@ -51,6 +51,22 @@ public static class CompanyMergeReferences
             contract.WinnerCompanyId = to;
         }
 
+        foreach (var payment in await db.DividendPayments.Where(p => p.RecipientCompanyId == from).ToListAsync())
+        {
+            payment.RecipientCompanyId = to;
+        }
+
+        foreach (var listing in await db.EnergyListings.Where(l => l.CompanyId == from).ToListAsync())
+        {
+            listing.CompanyId = to;
+        }
+
+        // Pending ones are cancelled before this; the rest is history.
+        foreach (var offer in await db.BuildingSaleOffers.Where(o => o.BuyerCompanyId == from).ToListAsync())
+        {
+            offer.BuyerCompanyId = to;
+        }
+
         await MoveBidsAsync(db, from, to);
         await MoveCityUnlocksAsync(db, from, to);
         await MoveSupplyContractsAsync(db, from, to, currentTick);
