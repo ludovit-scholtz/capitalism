@@ -47,9 +47,11 @@ public sealed partial class Query
                 && ((u.ProductTypeId == productTypeId && u.ResourceTypeId == resourceTypeId)
                     || db.Inventories.Any(i => i.BuildingUnitId == u.Id && i.Quantity > 0m
                         && i.ProductTypeId == productTypeId && i.ResourceTypeId == resourceTypeId)
-                    // A seller who just shipped the last of its stock is still the seller.
-                    || db.InterCityTradeRoutes.Any(r => r.SourceBuildingUnitId == u.Id && r.CompanyId == u.Building.CompanyId
-                        && r.ProductTypeId == productTypeId && r.ResourceTypeId == resourceTypeId))
+                    // A seller whose whole stock is under way is still the seller, unless the unit now sells something else.
+                    || (u.ProductTypeId == null && u.ResourceTypeId == null
+                        && db.InterCityTradeRoutes.Any(r => r.SourceBuildingUnitId == u.Id && r.CompanyId == u.Building.CompanyId
+                            && r.Status == TradeRouteStatus.InTransit
+                            && r.ProductTypeId == productTypeId && r.ResourceTypeId == resourceTypeId)))
                 && u.Building.DestroyedAtUtc == null
                 && u.Building.CityId != destination.CityId
                 && !u.Building.IsSuspendedForFunds

@@ -158,6 +158,15 @@ public sealed partial class EconomyInvariantTests
             await db.SaveChangesAsync();
         }
 
+        // Goods on their way to it come back instead of being paid for.
+        await TickUntilArrivedAsync(factory, seller.CompanyId);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var arrived = await db.InterCityTradeRoutes.AsNoTracking().SingleAsync(r => r.CompanyId == seller.CompanyId);
+            Assert.Equal(TradeRouteStatus.Failed, arrived.Status);
+        }
+
         var demolished = await RunAsync(client, buyer.Token, "{ myTradeRouteSources { unitId } }");
         Assert.DoesNotContain(demolished.GetProperty("myTradeRouteSources").EnumerateArray().ToList(),
             s => s.GetProperty("unitId").GetGuid() == seller.SalesUnitId);
@@ -291,6 +300,21 @@ public sealed partial class EconomyInvariantTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         (await db.BuildingUnits.SingleAsync(u => u.Id == unitId)).MinQuality = minQuality;
         await db.SaveChangesAsync();
+    }
+
+    private static async Task TickUntilArrivedAsync(ApiWebApplicationFactory factory, Guid companyId)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                if (!await db.InterCityTradeRoutes.AnyAsync(r => r.CompanyId == companyId && r.Status == TradeRouteStatus.InTransit))
+                    return;
+            }
+
+            await TickAsync(factory);
+        }
     }
 
     private static List<JsonElement> Destinations(JsonElement data)
