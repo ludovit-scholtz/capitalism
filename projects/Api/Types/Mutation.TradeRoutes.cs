@@ -116,7 +116,7 @@ public sealed partial class Mutation
                 input.ResourceTypeId, input.ProductTypeId, input.PricePerUnit, inventory.Quality))
         {
             return CreateTradeRoutePayload.Fail(
-                "The buyer's purchasing unit has not ordered this item at this price.", "BUYER_NOT_ORDERING");
+                "The buyer's purchasing unit must order this item from you, with a maximum price at or above the route price.", "BUYER_NOT_ORDERING");
         }
 
         // ── Compute shipping cost ─────────────────────────────────────────────────

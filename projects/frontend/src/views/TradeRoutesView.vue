@@ -72,7 +72,7 @@
             <td>{{ route.destinationCityName }}</td>
             <td>{{ route.resourceTypeName ?? route.productTypeName ?? '—' }}</td>
             <td>{{ route.quantity }}</td>
-            <td>{{ formatCurrency(route.pricePerUnit, route.sourceCurrencyCode) }}</td>
+            <td>{{ formatCurrency(route.pricePerUnit, route.destinationCurrencyCode) }}</td>
             <td>{{ formatCurrency(route.shippingCostEstimate, route.sourceCurrencyCode) }}</td>
             <td>{{ route.transitTicks }}</td>
             <td>{{ route.expectedArrivalTick }}</td>

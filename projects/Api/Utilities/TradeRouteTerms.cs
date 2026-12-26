@@ -26,7 +26,8 @@ public static class TradeRouteTerms
         }
 
         return buyerPlayerId == sellerPlayerId
-            || (destinationUnit.ResourceTypeId == resourceTypeId
+            || (destinationUnit.UnitType == UnitType.Purchase
+                && destinationUnit.ResourceTypeId == resourceTypeId
                 && destinationUnit.ProductTypeId == productTypeId
                 && destinationUnit.MaxPrice >= pricePerUnit
                 && quality >= (destinationUnit.MinQuality ?? 0m)

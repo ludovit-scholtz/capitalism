@@ -136,7 +136,9 @@ public sealed partial class EconomyInvariantTests
         Assert.False(Accepts(other, 5m));
         unit.VendorLockCompanyId = company;
         Assert.True(Accepts(other, 5m));
-        unit.MinQuality = 0.6m;
+        unit.UnitType = UnitType.Storage;
+        Assert.False(Accepts(other, 5m));
+        (unit.UnitType, unit.MinQuality) = (UnitType.Purchase, 0.6m);
         Assert.False(Accepts(other, 5m));
     }
 }

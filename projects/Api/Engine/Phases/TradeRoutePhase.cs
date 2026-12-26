@@ -33,8 +33,7 @@ public sealed class TradeRoutePhase : ITickPhase
 
         foreach (var route in arrivingRoutes)
         {
-            await EnsurePayeeAccountAsync(context, route);
-            ProcessArrival(context, route);
+            await ProcessArrivalAsync(context, route);
         }
     }
 
@@ -42,8 +41,9 @@ public sealed class TradeRoutePhase : ITickPhase
     /// Where the seller is paid: never a deposit, since the bank would not receive the cash, and never another company's
     /// account, which the source building can still point at once it has been sold.
     /// </summary>
-    private static BankAccount? GetPayeeAccount(TickContext context, Building sourceBuilding, Guid sellerCompanyId, string currency)
+    private static BankAccount? GetPayeeAccount(TickContext context, Building sourceBuilding, Guid sellerCompanyId)
     {
+        var currency = CurrencyOf(context, sourceBuilding);
         var assigned = context.GetBuildingFundingAccount(sourceBuilding);
         if (assigned?.CompanyId == sellerCompanyId && !assigned.IsBankDeposit && assigned.CurrencyCode == currency)
             return assigned;
@@ -55,34 +55,31 @@ public sealed class TradeRoutePhase : ITickPhase
     private static async Task EnsurePayeeAccountAsync(TickContext context, InterCityTradeRoute route)
     {
         if (!context.BuildingsById.TryGetValue(route.SourceBuildingId, out var sourceBuilding)
-            || !context.BuildingsById.TryGetValue(route.DestinationBuildingId, out var destBuilding)
-            || !context.CompaniesById.ContainsKey(route.CompanyId))
+            || !context.CompaniesById.ContainsKey(route.CompanyId)
+            || GetPayeeAccount(context, sourceBuilding, route.CompanyId) is not null)
         {
             return;
         }
 
-        var currency = PriceCurrency(context, destBuilding);
-        if (GetPayeeAccount(context, sourceBuilding, route.CompanyId, currency) is not null)
-            return;
-
+        var currency = CurrencyOf(context, sourceBuilding);
         var account = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, route.CompanyId, currency);
         context.BankAccountsById.TryAdd(account.Id, account);
     }
 
-    /// <summary>A route's price is in the destination city's currency. It is paid and received in it, so nothing is converted.</summary>
-    private static string PriceCurrency(TickContext context, Building destBuilding)
-        => context.CitiesById.GetValueOrDefault(destBuilding.CityId)?.CurrencyCode ?? "EUR";
+    private static string CurrencyOf(TickContext context, Building building)
+        => context.CitiesById.GetValueOrDefault(building.CityId)?.CurrencyCode ?? "EUR";
 
     /// <summary>The money a delivery can be paid from: never a deposit, since the bank's cash would not move with it.</summary>
     private static List<BankAccount> GetBuyerAccounts(TickContext context, Building destBuilding)
     {
-        var currency = PriceCurrency(context, destBuilding);
+        // A route's price is in the destination city's currency.
+        var currency = CurrencyOf(context, destBuilding);
         return context.GetCompanyBankAccounts(destBuilding.CompanyId)
             .Where(account => account.CurrencyCode == currency && !account.IsBankDeposit)
             .ToList();
     }
 
-    private static void ProcessArrival(TickContext context, InterCityTradeRoute route)
+    private static async Task ProcessArrivalAsync(TickContext context, InterCityTradeRoute route)
     {
         // Source building must exist.
         if (!context.BuildingsById.TryGetValue(route.SourceBuildingId, out var sourceBuilding))
@@ -132,8 +129,8 @@ public sealed class TradeRoutePhase : ITickPhase
             return;
         }
 
-        // Another player is not handed goods it cannot pay for.
-        if (buyer.PlayerId != seller.PlayerId
+        // Another company is not handed goods it cannot pay for.
+        if (buyer.Id != seller.Id
             && CompanyBankingService.GetAvailableBalance(GetBuyerAccounts(context, destBuilding)) < route.Quantity * route.PricePerUnit)
         {
             ReturnInventoryToSource(context, route, sourceBuilding);
@@ -164,6 +161,9 @@ public sealed class TradeRoutePhase : ITickPhase
             destBuilding.Id, destUnit.Id,
             route.ResourceTypeId, route.ProductTypeId,
             inflowQuantity: route.Quantity);
+
+        // Opened only now, so a refused route leaves no empty account behind.
+        await EnsurePayeeAccountAsync(context, route);
 
         // Settle payment: debit buyer, credit seller.
         var totalRevenue = route.Quantity * route.PricePerUnit;
@@ -212,7 +212,7 @@ public sealed class TradeRoutePhase : ITickPhase
         if (!context.CompaniesById.TryGetValue(destBuilding.CompanyId, out var buyerCompany))
             return;
 
-        // Only a player's own route can arrive unpaid: the goods are delivered and no money moves.
+        // Only a route between buildings of one company can arrive unpaid: the goods are delivered and no money moves.
         var buyerAccounts = GetBuyerAccounts(context, destBuilding);
         var buyerFundingAccount = context.GetBuildingFundingAccount(destBuilding);
         if (buyerFundingAccount is not null && !buyerAccounts.Contains(buyerFundingAccount))
@@ -228,14 +228,16 @@ public sealed class TradeRoutePhase : ITickPhase
             paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, totalRevenue, totalRevenue, null, null);
         }
 
-        // Credit seller only when the buyer was successfully debited.
+        // The seller receives the equivalent in its own city's currency, only when the buyer was successfully debited.
+        var sellerRevenue = Math.Round(FxRateHelper.ConvertAmount(
+            totalRevenue, CurrencyOf(context, destBuilding), CurrencyOf(context, sourceBuilding), context.EurFxRates), 4);
         BankAccount? revenueAccount = null;
         if (paidFrom.Count > 0 && totalRevenue > 0m)
         {
             // There is one: ProcessAsync opened it when the company had none that could be paid into.
-            revenueAccount = GetPayeeAccount(context, sourceBuilding, sellerCompany.Id, PriceCurrency(context, destBuilding));
+            revenueAccount = GetPayeeAccount(context, sourceBuilding, sellerCompany.Id);
             if (revenueAccount is not null)
-                revenueAccount.Balance += totalRevenue;
+                revenueAccount.Balance += sellerRevenue;
         }
 
         var sellerAccount2 = context.GetBuildingFundingAccount(sourceBuilding);
@@ -308,7 +310,7 @@ public sealed class TradeRoutePhase : ITickPhase
                 BankAccountId = revenueAccount?.Id,
                 Category = LedgerCategory.Revenue,
                 Description = $"Inter-city trade route sale to {buyerCompany.Name}",
-                Amount = totalRevenue,
+                Amount = sellerRevenue,
                 RecordedAtTick = context.CurrentTick,
                 RecordedAtUtc = DateTime.UtcNow,
                 ProductTypeId = route.ProductTypeId,
