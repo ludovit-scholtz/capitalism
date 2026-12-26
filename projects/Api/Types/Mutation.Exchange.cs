@@ -100,7 +100,8 @@ public sealed partial class Mutation
         }
 
         // Goods under way by trade route have their room held: a manual purchase cannot take it.
-        var held = await TradeRouteHolds.HeldAsync(db, targetUnit, targetUnit.Building);
+        var held = await TradeRouteHolds.HeldAsync(
+            db, targetUnit, targetUnit.Building, httpContextAccessor.HttpContext.RequestAborted);
         if (held > 0m)
         {
             var stocked = await db.Inventories.Where(i => i.BuildingUnitId == targetUnit.Id).SumAsync(i => i.Quantity);
