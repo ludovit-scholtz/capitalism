@@ -86,7 +86,7 @@ public sealed partial class EconomyInvariantTests
                 Id = contractId, SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
                 SellerBuildingUnitId = seller.SalesUnitId, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 10m,
                 PricePerUnit = 10m, DurationTicks = 5, RemainingTicks = 5, CurrencyCode = world.CityCurrency,
-                Status = SupplyContractStatus.Active,
+                PenaltyRatePercent = 100m, Status = SupplyContractStatus.Active,
             });
             await db.SaveChangesAsync();
         }
@@ -96,8 +96,10 @@ public sealed partial class EconomyInvariantTests
         await using var verify = factory.Services.CreateAsyncScope();
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
         var contract = await after.SupplyContracts.AsNoTracking().SingleAsync(c => c.Id == contractId);
-        Assert.Equal((0m, 10m), (contract.TotalDeliveredQuantity, contract.TotalUndeliveredQuantity));
-        Assert.False(await after.LedgerEntries.AnyAsync(e => e.Category == LedgerCategory.SupplyContractRevenue));
+        Assert.Equal(SupplyContractStatus.Cancelled, contract.Status);
+        Assert.Equal((0m, 0m, 0m), (contract.TotalDeliveredQuantity, contract.TotalUndeliveredQuantity, contract.TotalPenaltyAmount));
+        Assert.False(await after.LedgerEntries.AnyAsync(e =>
+            e.Category == LedgerCategory.SupplyContractRevenue || e.Category == LedgerCategory.SupplyContractPenalty));
     }
 
     [Fact]
