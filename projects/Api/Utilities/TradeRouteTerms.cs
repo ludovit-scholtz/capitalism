@@ -7,7 +7,8 @@ public static class TradeRouteTerms
 {
     /// <summary>
     /// A player may ship to their own buildings at any price of zero or more. Another player's company pays only for what
-    /// it has asked for: its purchasing unit must be set to the item, with a maximum price at or above the route's price.
+    /// it has asked for: its purchasing unit must be set to the item and name the seller as its locked vendor, with a maximum
+    /// price at or above the route's price and a minimum quality the goods meet.
     /// </summary>
     public static bool BuyerAccepts(
         BuildingUnit destinationUnit,
@@ -16,7 +17,8 @@ public static class TradeRouteTerms
         Guid buyerPlayerId,
         Guid? resourceTypeId,
         Guid? productTypeId,
-        decimal pricePerUnit)
+        decimal pricePerUnit,
+        decimal quality)
     {
         if (pricePerUnit < 0m)
         {
@@ -27,6 +29,7 @@ public static class TradeRouteTerms
             || (destinationUnit.ResourceTypeId == resourceTypeId
                 && destinationUnit.ProductTypeId == productTypeId
                 && destinationUnit.MaxPrice >= pricePerUnit
-                && (destinationUnit.VendorLockCompanyId is null || destinationUnit.VendorLockCompanyId == sellerCompanyId));
+                && quality >= (destinationUnit.MinQuality ?? 0m)
+                && destinationUnit.VendorLockCompanyId == sellerCompanyId);
     }
 }

@@ -33,7 +33,7 @@ public sealed partial class EconomyInvariantTests
             db.BuildingUnits.Add(new BuildingUnit
             {
                 Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId,
-                MaxPrice = 10m, Level = 1,
+                MaxPrice = 10m, VendorLockCompanyId = seller.CompanyId, Level = 1,
             });
             await db.SaveChangesAsync();
         }
@@ -62,10 +62,12 @@ public sealed partial class EconomyInvariantTests
         var world = await SeedWorldAsync(factory, client, 922);
         var (seller, buyer) = (world.Players[0], world.Players[1]);
         var routeId = Guid.NewGuid();
+        decimal stockBefore;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var destination = await db.BuildingUnits.FirstAsync(u => u.BuildingId == buyer.Buildings[0] && u.UnitType == UnitType.Purchase);
+            stockBefore = await db.Inventories.Where(i => i.BuildingUnitId == seller.SalesUnitId).SumAsync(i => i.Quantity);
             db.InterCityTradeRoutes.Add(new InterCityTradeRoute
             {
                 Id = routeId, CompanyId = seller.CompanyId, SourceBuildingId = seller.Buildings[0],
@@ -80,8 +82,44 @@ public sealed partial class EconomyInvariantTests
 
         await using var verify = factory.Services.CreateAsyncScope();
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Equal(TradeRouteStatus.Failed, (await after.InterCityTradeRoutes.AsNoTracking().SingleAsync(r => r.Id == routeId)).Status);
-        Assert.False(await after.LedgerEntries.AnyAsync(e => e.Category == LedgerCategory.PurchasingCost && e.Amount == -1_000_000m));
+        var route = await after.InterCityTradeRoutes.AsNoTracking().SingleAsync(r => r.Id == routeId);
+        Assert.Equal(TradeRouteStatus.Failed, route.Status);
+        Assert.Equal("The buyer no longer orders this item at this price.", route.FailureReason);
+        Assert.Equal(stockBefore + 10m, await after.Inventories.Where(i => i.BuildingUnitId == seller.SalesUnitId).SumAsync(i => i.Quantity));
+        Assert.False(await after.LedgerEntries.AnyAsync(e => e.Description.StartsWith("Inter-city")));
+    }
+
+    /// <summary>The buyer ordered, but has no money in the price's currency: nothing is delivered on credit.</summary>
+    [Fact]
+    public async Task AnArrivingRoute_TheBuyerCannotPay_ReturnsTheGoods()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 923);
+        var (seller, buyer) = (world.Players[0], world.Players[1]);
+        var routeId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var destination = await db.BuildingUnits.FirstAsync(u => u.BuildingId == buyer.Buildings[0] && u.UnitType == UnitType.Purchase);
+            (destination.ResourceTypeId, destination.ProductTypeId) = (world.ResourceTypeId, null);
+            (destination.MaxPrice, destination.VendorLockCompanyId, destination.MinQuality) = (1_000_000_000m, seller.CompanyId, 0m);
+            db.InterCityTradeRoutes.Add(new InterCityTradeRoute
+            {
+                Id = routeId, CompanyId = seller.CompanyId, SourceBuildingId = seller.Buildings[0],
+                SourceBuildingUnitId = seller.SalesUnitId, DestinationBuildingId = buyer.Buildings[0],
+                DestinationBuildingUnitId = destination.Id, ResourceTypeId = world.ResourceTypeId, Quantity = 1m,
+                PricePerUnit = 1_000_000_000m, Status = TradeRouteStatus.InTransit,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var route = await verify.ServiceProvider.GetRequiredService<AppDbContext>()
+            .InterCityTradeRoutes.AsNoTracking().SingleAsync(r => r.Id == routeId);
+        Assert.Equal("The buyer cannot pay for this delivery.", route.FailureReason);
     }
 
     [Fact]
@@ -89,12 +127,16 @@ public sealed partial class EconomyInvariantTests
     {
         var (owner, other, company) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var unit = new BuildingUnit { UnitType = UnitType.Purchase };
+        bool Accepts(Guid buyer, decimal price, decimal quality = 0.5m)
+            => TradeRouteTerms.BuyerAccepts(unit, owner, company, buyer, unit.ResourceTypeId, null, price, quality);
 
-        Assert.True(TradeRouteTerms.BuyerAccepts(unit, owner, company, owner, Guid.NewGuid(), null, 0m));
-        Assert.False(TradeRouteTerms.BuyerAccepts(unit, owner, company, owner, Guid.NewGuid(), null, -1m));
-        (unit.ResourceTypeId, unit.MaxPrice, unit.VendorLockCompanyId) = (Guid.NewGuid(), 5m, Guid.NewGuid());
-        Assert.False(TradeRouteTerms.BuyerAccepts(unit, owner, company, other, unit.ResourceTypeId, null, 5m));
+        Assert.True(Accepts(owner, 0m));
+        Assert.False(Accepts(owner, -1m));
+        (unit.ResourceTypeId, unit.MaxPrice) = (Guid.NewGuid(), 5m);
+        Assert.False(Accepts(other, 5m));
         unit.VendorLockCompanyId = company;
-        Assert.True(TradeRouteTerms.BuyerAccepts(unit, owner, company, other, unit.ResourceTypeId, null, 5m));
+        Assert.True(Accepts(other, 5m));
+        unit.MinQuality = 0.6m;
+        Assert.False(Accepts(other, 5m));
     }
 }

@@ -72,7 +72,10 @@ internal static partial class TickBenchmarkWorld
                 db.BuildingUnits.Add(new BuildingUnit
                 {
                     Id = DepotUnit(p, u), BuildingId = Depot(p), UnitType = depotUnits[u], GridX = u, GridY = 0, Level = 1,
-                    ProductTypeId = goods.Id, MaxPrice = 0m,
+                    ProductTypeId = goods.Id,
+                    // The storage unit takes the previous player's routes; the purchase unit's price keeps it from buying.
+                    MaxPrice = u == DepotStorage ? 5m : 0m,
+                    VendorLockCompanyId = u == DepotStorage ? Company((p + scale.Players - 1) % scale.Players) : null,
                 });
             }
 
