@@ -24,6 +24,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // An offer must not slip in while a merger or account purge is settling the building's offers.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
 
         var building = await db.Buildings
             .Include(b => b.Company)

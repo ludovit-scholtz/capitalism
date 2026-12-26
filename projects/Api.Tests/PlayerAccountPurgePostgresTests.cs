@@ -57,7 +57,7 @@ public sealed class PlayerAccountPurgePostgresTests
             var city = await db.Cities.OrderBy(c => c.Name).FirstAsync();
             var bank = new Building
             {
-                Id = Guid.NewGuid(), CompanyId = victimCompany.Id, CityId = city.Id, Type = BuildingType.Bank, Name = "Victim Bank",
+                Id = Guid.NewGuid(), CompanyId = victimCompany.Id, CityId = city.Id, Type = BuildingType.Bank, Name = "Victim Bank", IsForSale = true, AskingPrice = 100m,
                 Latitude = city.Latitude, Longitude = city.Longitude, BuiltAtUtc = DateTime.UtcNow,
             };
             db.Buildings.Add(bank);
@@ -65,11 +65,31 @@ public sealed class PlayerAccountPurgePostgresTests
             {
                 Id = Guid.NewGuid(), BankBuildingId = bank.Id, ChangedByPlayerId = victim.Id, NewRatePercent = 3m,
             });
+            // Another player's offers on a bank that passes to the government and on a factory that is destroyed.
+            var factory = new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = victimCompany.Id, CityId = city.Id, Type = BuildingType.Factory, Name = "Victim Factory",
+                Latitude = city.Latitude, Longitude = city.Longitude, BuiltAtUtc = DateTime.UtcNow,
+            };
+            var buyerAccount = new BankAccount
+            {
+                Id = Guid.NewGuid(), AccountNumber = "3333333333333333", CurrencyCode = "USD", Balance = 10m, CompanyId = issuer.Id,
+            };
+            BuildingSaleOffer Offer(Building building, decimal amount) => new()
+            {
+                Id = Guid.NewGuid(), BuildingId = building.Id, BuyerPlayerId = other.Id, BuyerCompanyId = issuer.Id,
+                OfferedPrice = amount, EscrowAmount = amount, EscrowCurrencyCode = "USD",
+            };
+            db.AddRange(factory, buyerAccount, Offer(bank, 30m), Offer(factory, 20m));
             await db.SaveChangesAsync();
 
             var result = await new PlayerAccountPurgeService(db).PurgeAsync(victim.Email, CancellationToken.None);
 
             Assert.True(result.PlayerFound);
+            Assert.Equal(60m, (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == buyerAccount.Id)).Balance);
+            Assert.False((await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == bank.Id)).IsForSale);
+            var left = await db.BuildingSaleOffers.AsNoTracking().SingleAsync();
+            Assert.Equal((bank.Id, BuildingSaleOfferStatus.Rejected, 0m), (left.BuildingId, left.Status, left.EscrowAmount));
             Assert.False(await db.BankAccounts.AsNoTracking().AnyAsync(a => a.Id == wallet.Id));
             Assert.Equal(sell.Id, (await db.LimitOrders.AsNoTracking().SingleAsync()).Id);
             Assert.False(await db.LimitOrderExecutions.AsNoTracking().AnyAsync());
