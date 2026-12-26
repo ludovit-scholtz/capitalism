@@ -159,6 +159,12 @@ public sealed partial class Query
 
         var transitTicks = TradeRoutePhase.ComputeTransitTicks(distanceKm);
 
+        // Shipping is charged on arrival, so only events still running then count.
+        var tick = (await db.GameStates.AsNoTracking().OrderBy(state => state.Id).FirstOrDefaultAsync()
+            ?? throw new InvalidOperationException("Game state not found.")).CurrentTick;
+        shippingCostPerUnit *= GlobalEventTradeRoutes.Multiplier(
+            await db.GlobalEvents.AsNoTracking().Where(e => e.IsActive).ToListAsync(), tick + transitTicks);
+
         return new TradeRouteEstimate(
             DistanceKm: (decimal)distanceKm,
             TransitTicks: transitTicks,
