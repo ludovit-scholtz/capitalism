@@ -71,7 +71,7 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal((2m, 0m, 0m), (contract.TotalDeliveredQuantity, contract.TotalUndeliveredQuantity, contract.TotalPenaltyAmount));
         Assert.Equal(4, contract.RemainingTicks);
         Assert.Equal(2, await after.PlayerNotifications.CountAsync(n => n.RelatedEntityId == contractId
-            && n.Type == PlayerNotificationType.SupplyContractUnpaid));
+            && n.Type == PlayerNotificationType.SupplyContractWaiting));
         Assert.Equal(20m, await after.LedgerEntries
             .Where(e => e.CompanyId == seller.CompanyId && e.Category == LedgerCategory.SupplyContractRevenue).SumAsync(e => e.Amount));
     }

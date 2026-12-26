@@ -158,6 +158,8 @@ public sealed partial class EconomyInvariantTests
             };
             db.SupplyContracts.AddRange(
                 NewContract(runningId, SupplyContractStatus.Active), NewContract(openId, SupplyContractStatus.Pending));
+            (await db.BuildingUnits.SingleAsync(u => u.BuildingId == other.Buildings[0] && u.UnitType == UnitType.Purchase))
+                .VendorLockCompanyId = absorbedId;
             db.MediaHouseUnits.Add(new MediaHouseUnit { Id = campaignId, BuildingId = other.Buildings[0], TargetCompanyId = absorbedId });
             await db.SaveChangesAsync();
         }
@@ -177,6 +179,7 @@ public sealed partial class EconomyInvariantTests
         var running = await after.SupplyContracts.SingleAsync(c => c.Id == runningId);
         Assert.Equal((SupplyContractStatus.Active, merger.CompanyId), (running.Status, running.BuyerCompanyId));
         Assert.Equal(SupplyContractStatus.Cancelled, (await after.SupplyContracts.SingleAsync(c => c.Id == openId)).Status);
+        Assert.Equal(1, await after.PlayerNotifications.CountAsync(n => n.Type == PlayerNotificationType.VendorLockCompanyMerged));
         var campaign = await after.MediaHouseUnits.SingleAsync(u => u.Id == campaignId);
         Assert.Equal((merger.CompanyId, false), (campaign.TargetCompanyId, campaign.IsActive));
     }

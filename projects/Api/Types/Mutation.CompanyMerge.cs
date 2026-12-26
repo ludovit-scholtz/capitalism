@@ -113,6 +113,7 @@ public sealed partial class Mutation
             }
         }
 
+        await CompanyMergeReferences.TellOthersAboutLocksAsync(db, targetCompany, userId, currentTick);
         await RepointVendorLocksAsync(
             db, targetCompany.Id, destinationCompany.Id,
             companies.Where(c => c.PlayerId == userId).Select(c => c.Id).Append(targetCompany.Id).ToList());

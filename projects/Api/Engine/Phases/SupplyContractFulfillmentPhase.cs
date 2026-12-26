@@ -23,12 +23,12 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             .OrderBy(contract => contract.StartTick).ThenBy(contract => contract.Id)
             .ToListAsync();
 
-        // Read once: contracts waiting for money pile up, and each would otherwise ask on every tick.
-        var toldSince = context.CurrentTick - UnpaidReminderTicks;
+        // Read once: waiting contracts pile up, and each would otherwise ask on every tick.
+        var toldSince = context.CurrentTick - WaitingReminderTicks;
         var toldLately = activeContracts.Count == 0
             ? []
             : (await context.Db.PlayerNotifications.AsNoTracking()
-                    .Where(notification => notification.Type == PlayerNotificationType.SupplyContractUnpaid
+                    .Where(notification => notification.Type == PlayerNotificationType.SupplyContractWaiting
                         && notification.CreatedAtTick > toldSince)
                     .Select(notification => new { notification.RelatedEntityId, notification.PlayerId })
                     .ToListAsync())
@@ -66,7 +66,8 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         var cost = decimal.Round(contract.QuantityPerTick * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero);
         if (cost > 0m && CompanyBankingService.GetAvailableBalance(buyerAccounts) < cost)
         {
-            NotifyUnpaid(context, contract, sellerCompany, buyerCompany, toldLately);
+            NotifyWaiting(context, contract, sellerCompany, buyerCompany, toldLately,
+                $"{buyerCompany.Name} cannot pay a full delivery from {sellerCompany.Name} in {contract.CurrencyCode}.");
             return;
         }
 
@@ -77,18 +78,12 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
+        // Without a purchasing unit the buyer cannot take delivery: wait as for money, rather than penalise the seller.
         var buyerPurchaseUnit = ResolveBuyerPurchaseUnit(context, buyerCompany.Id, contract);
-        if (buyerPurchaseUnit is null)
+        if (buyerPurchaseUnit is null || !context.BuildingsById.TryGetValue(buyerPurchaseUnit.BuildingId, out var buyerBuilding))
         {
-            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Buyer has no matching purchase unit.");
-            FinalizeTick(contract, context.CurrentTick);
-            return;
-        }
-
-        if (!context.BuildingsById.TryGetValue(buyerPurchaseUnit.BuildingId, out var buyerBuilding))
-        {
-            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Buyer purchase building unavailable.");
-            FinalizeTick(contract, context.CurrentTick);
+            NotifyWaiting(context, contract, sellerCompany, buyerCompany, toldLately,
+                $"{buyerCompany.Name} has no purchasing unit for the delivery from {sellerCompany.Name}.");
             return;
         }
 
@@ -308,11 +303,12 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             .Where(account => account.CurrencyCode == currencyCode && !account.IsBankDeposit)
             .ToList();
 
-    private const long UnpaidReminderTicks = 24;
+    private const long WaitingReminderTicks = 24;
 
-    /// <summary>Tells each side that money is short, at most once in <see cref="UnpaidReminderTicks"/>.</summary>
-    private static void NotifyUnpaid(
-        TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany, HashSet<(Guid?, Guid)> toldLately)
+    /// <summary>Tells each side why nothing ships, at most once in <see cref="WaitingReminderTicks"/>.</summary>
+    private static void NotifyWaiting(
+        TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany,
+        HashSet<(Guid?, Guid)> toldLately, string reason)
     {
         foreach (var company in new[] { sellerCompany, buyerCompany }.DistinctBy(company => company.PlayerId))
         {
@@ -324,10 +320,9 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             PlayerNotificationService.Add(
                 context.Db,
                 company.PlayerId,
-                PlayerNotificationType.SupplyContractUnpaid,
-                "Supply contract waiting for money",
-                $"{buyerCompany.Name} cannot pay a full delivery from {sellerCompany.Name} in {contract.CurrencyCode}. "
-                + "Nothing ships and the contract does not count down until it can.",
+                PlayerNotificationType.SupplyContractWaiting,
+                "Supply contract waiting",
+                reason + " Nothing ships and the contract does not count down until that changes.",
                 context.CurrentTick,
                 company.Id,
                 severity: PlayerNotificationSeverity.Warning,
