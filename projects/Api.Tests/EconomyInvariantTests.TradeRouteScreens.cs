@@ -92,6 +92,11 @@ public sealed partial class EconomyInvariantTests
         Assert.False(target.GetProperty("isOwn").GetBoolean());
         Assert.Equal(10m, target.GetProperty("maxPrice").GetDecimal());
 
+        await SetSuspendedAsync(factory, destinationId, true);
+        var suspended = await RunAsync(client, seller.Token, DestinationsQuery, destinations);
+        Assert.DoesNotContain(Destinations(suspended), d => d.GetProperty("buildingId").GetGuid() == destinationId);
+        await SetSuspendedAsync(factory, destinationId, false);
+
         var sources = await RunAsync(client, seller.Token, "{ myTradeRouteSources { unitId quantity } }");
         Assert.Contains(sources.GetProperty("myTradeRouteSources").EnumerateArray().ToList(),
             s => s.GetProperty("unitId").GetGuid() == seller.SalesUnitId);
@@ -139,6 +144,14 @@ public sealed partial class EconomyInvariantTests
         var theirs = await RunAsync(client, buyer.Token, "{ myTradeRouteSources { unitId } }");
         Assert.DoesNotContain(theirs.GetProperty("myTradeRouteSources").EnumerateArray().ToList(),
             s => s.GetProperty("unitId").GetGuid() == seller.SalesUnitId);
+    }
+
+    private static async Task SetSuspendedAsync(ApiWebApplicationFactory factory, Guid buildingId, bool suspended)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.Buildings.SingleAsync(b => b.Id == buildingId)).IsSuspendedForFunds = suspended;
+        await db.SaveChangesAsync();
     }
 
     private static List<JsonElement> Destinations(JsonElement data)

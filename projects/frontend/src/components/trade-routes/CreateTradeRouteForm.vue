@@ -2,6 +2,8 @@
   <form class="route-form" :aria-label="t('tradeRoutes.create.title')" @submit.prevent="submit">
     <h2 class="text-lg font-semibold text-foreground">{{ t('tradeRoutes.create.title') }}</h2>
 
+    <p v-if="created" class="text-sm text-success" role="status">{{ t('tradeRoutes.create.created') }}</p>
+
     <p v-if="loadFailed" class="text-sm text-danger">{{ t('tradeRoutes.create.loadFailed') }}</p>
     <p v-else-if="sourcesLoaded && sources.length === 0" class="text-sm text-muted">
       {{ t('tradeRoutes.create.noSources') }}
@@ -54,8 +56,6 @@
       </template>
 
       <p v-if="errorMessage" class="text-sm text-danger" role="alert">{{ errorMessage }}</p>
-      <p v-if="created" class="text-sm text-success" role="status">{{ t('tradeRoutes.create.created') }}</p>
-
       <div>
         <button type="submit" class="btn btn-primary" :disabled="!canSubmit">
           {{ t('tradeRoutes.createRoute') }}
@@ -133,6 +133,7 @@ watch(sourceKey, async () => {
   destinationUnitId.value = ''
   destinations.value = []
   destinationsLoaded.value = false
+  quantity.value = ''
   const from = source.value
   if (!from) return
   try {
@@ -150,6 +151,11 @@ watch(sourceKey, async () => {
   } catch (e: unknown) {
     if (request === latestDestinations) errorMessage.value = e instanceof Error ? e.message : ''
   }
+})
+
+// A price is in the destination's currency, so it never carries over to another destination.
+watch(destinationUnitId, () => {
+  price.value = ''
 })
 
 let latestEstimate = 0

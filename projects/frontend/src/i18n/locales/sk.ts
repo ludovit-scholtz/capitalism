@@ -1466,6 +1466,7 @@ export default {
       buildingLayouts: 'Rozloženia budovy',
     },
     purchaseSelector: {
+      vendorOtherCompany: 'Uzamknuté na inú firmu',
       eyebrow: 'Nastavenie nákupu',
       title: 'Vyberte produkt a dodávateľa',
       chooseSelection: 'Vybrať produkt a dodávateľa',
@@ -4041,7 +4042,7 @@ export default {
     subtitle: 'Posielajte tovar zo svojich predajných jednotiek do nákupných jednotiek v iných mestách.',
     sellers: {
       title: 'Predajcovia v iných mestách',
-      help: 'Uzamknite predajcu a objednajte z iného mesta. Tovar pošle obchodnou trasou a počas uzamknutia jednotka berie tovar iba od neho. Objednávku zadáte uložením konfigurácie.',
+      help: 'Uzamknite predajcu a objednajte z iného mesta. Tovar pošle obchodnou trasou. Výberom sa zdroj nákupu nastaví na lokálny, takže jednotka berie tovar iba od neho. Objednávku zadáte uložením konfigurácie.',
       empty: 'Túto položku verejne neponúka žiadny predajca v inom meste.',
       loadFailed: 'Predajcov sa nepodarilo načítať.',
       minPrice: 'od {price}',
@@ -4074,6 +4075,7 @@ export default {
       BUILDING_NOT_FOUND: 'Budova už neexistuje alebo nie je vaša.',
       BUILDING_SUSPENDED: 'Zdrojová budova je pozastavená pre nedostatok peňazí.',
       INVALID_SOURCE_UNIT: 'Ako zdroj vyberte B2B predajnú jednotku.',
+      DESTINATION_SUSPENDED: 'Cieľová budova je pozastavená pre nedostatok peňazí.',
       INVALID_DEST_UNIT: 'Cieľ už nie je nákupná jednotka.',
       SAME_CITY: 'Cieľ musí byť v inom meste.',
       INVALID_PRICE: 'Cena nemôže byť záporná.',

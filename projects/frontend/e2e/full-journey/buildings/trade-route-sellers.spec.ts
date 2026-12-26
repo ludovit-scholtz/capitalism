@@ -84,4 +84,6 @@ test('a buyer picks a seller in another city in the purchasing unit', async ({ p
 
   await expect(seller).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByRole('alert')).toContainText('Set a maximum price')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByText('Locked to another company').first()).toBeVisible()
 })

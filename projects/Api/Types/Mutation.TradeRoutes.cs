@@ -78,6 +78,9 @@ public sealed partial class Mutation
         if (sourceBuilding.CityId == destBuilding.CityId)
             return CreateTradeRoutePayload.Fail("Source and destination must be in different cities.", "SAME_CITY");
 
+        if (destBuilding.IsSuspendedForFunds)
+            return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
+
         var destUnit = destBuilding.Units.FirstOrDefault(u => u.Id == input.DestinationBuildingUnitId);
         if (destUnit is null || destUnit.UnitType != UnitType.Purchase)
             return CreateTradeRoutePayload.Fail("Destination unit is not a valid purchase unit.", "INVALID_DEST_UNIT");

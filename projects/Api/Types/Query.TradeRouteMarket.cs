@@ -55,7 +55,10 @@ public sealed partial class Query
             .ThenBy(u => u.Id)
             .ToListAsync();
 
+        // One offer per building, at its lowest price.
         return units
+            .GroupBy(u => u.BuildingId)
+            .Select(group => group.OrderBy(u => u.MinPrice ?? decimal.MaxValue).First())
             .Select(u => new TradeRouteSeller(
                 u.Building.CompanyId,
                 u.Building.Company.Name,
@@ -140,6 +143,7 @@ public sealed partial class Query
                 && u.ProductTypeId == productTypeId
                 && u.ResourceTypeId == resourceTypeId
                 && u.Building.CityId != sourceCityId
+                && !u.Building.IsSuspendedForFunds
                 && (u.Building.Company.PlayerId == userId
                     || (u.VendorLockCompanyId == sellerCompanyId
                         && u.MaxPrice != null

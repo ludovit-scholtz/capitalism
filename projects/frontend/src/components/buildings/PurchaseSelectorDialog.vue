@@ -28,12 +28,12 @@ const sourcingComparisonRows = computed(() =>
   sourcingCandidates.value.filter((candidate) => candidate.deliveredPricePerUnit != null),
 )
 
-/** A route is refused by a unit that buys only from the exchange, so ordering from a seller lifts that restriction. */
+/** The exchange ignores the vendor lock, so only a LOCAL unit keeps its space for the seller's goods. */
 function selectCrossCitySeller(companyId: string) {
   selectPurchaseVendor(companyId)
   const unit = selectedDraftPurchaseUnit.value
   if (!unit) return
-  if (unit.purchaseSource === 'EXCHANGE') unit.purchaseSource = 'OPTIMAL'
+  unit.purchaseSource = 'LOCAL'
   unit.lockedCityId = null
 }
 

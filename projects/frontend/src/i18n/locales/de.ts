@@ -1468,6 +1468,7 @@ export default {
       buildingLayouts: 'Gebäude-Layouts',
     },
     purchaseSelector: {
+      vendorOtherCompany: 'An ein anderes Unternehmen gebunden',
       eyebrow: 'Einkauf einrichten',
       title: 'Produkt und Lieferant wählen',
       chooseSelection: 'Produkt und Lieferant wählen',
@@ -4057,7 +4058,7 @@ export default {
     subtitle: 'Versenden Sie Waren aus Ihren Verkaufseinheiten an Einkaufseinheiten in anderen Städten.',
     sellers: {
       title: 'Anbieter in anderen Städten',
-      help: 'Binden Sie einen Anbieter, um aus einer anderen Stadt zu bestellen. Er liefert per Handelsroute, und solange er gebunden ist, nimmt diese Einheit nur seine Ware an. Speichern Sie die Konfiguration, um zu bestellen.',
+      help: 'Binden Sie einen Anbieter, um aus einer anderen Stadt zu bestellen. Er liefert per Handelsroute. Die Auswahl stellt die Einkaufsquelle auf lokal, sodass die Einheit nur seine Ware annimmt. Speichern Sie die Konfiguration, um zu bestellen.',
       empty: 'Kein Anbieter in einer anderen Stadt bietet diesen Artikel öffentlich an.',
       loadFailed: 'Anbieter konnten nicht geladen werden.',
       minPrice: 'ab {price}',
@@ -4090,6 +4091,7 @@ export default {
       BUILDING_NOT_FOUND: 'Das Gebäude existiert nicht mehr oder gehört Ihnen nicht.',
       BUILDING_SUSPENDED: 'Das Ausgangsgebäude ist mangels Geld stillgelegt.',
       INVALID_SOURCE_UNIT: 'Wählen Sie eine B2B-Verkaufseinheit als Ausgang.',
+      DESTINATION_SUSPENDED: 'Das Zielgebäude ist mangels Geld stillgelegt.',
       INVALID_DEST_UNIT: 'Das Ziel ist keine Einkaufseinheit mehr.',
       SAME_CITY: 'Das Ziel muss in einer anderen Stadt liegen.',
       INVALID_PRICE: 'Der Preis darf nicht negativ sein.',

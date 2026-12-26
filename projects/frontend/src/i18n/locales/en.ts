@@ -1466,6 +1466,7 @@ export default {
       buildingLayouts: 'Building Layouts',
     },
     purchaseSelector: {
+      vendorOtherCompany: 'Locked to another company',
       eyebrow: 'Purchase setup',
       title: 'Choose product and vendor',
       chooseSelection: 'Choose product and vendor',
@@ -4052,7 +4053,7 @@ export default {
     subtitle: 'Ship goods from your sales units to purchasing units in other cities.',
     sellers: {
       title: 'Sellers in other cities',
-      help: 'Lock a seller to order from another city. They send the goods by trade route, and while locked this unit takes goods only from them. Save the configuration to place the order.',
+      help: 'Lock a seller to order from another city. They send the goods by trade route. Picking one sets the purchase source to local, so the unit takes goods only from them. Save the configuration to place the order.',
       empty: 'No seller in another city offers this item publicly.',
       loadFailed: 'Could not load sellers.',
       minPrice: 'from {price}',
@@ -4085,6 +4086,7 @@ export default {
       BUILDING_NOT_FOUND: 'The building no longer exists or is not yours.',
       BUILDING_SUSPENDED: 'The source building is suspended for lack of funds.',
       INVALID_SOURCE_UNIT: 'Choose a B2B sales unit as the source.',
+      DESTINATION_SUSPENDED: 'The destination building is suspended for lack of funds.',
       INVALID_DEST_UNIT: 'The destination is no longer a purchasing unit.',
       SAME_CITY: 'The destination must be in another city.',
       INVALID_PRICE: 'The price cannot be negative.',

@@ -118,6 +118,7 @@ public sealed partial class Query
     /// <summary>
     /// Estimates the shipping cost and transit time for a prospective trade route.
     /// </summary>
+    [Authorize]
     public async Task<TradeRouteEstimate> EstimateTradeRoute(
         Guid sourceBuildingId,
         Guid destinationBuildingId,
@@ -126,18 +127,18 @@ public sealed partial class Query
         decimal quantity,
         [Service] AppDbContext db)
     {
-        var sourceBuilding = await db.Buildings.Include(b => b.City).FirstOrDefaultAsync(b => b.Id == sourceBuildingId)
+        var sourceBuilding = await db.Buildings.AsNoTracking().Include(b => b.City).FirstOrDefaultAsync(b => b.Id == sourceBuildingId)
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("Source building not found.").SetCode("BUILDING_NOT_FOUND").Build());
 
-        var destBuilding = await db.Buildings.Include(b => b.City).FirstOrDefaultAsync(b => b.Id == destinationBuildingId)
+        var destBuilding = await db.Buildings.AsNoTracking().Include(b => b.City).FirstOrDefaultAsync(b => b.Id == destinationBuildingId)
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("Destination building not found.").SetCode("BUILDING_NOT_FOUND").Build());
 
         if (sourceBuilding.CityId == destBuilding.CityId)
             throw new GraphQLException(ErrorBuilder.New().SetMessage("Source and destination must be in different cities.").SetCode("SAME_CITY").Build());
 
-        var resourceTypesById = await db.ResourceTypes.ToDictionaryAsync(r => r.Id);
-        var productTypesById = await db.ProductTypes.ToDictionaryAsync(p => p.Id);
-        var recipesByProduct = (await db.ProductRecipes.ToListAsync())
+        var resourceTypesById = await db.ResourceTypes.AsNoTracking().ToDictionaryAsync(r => r.Id);
+        var productTypesById = await db.ProductTypes.AsNoTracking().ToDictionaryAsync(p => p.Id);
+        var recipesByProduct = (await db.ProductRecipes.AsNoTracking().ToListAsync())
             .GroupBy(r => r.ProductTypeId)
             .ToDictionary(g => g.Key, g => g.ToList());
 

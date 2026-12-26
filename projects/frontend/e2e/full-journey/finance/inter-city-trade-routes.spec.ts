@@ -239,6 +239,31 @@ test.describe('Trade route creation', () => {
     ])
   })
 
+  test('shipping the last stock still confirms, and a price does not follow a new destination', async ({
+    page,
+  }) => {
+    const player = makePlayer()
+    const state = setupMockApi(page, { players: [player] })
+    const sources = [source]
+    const mock = await mockTradeRouteScreens(page, {
+      sources,
+      destinations: [destination, { ...destination, unitId: 'u-other', buildingName: 'Vienna Shop' }],
+    })
+    await loginAs(page, state, player)
+    await page.goto('/trade-routes')
+
+    const form = await fillRoute(page)
+    await form.getByLabel('Destination').selectOption('u-other')
+    await expect(form.getByLabel('Price per unit (CZK)')).toHaveValue('')
+    await form.getByLabel('Quantity').fill('80')
+    await form.getByLabel('Price per unit (CZK)').fill('250')
+    sources.length = 0
+    await form.getByRole('button', { name: 'Create Route' }).click()
+
+    await expect(form.getByRole('status')).toContainText('Route created')
+    expect(mock.created).toHaveLength(1)
+  })
+
   test('a refused route says why', async ({ page }) => {
     const player = makePlayer()
     const state = setupMockApi(page, { players: [player] })
