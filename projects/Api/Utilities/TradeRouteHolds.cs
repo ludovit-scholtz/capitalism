@@ -11,11 +11,16 @@ namespace Api.Utilities;
 /// </summary>
 public static class TradeRouteHolds
 {
+    public static bool TakesItem(BuildingUnit unit, Guid? resourceTypeId, Guid? productTypeId)
+        => (unit.ResourceTypeId == resourceTypeId && unit.ProductTypeId == productTypeId)
+            || (unit.ResourceTypeId is null && unit.ProductTypeId is null);
+
     /// <summary>
-    /// A route in transit holds room as long as the buyer's order covers it: changing the lock, price, quality or item frees
-    /// the room at once. Whether the buyer can pay is settled on arrival, not here, since balances move every tick. An
-    /// upgrade or a suspension may end before the goods arrive, so neither lets other sources into the room. A unit
-    /// switched to another item holds nothing, own routes included, so that it can buy the new item.
+    /// A route in transit holds room, and is delivered on arrival, only while the buyer's order covers it: changing the lock,
+    /// price, quality or item frees the room at once, and the goods go back. Own routes follow the item too, so that a unit
+    /// switched to another item can buy it. An upgrade or a suspension may end before the goods arrive, so neither lets other
+    /// sources into the room. Whether the buyer can pay is settled only on arrival, since balances move every tick: a buyer
+    /// who cannot frees the room by lifting the order.
     /// </summary>
     /// <remarks>
     /// A route that stops holding also stops counting against the room for new routes, so that a dead route never blocks
@@ -25,8 +30,7 @@ public static class TradeRouteHolds
     public static bool Holds(InterCityTradeRoute route, BuildingUnit unit, Building destination, Company seller, Company buyer)
         => unit.UnitType == UnitType.Purchase
             && destination.DestroyedAtUtc is null
-            && ((unit.ResourceTypeId == route.ResourceTypeId && unit.ProductTypeId == route.ProductTypeId)
-                || (unit.ResourceTypeId is null && unit.ProductTypeId is null))
+            && TakesItem(unit, route.ResourceTypeId, route.ProductTypeId)
             && TradeRouteTerms.BuyerAccepts(
                 unit, seller.PlayerId, seller.Id, buyer.PlayerId,
                 route.ResourceTypeId, route.ProductTypeId, route.PricePerUnit, route.Quality);

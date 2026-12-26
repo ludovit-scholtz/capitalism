@@ -117,7 +117,8 @@ public sealed partial class Mutation
             .FirstOrDefaultAsync(cancellationToken);
         if (!TradeRouteTerms.BuyerAccepts(
                 destUnit, company.PlayerId, company.Id, buyerPlayerId,
-                input.ResourceTypeId, input.ProductTypeId, input.PricePerUnit, inventory.Quality))
+                input.ResourceTypeId, input.ProductTypeId, input.PricePerUnit, inventory.Quality)
+            || !TradeRouteHolds.TakesItem(destUnit, input.ResourceTypeId, input.ProductTypeId))
         {
             return CreateTradeRoutePayload.Fail(
                 "The buyer's purchasing unit must order this item from you, with a maximum price at or above the route price.", "BUYER_NOT_ORDERING");
@@ -126,20 +127,6 @@ public sealed partial class Mutation
         // After the buyer's consent, so that only an invited seller learns of the suspension.
         if (destBuilding.IsSuspendedForFunds)
             return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
-
-        // A route the buyer cannot pay for would hold their unit's room only to be sent back.
-        if (destBuilding.CompanyId != company.Id)
-        {
-            var currency = destBuilding.City?.CurrencyCode ?? "EUR";
-            var buyerAccounts = await db.BankAccounts.AsNoTracking()
-                .Where(a => a.CompanyId == destBuilding.CompanyId && a.CurrencyCode == currency && a.ClosedAtUtc == null)
-                .ToListAsync(cancellationToken);
-            if (CompanyBankingService.GetAvailableBalance(buyerAccounts.Where(a => !a.IsBankDeposit).ToList())
-                < input.Quantity * input.PricePerUnit)
-            {
-                return CreateTradeRoutePayload.Fail("The buyer cannot pay for this delivery.", "BUYER_CANNOT_PAY");
-            }
-        }
 
         // Only what is under way counts against the room: the unit's stock may well be used up during the transit.
         var held = await TradeRouteHolds.HeldAsync(db, destUnit, destBuilding, cancellationToken);

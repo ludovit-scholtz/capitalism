@@ -129,7 +129,7 @@ public sealed partial class EconomyInvariantTests
             await db.SaveChangesAsync();
         }
 
-        async Task<string?> ShipAsync(decimal quantity)
+        async Task<string?> ShipAsync(decimal quantity, Guid? resourceTypeId = null)
         {
             var result = await RunAsync(client, seller.Token,
                 "mutation($input: CreateTradeRouteInput!) { createTradeRoute(input: $input) { errorCode } }",
@@ -139,7 +139,7 @@ public sealed partial class EconomyInvariantTests
                     {
                         companyId = seller.CompanyId, sourceBuildingId = seller.Buildings[0], sourceBuildingUnitId = seller.SalesUnitId,
                         destinationBuildingId = destinationId, destinationBuildingUnitId = unitId,
-                        resourceTypeId = world.ResourceTypeId, quantity, pricePerUnit = 0m,
+                        resourceTypeId = resourceTypeId ?? world.ResourceTypeId, quantity, pricePerUnit = 0m,
                     },
                 });
             return result.GetProperty("createTradeRoute").GetProperty("errorCode").GetString();
@@ -158,5 +158,39 @@ public sealed partial class EconomyInvariantTests
         Assert.Null(await ShipAsync(capacity - 1m));
         Assert.Equal("DESTINATION_FULL", await ShipAsync(2m));
         Assert.Null(await ShipAsync(1m));
+
+        // Switched to another item, the unit holds nothing for the old one, which goes back on arrival.
+        Guid other;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            other = await db.ResourceTypes.Where(r => r.Id != world.ResourceTypeId).OrderBy(r => r.Name).Select(r => r.Id).FirstAsync();
+            (await db.BuildingUnits.SingleAsync(u => u.Id == unitId)).ResourceTypeId = other;
+            db.Inventories.Add(new Inventory
+            {
+                Id = Guid.NewGuid(), BuildingId = seller.Buildings[0], BuildingUnitId = seller.SalesUnitId,
+                ResourceTypeId = other, Quantity = capacity, Quality = 0.5m,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal("BUYER_NOT_ORDERING", await ShipAsync(1m));
+        Assert.Null(await ShipAsync(capacity, other));
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var route in await db.InterCityTradeRoutes.Where(r => r.DestinationBuildingUnitId == unitId).ToListAsync())
+                route.ExpectedArrivalTick = 0;
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var routes = await verify.ServiceProvider.GetRequiredService<AppDbContext>().InterCityTradeRoutes.AsNoTracking()
+            .Where(r => r.DestinationBuildingUnitId == unitId).ToListAsync();
+        Assert.Equal(TradeRouteStatus.Delivered, routes.Single(r => r.ResourceTypeId == other).Status);
+        Assert.All(routes.Where(r => r.ResourceTypeId == world.ResourceTypeId), r => Assert.Equal(TradeRouteStatus.Failed, r.Status));
     }
 }

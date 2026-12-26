@@ -121,9 +121,7 @@ public sealed class TradeRoutePhase : ITickPhase
         // The buyer's order may have changed, or the route may predate the need for one.
         if (!context.CompaniesById.TryGetValue(route.CompanyId, out var seller)
             || !context.CompaniesById.TryGetValue(destBuilding.CompanyId, out var buyer)
-            || !TradeRouteTerms.BuyerAccepts(
-                destUnit, seller.PlayerId, seller.Id, buyer.PlayerId,
-                route.ResourceTypeId, route.ProductTypeId, route.PricePerUnit, route.Quality))
+            || !TradeRouteHolds.Holds(route, destUnit, destBuilding, seller, buyer))
         {
             ReturnInventoryToSource(context, route, sourceBuilding);
             FailRoute(context, route, "The buyer no longer orders this item at this price.");
@@ -141,9 +139,7 @@ public sealed class TradeRoutePhase : ITickPhase
 
         // Check if destination unit has sufficient free space.
         // The arriving goods take the room held for them, so a purchasing unit is measured without the holds.
-        var freeSpace = destUnit.UnitType == UnitType.Purchase
-            ? context.GetUnitPhysicalFreeSpace(destUnit)
-            : context.GetUnitReceivingSpace(destUnit, route.ResourceTypeId, route.ProductTypeId);
+        var freeSpace = context.GetUnitPhysicalFreeSpace(destUnit);
         if (freeSpace < route.Quantity)
         {
             // Partial delivery not supported; return all goods to source.
