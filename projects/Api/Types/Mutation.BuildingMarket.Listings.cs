@@ -1,5 +1,6 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Types;
@@ -24,18 +25,8 @@ public sealed partial class Mutation
             listing.CancelledAtUtc = DateTime.UtcNow;
         }
 
-        var openContracts = await db.SupplyContracts
-            .Where(contract =>
-                (contract.Status == SupplyContractStatus.Pending || contract.Status == SupplyContractStatus.Active)
-                && db.BuildingUnits.Any(unit => unit.Id == contract.SellerBuildingUnitId && unit.BuildingId == buildingId))
-            .ToListAsync();
-        var currentTick = await GetCurrentTickAsync(db);
-        foreach (var contract in openContracts)
-        {
-            contract.Status = SupplyContractStatus.Cancelled;
-            contract.CancelledAtTick = currentTick;
-            contract.CancelledAtUtc = DateTime.UtcNow;
-        }
+        var unitIds = await db.BuildingUnits.Where(unit => unit.BuildingId == buildingId).Select(unit => unit.Id).ToListAsync();
+        await SupplyContractRetirement.CancelOpenAsync(db, unitIds, await GetCurrentTickAsync(db));
 
         var campaigns = await db.MediaHouseUnits
             .Where(unit => unit.BuildingId == buildingId && unit.IsActive)
