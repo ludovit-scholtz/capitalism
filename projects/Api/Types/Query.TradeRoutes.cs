@@ -159,10 +159,10 @@ public sealed partial class Query
 
         var transitTicks = TradeRoutePhase.ComputeTransitTicks(distanceKm);
 
-        // Events may end before the goods arrive, when the shipping is charged.
+        // Shipping is charged on arrival, so only events still running then count.
         var tick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultAsync();
         shippingCostPerUnit *= GlobalEventTradeRoutes.Multiplier(
-            await db.GlobalEvents.AsNoTracking().Where(e => e.IsActive).ToListAsync(), tick);
+            await db.GlobalEvents.AsNoTracking().Where(e => e.IsActive).ToListAsync(), tick + transitTicks);
 
         return new TradeRouteEstimate(
             DistanceKm: (decimal)distanceKm,

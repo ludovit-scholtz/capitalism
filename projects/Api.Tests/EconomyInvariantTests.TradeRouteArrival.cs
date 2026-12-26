@@ -85,6 +85,13 @@ public sealed partial class EconomyInvariantTests
                 Title = "Tariffs", Description = "Shipping costs more.", IsActive = true,
                 StartTick = (await db.GameStates.SingleAsync()).CurrentTick, DurationTicks = 100, TradeRouteMultiplier = 1.5m,
             });
+            // Over before the goods could arrive, so it is not in the estimate.
+            db.GlobalEvents.Add(new GlobalEvent
+            {
+                Id = Guid.NewGuid(), EventType = GlobalEventType.SupplyChainDisruption, Severity = GlobalEventSeverity.Major,
+                Title = "Ending", Description = "Ends next tick.", IsActive = true,
+                StartTick = (await db.GameStates.SingleAsync()).CurrentTick, DurationTicks = 1, TradeRouteMultiplier = 2m,
+            });
             await db.SaveChangesAsync();
         }
 

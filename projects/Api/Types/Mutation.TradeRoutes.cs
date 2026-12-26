@@ -156,8 +156,6 @@ public sealed partial class Mutation
         var gameState = await db.GameStates.FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Game state not found.");
         var currentTick = gameState.CurrentTick;
-        var totalShippingCost = shippingCostPerUnit * input.Quantity * GlobalEventTradeRoutes.Multiplier(
-            await db.GlobalEvents.AsNoTracking().Where(e => e.IsActive).ToListAsync(cancellationToken), currentTick);
 
         var distanceKm = GlobalExchangeCalculator.ComputeDistanceKm(
             sourceBuilding.Latitude, sourceBuilding.Longitude,
@@ -166,6 +164,9 @@ public sealed partial class Mutation
         var transitTicks = TradeRoutePhase.ComputeTransitTicks(distanceKm);
 
         var arrivalTick = currentTick + transitTicks;
+        // Shipping is charged on arrival, so only events still running then count.
+        var totalShippingCost = shippingCostPerUnit * input.Quantity * GlobalEventTradeRoutes.Multiplier(
+            await db.GlobalEvents.AsNoTracking().Where(e => e.IsActive).ToListAsync(cancellationToken), arrivalTick);
 
         // Arrival would find the unit still upgrading and send the goods back.
         if (await db.BuildingConfigurationPlanUnits.AnyAsync(
