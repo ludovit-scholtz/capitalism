@@ -167,6 +167,7 @@ public static partial class BuildingConfigurationService
             {
                 if (liveUnitsByPosition.TryGetValue((removal.GridX, removal.GridY), out var liveUnit))
                 {
+                    await SupplyContractRetirement.CancelOpenAsync(db, [liveUnit.Id], currentTick);
                     db.BuildingUnits.Remove(liveUnit);
                     plan.Building.Units.Remove(liveUnit);
                     liveUnitsByPosition.Remove((removal.GridX, removal.GridY));

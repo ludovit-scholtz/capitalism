@@ -136,4 +136,75 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(owner.CompanyId, await LockOf(owner.Buildings[0]));
         Assert.Equal(absorbedId, await LockOf(other.Buildings[0]));
     }
+
+    /// <summary>An offer can outlive its sales unit; accepting it would make the seller pay penalties for goods that cannot ship.</summary>
+    [Fact]
+    public async Task AnOfferWhoseSalesUnitIsGone_CannotBeAccepted()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 928);
+        var (seller, buyer) = (world.Players[1], world.Players[2]);
+        var contractId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.BuildingUnits.Remove(await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId));
+            db.SupplyContracts.Add(new SupplyContract
+            {
+                Id = contractId, SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
+                SellerBuildingUnitId = seller.SalesUnitId, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 1m,
+                PricePerUnit = 10m, DurationTicks = 5, RemainingTicks = 5, CurrencyCode = world.CityCurrency,
+                Status = SupplyContractStatus.Pending,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var result = await TestHelpers.ExecuteGraphQlAsync(
+            client, "mutation($id: UUID!) { acceptSupplyContract(id: $id) { success } }", new { id = contractId }, buyer.Token);
+
+        Assert.Contains("SUPPLY_CONTRACT_SOURCE_GONE", result.GetProperty("errors").ToString());
+    }
+
+    [Fact]
+    public async Task RemovingASalesUnit_EndsItsContractsWithoutAPenalty()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 929);
+        var (seller, buyer) = (world.Players[1], world.Players[2]);
+        var contractId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tick = (await db.GameStates.AsNoTracking().SingleAsync()).CurrentTick;
+            var unit = await db.BuildingUnits.AsNoTracking().SingleAsync(u => u.Id == seller.SalesUnitId);
+            var plan = new BuildingConfigurationPlan
+            {
+                Id = Guid.NewGuid(), BuildingId = unit.BuildingId, SubmittedAtTick = tick, AppliesAtTick = tick, TotalTicksRequired = 1,
+            };
+            db.BuildingConfigurationPlans.Add(plan);
+            db.BuildingConfigurationPlanRemovals.Add(new BuildingConfigurationPlanRemoval
+            {
+                Id = Guid.NewGuid(), BuildingConfigurationPlanId = plan.Id, GridX = unit.GridX, GridY = unit.GridY, StartedAtTick = tick,
+                AppliesAtTick = tick, TicksRequired = 1,
+            });
+            db.SupplyContracts.Add(new SupplyContract
+            {
+                Id = contractId, SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
+                SellerBuildingUnitId = unit.Id, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 1m, PricePerUnit = 10m,
+                DurationTicks = 5, RemainingTicks = 5, PenaltyRatePercent = 100m, CurrencyCode = world.CityCurrency,
+                Status = SupplyContractStatus.Active,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await after.BuildingUnits.AnyAsync(u => u.Id == seller.SalesUnitId));
+        var contract = await after.SupplyContracts.AsNoTracking().SingleAsync(c => c.Id == contractId);
+        Assert.Equal((SupplyContractStatus.Cancelled, 0m), (contract.Status, contract.TotalPenaltyAmount));
+    }
 }

@@ -21,7 +21,8 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                 && contract.RemainingTicks > 0)
             .ToListAsync();
 
-        foreach (var contract in activeContracts)
+        // An earlier phase can have ended one without it being saved yet.
+        foreach (var contract in activeContracts.Where(contract => contract.Status == SupplyContractStatus.Active))
         {
             ProcessContract(context, contract);
         }

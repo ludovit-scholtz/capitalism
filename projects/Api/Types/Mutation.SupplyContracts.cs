@@ -240,6 +240,17 @@ public sealed partial class Mutation
             throw new GraphQLException(ErrorBuilder.New().SetMessage("Buyer company must have a matching purchase unit before accepting.").SetCode("MISSING_PURCHASE_UNIT").Build());
         }
 
+        // The offer can outlive the unit it ships from, which its owner may have removed, rebuilt or sold since.
+        var sourceStands = await db.BuildingUnits.AnyAsync(
+            unit => unit.Id == contract.SellerBuildingUnitId
+                && unit.UnitType == UnitType.B2BSales
+                && unit.Building.CompanyId == contract.SellerCompanyId,
+            cancellationToken);
+        if (!sourceStands)
+        {
+            throw new GraphQLException(ErrorBuilder.New().SetMessage("The seller no longer has the sales unit this contract ships from.").SetCode("SUPPLY_CONTRACT_SOURCE_GONE").Build());
+        }
+
         var currentTick = await GetCurrentTickAsync(db);
         contract.Status = SupplyContractStatus.Active;
         contract.ActivatedAtTick = currentTick;

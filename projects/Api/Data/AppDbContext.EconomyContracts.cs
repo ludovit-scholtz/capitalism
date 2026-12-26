@@ -41,7 +41,8 @@ public sealed partial class AppDbContext
             e.Property(contract => contract.Status).HasMaxLength(20).IsConcurrencyToken();
             e.HasOne(contract => contract.SellerCompany).WithMany().HasForeignKey(contract => contract.SellerCompanyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(contract => contract.BuyerCompany).WithMany().HasForeignKey(contract => contract.BuyerCompanyId).OnDelete(DeleteBehavior.Restrict);
-            e.HasOne(contract => contract.SellerBuildingUnit).WithMany().HasForeignKey(contract => contract.SellerBuildingUnitId).OnDelete(DeleteBehavior.Restrict);
+            // No foreign key to the unit: the owner may remove it, and a contract is history that outlives it.
+            e.HasIndex(contract => contract.SellerBuildingUnitId);
             e.HasOne(contract => contract.ResourceType).WithMany().HasForeignKey(contract => contract.ResourceTypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(contract => contract.ProductType).WithMany().HasForeignKey(contract => contract.ProductTypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(contract => new { contract.Status, contract.StartTick });
