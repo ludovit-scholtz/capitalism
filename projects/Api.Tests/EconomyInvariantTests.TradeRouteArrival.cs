@@ -100,4 +100,49 @@ public sealed partial class EconomyInvariantTests
         var route = (await ShipAsync()).GetProperty("route");
         Assert.InRange(route.GetProperty("shippingCostEstimate").GetDecimal(), quoted - 0.01m, quoted + 0.01m);
     }
+
+    /// <summary>A player's own companies choose any price, so it does not restate what the goods cost.</summary>
+    [Fact]
+    public async Task ARouteBetweenAPlayersOwnCompanies_KeepsTheCostOfTheGoods()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 954);
+        var seller = world.Players[0];
+        var (companyId, destinationId, unitId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var owner = await db.Companies.AsNoTracking().SingleAsync(c => c.Id == seller.CompanyId);
+            var home = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == seller.Buildings[0]);
+            db.Companies.Add(new Company { Id = companyId, PlayerId = owner.PlayerId, Name = "Sister" });
+            var account = NewAccount(companyId, world.CityCurrency, 100_000m);
+            db.BankAccounts.Add(account);
+            db.Buildings.Add(new Building
+            {
+                Id = destinationId, CompanyId = companyId, CityId = home.CityId, Type = BuildingType.Factory, Name = "Sister works",
+                Latitude = home.Latitude, Longitude = home.Longitude, BuiltAtUtc = DateTime.UtcNow, BankAccountId = account.Id,
+            });
+            db.BuildingUnits.Add(new BuildingUnit
+            {
+                Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId,
+                PurchaseSource = "LOCAL", Level = 1,
+            });
+            db.InterCityTradeRoutes.Add(new InterCityTradeRoute
+            {
+                Id = Guid.NewGuid(), CompanyId = seller.CompanyId, SourceBuildingId = seller.Buildings[0],
+                SourceBuildingUnitId = seller.SalesUnitId, DestinationBuildingId = destinationId,
+                DestinationBuildingUnitId = unitId, ResourceTypeId = world.ResourceTypeId, Quantity = 10m,
+                PricePerUnit = 0m, SourcingCostTotal = 50m, Status = TradeRouteStatus.InTransit,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var stock = await verify.ServiceProvider.GetRequiredService<AppDbContext>().Inventories.AsNoTracking()
+            .SingleAsync(i => i.BuildingUnitId == unitId);
+        Assert.Equal((10m, 50m), (stock.Quantity, stock.SourcingCostTotal));
+    }
 }

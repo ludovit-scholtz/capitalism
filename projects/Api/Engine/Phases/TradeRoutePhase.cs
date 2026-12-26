@@ -154,10 +154,11 @@ public sealed class TradeRoutePhase : ITickPhase
             destUnit.Id,
             route.ResourceTypeId,
             route.ProductTypeId);
-        // Goods bought from another company cost the buyer what they paid, not what they cost the seller.
+        // Goods bought from another player cost the buyer what was paid. Between a player's own companies the price is free
+        // to choose, even zero, so the goods keep their cost.
         context.AddInventory(
             destInventory, route.Quantity,
-            buyer.Id == seller.Id ? route.SourcingCostTotal : route.Quantity * route.PricePerUnit,
+            buyer.PlayerId == seller.PlayerId ? route.SourcingCostTotal : route.Quantity * route.PricePerUnit,
             route.Quality);
 
         // Record inflow history on the destination unit.
