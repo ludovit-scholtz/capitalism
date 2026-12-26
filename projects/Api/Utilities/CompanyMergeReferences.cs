@@ -29,9 +29,52 @@ public static class CompanyMergeReferences
             contract.WinnerCompanyId = to;
         }
 
+        await MoveBidsAsync(db, from, to);
+        await MoveCityUnlocksAsync(db, from, to);
         await MoveSupplyContractsAsync(db, from, to, currentTick);
         await MoveLoansAsync(db, from, to);
         await MoveCampaignsAsync(db, from, destination);
+    }
+
+    /// <summary>
+    /// The winning price of an awarded contract is read from the winner's bid, so bids pass on. Where both companies
+    /// bid on one contract, the successor keeps its own bid unless the absorbed company's bid won it.
+    /// </summary>
+    private static async Task MoveBidsAsync(AppDbContext db, Guid from, Guid to)
+    {
+        var bids = await db.ContractBids.Include(b => b.Contract).Where(b => b.CompanyId == from).ToListAsync();
+        var contractIds = bids.Select(b => b.ContractId).ToList();
+        var own = await db.ContractBids
+            .Where(b => b.CompanyId == to && contractIds.Contains(b.ContractId))
+            .ToDictionaryAsync(b => b.ContractId);
+        foreach (var bid in bids)
+        {
+            if (own.TryGetValue(bid.ContractId, out var other))
+            {
+                // MoveAsync has already put the successor's ID on a contract the absorbed company won, so ask the tracked original.
+                if (db.Entry(bid.Contract).OriginalValues.GetValue<Guid?>(nameof(GovernmentContract.WinnerCompanyId)) != from)
+                {
+                    continue;
+                }
+
+                db.ContractBids.Remove(other);
+            }
+
+            bid.CompanyId = to;
+        }
+    }
+
+    /// <summary>The buildings pass to the successor, so it keeps their cities unlocked.</summary>
+    private static async Task MoveCityUnlocksAsync(AppDbContext db, Guid from, Guid to)
+    {
+        var unlockedCityIds = await db.CompanyCityUnlocks.Where(u => u.CompanyId == to).Select(u => u.CityId).ToListAsync();
+        foreach (var unlock in await db.CompanyCityUnlocks.Where(u => u.CompanyId == from).ToListAsync())
+        {
+            if (!unlockedCityIds.Contains(unlock.CityId))
+            {
+                unlock.CompanyId = to;
+            }
+        }
     }
 
     /// <summary>
