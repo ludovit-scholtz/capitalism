@@ -9,8 +9,8 @@ namespace Api.Tests;
 public sealed partial class EconomyInvariantTests
 {
     /// <summary>
-    /// Goods move only as far as the buyer can pay in the contract's currency. An unpaid tick does not count down, costs
-    /// the seller no penalty and tells both sides once.
+    /// Goods move only when the buyer can pay the whole delivery in the contract's currency. An unpaid tick does not count
+    /// down, costs the seller no penalty and tells both sides once.
     /// </summary>
     [Fact]
     public async Task AContractDelivery_StopsAtWhatTheBuyerCanPay()
@@ -33,7 +33,7 @@ public sealed partial class EconomyInvariantTests
                 Id = Guid.NewGuid(), BuildingId = source.BuildingId, BuildingUnitId = source.Id,
                 ResourceTypeId = world.ResourceTypeId, Quantity = 10m,
             });
-            // Enough in the contract's currency for one and a half units; money in another currency does not count.
+            // Not enough in the contract's currency for the two units a tick; money in another currency does not count.
             var accounts = await db.BankAccounts.Where(a => a.CompanyId == buyer.CompanyId).ToListAsync();
             accounts.ForEach(a => a.Balance = a.CurrencyCode == world.CityCurrency ? 0m : 1_000m);
             accounts.First(a => a.CurrencyCode == world.CityCurrency).Balance = 15m;
@@ -49,10 +49,17 @@ public sealed partial class EconomyInvariantTests
 
         await TickAsync(factory);
         await TickAsync(factory);
+        await using (var unpaid = factory.Services.CreateAsyncScope())
+        {
+            var db = unpaid.ServiceProvider.GetRequiredService<AppDbContext>();
+            var idle = await db.SupplyContracts.SingleAsync(c => c.Id == contractId);
+            Assert.Equal((0m, 0m, 5), (idle.TotalDeliveredQuantity, idle.TotalPenaltyAmount, idle.RemainingTicks));
+        }
+
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            (await db.BankAccounts.FirstAsync(a => a.CompanyId == buyer.CompanyId && a.CurrencyCode == world.CityCurrency)).Balance = -100m;
+            (await db.BankAccounts.FirstAsync(a => a.CompanyId == buyer.CompanyId && a.CurrencyCode == world.CityCurrency)).Balance = 20m;
             await db.SaveChangesAsync();
         }
 
@@ -61,11 +68,11 @@ public sealed partial class EconomyInvariantTests
         await using var check = factory.Services.CreateAsyncScope();
         var after = check.ServiceProvider.GetRequiredService<AppDbContext>();
         var contract = await after.SupplyContracts.SingleAsync(c => c.Id == contractId);
-        Assert.Equal((1.5m, 0m, 0m), (contract.TotalDeliveredQuantity, contract.TotalUndeliveredQuantity, contract.TotalPenaltyAmount));
-        Assert.Equal(5, contract.RemainingTicks);
+        Assert.Equal((2m, 0m, 0m), (contract.TotalDeliveredQuantity, contract.TotalUndeliveredQuantity, contract.TotalPenaltyAmount));
+        Assert.Equal(4, contract.RemainingTicks);
         Assert.Equal(2, await after.PlayerNotifications.CountAsync(n => n.RelatedEntityId == contractId
             && n.Type == PlayerNotificationType.SupplyContractUnpaid));
-        Assert.Equal(15m, await after.LedgerEntries
+        Assert.Equal(20m, await after.LedgerEntries
             .Where(e => e.CompanyId == seller.CompanyId && e.Category == LedgerCategory.SupplyContractRevenue).SumAsync(e => e.Amount));
     }
 }
