@@ -14,13 +14,14 @@ public sealed partial class EconomyInvariantTests
     /// no longer accepts holds nothing.
     /// </summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task GoodsUnderWay_HoldTheUnitsRoomOnlyWhileOrdered(bool stillOrdered)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task GoodsUnderWay_HoldTheUnitsRoomOnlyWhileOrdered(bool stillOrdered, bool orderedButUnpaid)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
-        var world = await SeedWorldAsync(factory, client, stillOrdered ? 950 : 951);
+        var world = await SeedWorldAsync(factory, client, stillOrdered ? 950 : orderedButUnpaid ? 953 : 951);
         var seller = world.Players[0];
         var (destinationId, unitId, routeId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var capacity = GameConstants.GetUnitHoldingCapacity(UnitType.Purchase, 1);
@@ -41,16 +42,39 @@ public sealed partial class EconomyInvariantTests
                 Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId,
                 MaxPrice = 1_000_000m, PurchaseSource = "EXCHANGE", Level = 1,
             });
+            if (orderedButUnpaid)
+            {
+                // The exchange ignores the lock, so it still shows whether room is held. The price is beyond the buyer.
+                var unit = db.BuildingUnits.Local.Single(u => u.Id == unitId);
+                (unit.VendorLockCompanyId, unit.PurchaseSource) = (world.Players[1].CompanyId, "OPTIMAL");
+            }
+
             // Another player's route would need the buyer's lock and price; this one is the company's own, or nobody's.
             db.InterCityTradeRoutes.Add(new InterCityTradeRoute
             {
                 Id = routeId, CompanyId = stillOrdered ? seller.CompanyId : world.Players[1].CompanyId,
                 SourceBuildingId = seller.Buildings[0], SourceBuildingUnitId = seller.SalesUnitId,
                 DestinationBuildingId = destinationId, DestinationBuildingUnitId = unitId,
-                ResourceTypeId = world.ResourceTypeId, Quantity = capacity, PricePerUnit = 0m,
+                ResourceTypeId = world.ResourceTypeId, Quantity = capacity, PricePerUnit = orderedButUnpaid ? 1_000_000m : 0m,
                 Status = TradeRouteStatus.InTransit, ExpectedArrivalTick = long.MaxValue,
             });
             await db.SaveChangesAsync();
+        }
+
+        if (stillOrdered)
+        {
+            var (cityId, accountId) = await ExchangeSourceAsync(factory, destinationId);
+            var manual = await RunAsync(client, seller.Token,
+                "mutation($input: BuyFromExchangeInput!) { buyFromExchange(input: $input) { success errorCode } }",
+                new
+                {
+                    input = new
+                    {
+                        sourceCityId = cityId, resourceTypeId = world.ResourceTypeId, quantity = 1m,
+                        targetBuildingUnitId = unitId, bankAccountId = accountId,
+                    },
+                });
+            Assert.Equal("INSUFFICIENT_UNIT_CAPACITY", manual.GetProperty("buyFromExchange").GetProperty("errorCode").GetString());
         }
 
         await TickAsync(factory);
@@ -77,6 +101,54 @@ public sealed partial class EconomyInvariantTests
         var route = await verify.ServiceProvider.GetRequiredService<AppDbContext>()
             .InterCityTradeRoutes.AsNoTracking().SingleAsync(r => r.Id == routeId);
         Assert.Equal(TradeRouteStatus.Delivered, route.Status);
+    }
+
+    private static async Task<(Guid CityId, Guid AccountId)> ExchangeSourceAsync(ApiWebApplicationFactory factory, Guid buildingId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var building = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Buildings.AsNoTracking()
+            .SingleAsync(b => b.Id == buildingId);
+        return (building.CityId, building.BankAccountId!.Value);
+    }
+
+    /// <summary>A contract seller kept out by room the buyer holds is neither fined nor counted down.</summary>
+    [Fact]
+    public async Task AContract_BlockedByGoodsUnderWay_Waits()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 954);
+        var (seller, buyer) = (world.Players[0], world.Players[1]);
+        var contractId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var unit = await db.BuildingUnits.FirstAsync(u => u.BuildingId == buyer.Buildings[0] && u.UnitType == UnitType.Purchase);
+            db.InterCityTradeRoutes.Add(new InterCityTradeRoute
+            {
+                Id = Guid.NewGuid(), CompanyId = buyer.CompanyId, SourceBuildingId = buyer.Buildings[0],
+                SourceBuildingUnitId = buyer.SalesUnitId, DestinationBuildingId = buyer.Buildings[0],
+                DestinationBuildingUnitId = unit.Id, ResourceTypeId = world.ResourceTypeId,
+                Quantity = GameConstants.GetUnitHoldingCapacity(UnitType.Purchase, unit.Level) * 2m,
+                Status = TradeRouteStatus.InTransit, ExpectedArrivalTick = long.MaxValue,
+            });
+            db.SupplyContracts.Add(new SupplyContract
+            {
+                Id = contractId, SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
+                SellerBuildingUnitId = seller.SalesUnitId, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 1m,
+                PricePerUnit = 1m, DurationTicks = 10, RemainingTicks = 10, PenaltyRatePercent = 50m,
+                CurrencyCode = world.CityCurrency, Status = SupplyContractStatus.Active,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var contract = await verify.ServiceProvider.GetRequiredService<AppDbContext>()
+            .SupplyContracts.AsNoTracking().SingleAsync(c => c.Id == contractId);
+        Assert.Equal(10, contract.RemainingTicks);
+        Assert.Equal(0m, contract.TotalDeliveredQuantity);
     }
 
     [Fact]

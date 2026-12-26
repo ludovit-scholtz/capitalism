@@ -97,6 +97,19 @@ public sealed partial class Mutation
                 "INSUFFICIENT_UNIT_CAPACITY");
         }
 
+        // Goods under way by trade route have their room held: a manual purchase cannot take it.
+        var held = await TradeRouteHolds.HeldAsync(db, targetUnit, targetUnit.Building);
+        if (held > 0m)
+        {
+            var stocked = await db.Inventories.Where(i => i.BuildingUnitId == targetUnit.Id).SumAsync(i => i.Quantity);
+            if (stocked + held + input.Quantity > unitCapacity)
+            {
+                return BuyFromExchangeResult.Fail(
+                    $"Insufficient unit capacity: room for {held:F2} is held for goods under way.",
+                    "INSUFFICIENT_UNIT_CAPACITY");
+            }
+        }
+
         // ── Load bank account (must belong to same company) ───────────────────────
         var bankAccount = await db.BankAccounts
             .FirstOrDefaultAsync(a => a.Id == input.BankAccountId && a.ClosedAtUtc == null);

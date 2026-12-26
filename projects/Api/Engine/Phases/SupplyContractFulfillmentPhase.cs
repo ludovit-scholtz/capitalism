@@ -88,6 +88,17 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         }
 
         var receivingSpace = context.GetUnitReceivingSpace(buyerPurchaseUnit, contract.ResourceTypeId, contract.ProductTypeId);
+        // What the seller could have delivered but for room the buyer holds for trade routes is not the seller's shortfall.
+        var deliverable = Math.Min(contract.QuantityPerTick, sourceInventory.Quantity);
+        var blockedByHold = Math.Max(0m,
+            Math.Min(deliverable, context.GetUnitPhysicalFreeSpace(buyerPurchaseUnit)) - Math.Min(deliverable, receivingSpace));
+        if (blockedByHold > 0m && receivingSpace <= 0m)
+        {
+            NotifyWaiting(context, contract, sellerCompany, buyerCompany, toldLately,
+                $"{buyerCompany.Name}'s purchasing unit is holding its room for goods under way.");
+            return;
+        }
+
         var deliveredQuantity = Math.Min(contract.QuantityPerTick, Math.Min(sourceInventory.Quantity, receivingSpace));
 
         decimal withdrawnCost = 0m;
@@ -186,7 +197,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             }
         }
 
-        var missed = decimal.Round(Math.Max(0m, contract.QuantityPerTick - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
+        var missed = decimal.Round(Math.Max(0m, contract.QuantityPerTick - deliveredQuantity - blockedByHold), 4, MidpointRounding.AwayFromZero);
         if (missed > 0m)
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");
