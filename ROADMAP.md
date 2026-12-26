@@ -42,14 +42,13 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 - [ ] **Push notifications (FCM/APNs)** for existing `PlayerNotification` events. Needs a device-token mutation, a server-side sender that respects the alert thresholds, and an opt-out per type.
 - [ ] **Split the eight files over 500 lines:** `building_detail_screen.dart`, `app_router.dart`, `onboarding_screen.dart`, `auth_screens.dart`, `buy_building_screen.dart`, and the dashboard, onboarding and city-tab screen tests.
 - [ ] **Building Detail parity:** media-house brand impact, power-plant per-tick profit chart, seasonal quarter forecast, full demand drivers, vendor selection for purchase units, and named layouts.
-- [ ] **Other screen parity:** rank-history chart, gender picker and name regeneration, rich news HTML, product-analytics CSV export, currency-aware dashboard cash, and flag images.
+- [ ] **Other screen parity:** rank-history chart, gender picker and name regeneration, rich news HTML, product-analytics CSV export, currency-aware dashboard cash, flag images, and creating a trade route (with failure reasons and picking a seller in another city).
 - [ ] **Default company pickers from the active account** in the city bid dialog, market and contracts screens, as Loan Request and Building Market already do.
 
 ## 2. New improvements (suggested 2026-12-24)
 
 Ordered by expected impact against effort.
 
-- [ ] **Trade route screens.** Routes exist through the API only. Let a buyer pick another player's cross-city seller in the purchasing unit (today the lock that accepts a route can only be set there for one's own companies) and let a seller create a route and read why one failed.
 - [ ] **Trade route orders.** A buyer's consent is their purchasing unit's vendor lock and maximum price. Give routes their own order with an accepted price and quantity, and hold the unit's space for goods under way so its other sources do not fill it first.
 - [ ] **Trade route returns and costs.** Return refused goods only to a unit the seller still owns and that has room; charge shipping in the currency of the account that pays it; record what the buyer paid as the cost of the delivered goods.
 - [ ] **Contract shortfalls, remaining effects.** Warn at acceptance when the buyer has no account in the contract currency, put a limit on how long a contract waiting for money or a purchasing unit can sit idle (today either side can leave it waiting, and a buyer who cannot pay the cancellation fee is stuck until the seller cancels), still penalise a seller who could not have delivered anyway, end contracts when a sales unit changes what it sells, do not penalise a seller when the buyer's unit is merely full, end contracts already left pointing at a unit that is no longer a sales unit, and pay under-delivery penalties in the contract's currency.

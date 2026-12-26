@@ -1,0 +1,152 @@
+using System.Text.Json;
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+public sealed partial class EconomyInvariantTests
+{
+    private const string SellersQuery =
+        "query($b: UUID!, $r: UUID) { tradeRouteSellers(destinationBuildingId: $b, resourceTypeId: $r) { companyId minPrice } }";
+
+    private const string DestinationsQuery =
+        "query($u: UUID!, $r: UUID) { tradeRouteDestinations(sourceBuildingUnitId: $u, resourceTypeId: $r) { buildingId unitId maxPrice isOwn } }";
+
+    /// <summary>
+    /// The screens' path end to end: a buyer sees a public seller, locks it through the configuration mutation, and the
+    /// seller then finds that unit and can ship to it.
+    /// </summary>
+    [Fact]
+    public async Task ABuyerPicksASellerAbroad_AndTheSellerShipsToThem()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 940);
+        var (seller, buyer) = (world.Players[0], world.Players[1]);
+        var destinationId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var home = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == seller.Buildings[0]);
+            var abroad = await db.Cities.OrderBy(c => c.Name).FirstAsync(c => c.Id != home.CityId);
+            db.BankAccounts.Add(NewAccount(buyer.CompanyId, abroad.CurrencyCode, 1_000_000m));
+            db.Buildings.Add(new Building
+            {
+                Id = destinationId, CompanyId = buyer.CompanyId, CityId = abroad.Id, Type = BuildingType.Factory, Name = "Abroad",
+                Latitude = abroad.Latitude, Longitude = abroad.Longitude, BuiltAtUtc = DateTime.UtcNow,
+            });
+            var salesUnit = await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId);
+            (salesUnit.ResourceTypeId, salesUnit.ProductTypeId) = (world.ResourceTypeId, null);
+            (salesUnit.SaleVisibility, salesUnit.MinPrice) = ("COMPANY", 7m);
+            await db.SaveChangesAsync();
+        }
+
+        var item = new { b = destinationId, r = world.ResourceTypeId };
+        var hidden = await RunAsync(client, buyer.Token, SellersQuery, item);
+        Assert.Empty(hidden.GetProperty("tradeRouteSellers").EnumerateArray());
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId)).SaleVisibility = "PUBLIC";
+            await db.SaveChangesAsync();
+        }
+
+        var listed = await RunAsync(client, buyer.Token, SellersQuery, item);
+        var offer = Assert.Single(listed.GetProperty("tradeRouteSellers").EnumerateArray().ToList());
+        Assert.Equal(seller.CompanyId, offer.GetProperty("companyId").GetGuid());
+        Assert.Equal(7m, offer.GetProperty("minPrice").GetDecimal());
+
+        var destinations = new { u = seller.SalesUnitId, r = world.ResourceTypeId };
+        var before = await RunAsync(client, seller.Token, DestinationsQuery, destinations);
+        Assert.DoesNotContain(Destinations(before), d => d.GetProperty("buildingId").GetGuid() == destinationId);
+
+        var plan = await RunAsync(client, buyer.Token,
+            "mutation($input: StoreBuildingConfigurationInput!) { storeBuildingConfiguration(input: $input) { appliesAtTick } }",
+            new
+            {
+                input = new
+                {
+                    buildingId = destinationId,
+                    units = new[]
+                    {
+                        new
+                        {
+                            unitType = UnitType.Purchase, gridX = 0, gridY = 0, resourceTypeId = world.ResourceTypeId,
+                            maxPrice = 10m, vendorLockCompanyId = seller.CompanyId, purchaseSource = "OPTIMAL",
+                            linkUp = false, linkDown = false, linkLeft = false, linkRight = false,
+                            linkUpLeft = false, linkUpRight = false, linkDownLeft = false, linkDownRight = false,
+                        },
+                    },
+                },
+            });
+        var appliesAt = plan.GetProperty("storeBuildingConfiguration").GetProperty("appliesAtTick").GetInt64();
+        for (var attempt = 0; attempt < 50 && await CurrentTickAsync(factory) < appliesAt; attempt++)
+            await TickAsync(factory);
+
+        var after = await RunAsync(client, seller.Token, DestinationsQuery, destinations);
+        var target = Destinations(after).Single(d => d.GetProperty("buildingId").GetGuid() == destinationId);
+        Assert.False(target.GetProperty("isOwn").GetBoolean());
+        Assert.Equal(10m, target.GetProperty("maxPrice").GetDecimal());
+
+        var sources = await RunAsync(client, seller.Token, "{ myTradeRouteSources { unitId quantity } }");
+        Assert.Contains(sources.GetProperty("myTradeRouteSources").EnumerateArray().ToList(),
+            s => s.GetProperty("unitId").GetGuid() == seller.SalesUnitId);
+
+        var route = await RunAsync(client, seller.Token,
+            "mutation($input: CreateTradeRouteInput!) { createTradeRoute(input: $input) { isSuccess errorCode } }",
+            new
+            {
+                input = new
+                {
+                    companyId = seller.CompanyId, sourceBuildingId = seller.Buildings[0], sourceBuildingUnitId = seller.SalesUnitId,
+                    destinationBuildingId = destinationId, destinationBuildingUnitId = target.GetProperty("unitId").GetGuid(),
+                    resourceTypeId = world.ResourceTypeId, quantity = 1m, pricePerUnit = 10m,
+                },
+            });
+        Assert.True(route.GetProperty("createTradeRoute").GetProperty("isSuccess").GetBoolean(), route.ToString());
+    }
+
+    [Fact]
+    public async Task TradeRouteScreenQueries_RefuseStrangers()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 941);
+        var (seller, buyer) = (world.Players[0], world.Players[1]);
+        var sellers = new { b = seller.Buildings[0], r = world.ResourceTypeId };
+        var destinations = new { u = seller.SalesUnitId, r = world.ResourceTypeId };
+
+        foreach (var (query, variables) in new (string, object?)[]
+        {
+            (SellersQuery, sellers), (DestinationsQuery, destinations), ("{ myTradeRouteSources { unitId } }", null),
+        })
+        {
+            var anonymous = await TestHelpers.ExecuteGraphQlAsync(client, query, variables);
+            Assert.True(anonymous.TryGetProperty("errors", out _), query);
+        }
+
+        foreach (var (query, variables) in new (string, object)[] { (SellersQuery, sellers), (DestinationsQuery, destinations) })
+        {
+            var foreign = await TestHelpers.ExecuteGraphQlAsync(client, query, variables, buyer.Token);
+            Assert.True(foreign.TryGetProperty("errors", out _), query);
+            await RunAsync(client, seller.Token, query, variables);
+        }
+
+        var theirs = await RunAsync(client, buyer.Token, "{ myTradeRouteSources { unitId } }");
+        Assert.DoesNotContain(theirs.GetProperty("myTradeRouteSources").EnumerateArray().ToList(),
+            s => s.GetProperty("unitId").GetGuid() == seller.SalesUnitId);
+    }
+
+    private static List<JsonElement> Destinations(JsonElement data)
+        => data.GetProperty("tradeRouteDestinations").EnumerateArray().ToList();
+
+    private static async Task<long> CurrentTickAsync(ApiWebApplicationFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<AppDbContext>().GameStates.AsNoTracking().SingleAsync()).CurrentTick;
+    }
+}

@@ -2,8 +2,10 @@
   <div class="tr-page">
     <div class="tr-header">
       <h1 class="tr-title">{{ t('tradeRoutes.title') }}</h1>
-      <p class="tr-subtitle">{{ t('tradeRoutes.emptyHint') }}</p>
+      <p class="tr-subtitle">{{ t('tradeRoutes.subtitle') }}</p>
     </div>
+
+    <CreateTradeRouteForm @created="fetchRoutes" />
 
     <!-- Summary strip -->
     <div v-if="activeRoutes.length > 0" class="tr-summary">
@@ -80,6 +82,9 @@
               <span :class="['tr-badge', `tr-badge--${route.status.toLowerCase()}`]">
                 {{ t(`tradeRoutes.status.${route.status}`) }}
               </span>
+              <p v-if="route.status === 'FAILED' && route.failureReason" class="tr-failure">
+                {{ failureText(route.failureReason) }}
+              </p>
             </td>
           </tr>
         </tbody>
@@ -93,6 +98,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gqlRequest } from '@/lib/graphql'
 import type { TradeRouteResult } from '@/types'
+import { failureReasonKey, formatRouteMoney as formatCurrency } from '@/lib/tradeRoute'
+import CreateTradeRouteForm from '@/components/trade-routes/CreateTradeRouteForm.vue'
 
 const { t } = useI18n()
 
@@ -128,12 +135,13 @@ const filteredRoutes = computed(() => {
   }
 })
 
-function formatCurrency(value: number, currency: string): string {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value)
+function failureText(reason: string): string {
+  const key = failureReasonKey(reason)
+  return key ? t(key) : reason
 }
 
 async function fetchRoutes() {
-  loading.value = true
+  loading.value = routes.value.length === 0
   error.value = null
   try {
     const query = `
@@ -298,6 +306,13 @@ onMounted(fetchRoutes)
 .tr-row--failed td {
   color: var(--color-text-secondary);
   opacity: 0.7;
+}
+
+.tr-failure {
+  margin-top: 0.35rem;
+  max-width: 16rem;
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
 }
 
 .tr-badge {

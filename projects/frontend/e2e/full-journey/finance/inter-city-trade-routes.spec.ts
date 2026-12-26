@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { setupMockApi, makePlayer } from '../../helpers/mock-api'
+import { setupMockApi, makePlayer, loginAs } from '../../helpers/mock-api'
 import type { MockTradeRoute } from '../../helpers/mock-api'
+import { mockTradeRouteScreens } from '../../helpers/mock-api-trade-routes'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -172,5 +173,94 @@ test.describe('Trade Routes Management View', () => {
     const hasContent =
       url.includes('/login') || url.includes('/trade-routes')
     expect(hasContent).toBeTruthy()
+  })
+})
+
+const source = {
+  companyId: 'co-1',
+  companyName: 'Route Co',
+  buildingId: 'b-bratislava',
+  buildingName: 'Bratislava Factory',
+  cityName: 'Bratislava',
+  currencyCode: 'EUR',
+  unitId: 'u-sales',
+  productTypeId: null,
+  resourceTypeId: 'res-wood',
+  itemName: 'Wood',
+  quantity: 80,
+  quality: 0.7,
+}
+
+const destination = {
+  buildingId: 'b-prague',
+  unitId: 'u-purchase',
+  buildingName: 'Prague Factory',
+  companyName: 'Buyer Co',
+  cityName: 'Prague',
+  currencyCode: 'CZK',
+  isOwn: false,
+  maxPrice: 300,
+  minQuality: 0.5,
+}
+
+async function fillRoute(page: import('@playwright/test').Page) {
+  const form = page.getByRole('form', { name: 'New trade route' })
+  await form.getByLabel('Goods to ship').selectOption({ index: 1 })
+  await form.getByLabel('Destination').selectOption({ index: 1 })
+  await form.getByLabel('Quantity').fill('10')
+  await form.getByLabel('Price per unit (CZK)').fill('250')
+  return form
+}
+
+test.describe('Trade route creation', () => {
+  test('a seller ships to a buyer who ordered from them', async ({ page }) => {
+    const player = makePlayer()
+    const state = setupMockApi(page, { players: [player] })
+    const mock = await mockTradeRouteScreens(page, {
+      sources: [source],
+      destinations: [destination],
+    })
+    await loginAs(page, state, player)
+    await page.goto('/trade-routes')
+
+    const form = await fillRoute(page)
+    await expect(form.getByText(/pays up to .*300/)).toBeVisible()
+    await expect(form.getByText(/arrives after 2 ticks/)).toBeVisible()
+    await form.getByRole('button', { name: 'Create Route' }).click()
+
+    await expect(form.getByRole('status')).toContainText('Route created')
+    expect(mock.created).toEqual([
+      expect.objectContaining({
+        sourceBuildingUnitId: 'u-sales',
+        destinationBuildingUnitId: 'u-purchase',
+        quantity: 10,
+        pricePerUnit: 250,
+      }),
+    ])
+  })
+
+  test('a refused route says why', async ({ page }) => {
+    const player = makePlayer()
+    const state = setupMockApi(page, { players: [player] })
+    await mockTradeRouteScreens(page, {
+      sources: [source],
+      destinations: [destination],
+      createError: { errorCode: 'INSUFFICIENT_INVENTORY', errorMessage: 'raw' },
+    })
+    await loginAs(page, state, player)
+    await page.goto('/trade-routes')
+
+    const form = await fillRoute(page)
+    await form.getByRole('button', { name: 'Create Route' }).click()
+
+    await expect(form.getByRole('alert')).toContainText('does not hold that much')
+  })
+
+  test('a failed route shows its reason', async ({ page }) => {
+    await loginAndNavigate(page, [
+      makeRoute({ status: 'FAILED', failureReason: 'The buyer cannot pay for this delivery.' }),
+    ])
+
+    await expect(page.getByText('The buyer could not pay for the delivery.')).toBeVisible()
   })
 })

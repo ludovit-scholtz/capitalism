@@ -1,0 +1,244 @@
+<template>
+  <form class="route-form" :aria-label="t('tradeRoutes.create.title')" @submit.prevent="submit">
+    <h2 class="text-lg font-semibold text-foreground">{{ t('tradeRoutes.create.title') }}</h2>
+
+    <p v-if="loadFailed" class="text-sm text-danger">{{ t('tradeRoutes.create.loadFailed') }}</p>
+    <p v-else-if="sourcesLoaded && sources.length === 0" class="text-sm text-muted">
+      {{ t('tradeRoutes.create.noSources') }}
+    </p>
+    <template v-else>
+      <label class="route-field">
+        <span>{{ t('tradeRoutes.create.source') }}</span>
+        <select v-model="sourceKey" class="form-input">
+          <option value="">{{ t('tradeRoutes.create.choose') }}</option>
+          <option v-for="s in sources" :key="keyOfSource(s)" :value="keyOfSource(s)">
+            {{ s.itemName }} ({{ s.quantity }}) · {{ s.buildingName }}, {{ s.cityName }} · {{ s.companyName }}
+          </option>
+        </select>
+      </label>
+
+      <label v-if="source" class="route-field">
+        <span>{{ t('tradeRoutes.create.destination') }}</span>
+        <select v-model="destinationUnitId" class="form-input">
+          <option value="">{{ t('tradeRoutes.create.choose') }}</option>
+          <option v-for="d in destinations" :key="d.unitId" :value="d.unitId">
+            {{ d.buildingName }}, {{ d.cityName }} · {{ d.companyName }}
+          </option>
+        </select>
+      </label>
+      <p v-if="source && destinationsLoaded && destinations.length === 0" class="text-sm text-muted">
+        {{ t('tradeRoutes.create.noDestinations') }}
+      </p>
+
+      <template v-if="destination">
+        <p v-if="!destination.isOwn && destination.maxPrice != null" class="text-sm text-muted">
+          {{ t('tradeRoutes.create.buyerLimits', {
+            price: formatRouteMoney(destination.maxPrice, destination.currencyCode),
+            quality: Math.round((destination.minQuality ?? 0) * 100),
+          }) }}
+        </p>
+        <label class="route-field">
+          <span>{{ t('tradeRoutes.quantity') }}</span>
+          <input v-model.number="quantity" class="form-input" type="number" min="0" step="any" required />
+        </label>
+        <label class="route-field">
+          <span>{{ t('tradeRoutes.create.price', { currency: destination.currencyCode }) }}</span>
+          <input v-model.number="price" class="form-input" type="number" min="0" step="any" required />
+        </label>
+        <p v-if="estimate && source" class="text-sm text-muted">
+          {{ t('tradeRoutes.create.estimate', {
+            cost: formatRouteMoney(estimate.totalShippingCost, source!.currencyCode),
+            ticks: estimate.transitTicks,
+          }) }}
+        </p>
+      </template>
+
+      <p v-if="errorMessage" class="text-sm text-danger" role="alert">{{ errorMessage }}</p>
+      <p v-if="created" class="text-sm text-success" role="status">{{ t('tradeRoutes.create.created') }}</p>
+
+      <div>
+        <button type="submit" class="btn btn-primary" :disabled="!canSubmit">
+          {{ t('tradeRoutes.createRoute') }}
+        </button>
+      </div>
+    </template>
+  </form>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { gqlRequest } from '@/lib/graphql'
+import {
+  CREATE_TRADE_ROUTE_MUTATION,
+  TRADE_ROUTE_DESTINATIONS_QUERY,
+  TRADE_ROUTE_ESTIMATE_QUERY,
+  TRADE_ROUTE_SOURCES_QUERY,
+  createErrorKey,
+  formatRouteMoney,
+  type TradeRouteDestination,
+  type TradeRouteSource,
+} from '@/lib/tradeRoute'
+
+const emit = defineEmits<{ created: [] }>()
+
+const { t } = useI18n()
+
+const sources = ref<TradeRouteSource[]>([])
+const sourcesLoaded = ref(false)
+const loadFailed = ref(false)
+const destinations = ref<TradeRouteDestination[]>([])
+const destinationsLoaded = ref(false)
+const sourceKey = ref('')
+const destinationUnitId = ref('')
+const quantity = ref<number | ''>('')
+const price = ref<number | ''>('')
+const estimate = ref<{ transitTicks: number; totalShippingCost: number } | null>(null)
+const errorMessage = ref('')
+const created = ref(false)
+const saving = ref(false)
+
+const keyOfSource = (s: TradeRouteSource) => `${s.unitId}:${s.productTypeId ?? s.resourceTypeId}`
+const source = computed(() => sources.value.find((s) => keyOfSource(s) === sourceKey.value) ?? null)
+const destination = computed(
+  () => destinations.value.find((d) => d.unitId === destinationUnitId.value) ?? null,
+)
+const canSubmit = computed(
+  () =>
+    !saving.value &&
+    !!destination.value &&
+    typeof quantity.value === 'number' &&
+    quantity.value > 0 &&
+    typeof price.value === 'number' &&
+    price.value >= 0,
+)
+
+async function loadSources() {
+  try {
+    const data = await gqlRequest<{ myTradeRouteSources: TradeRouteSource[] }>(
+      TRADE_ROUTE_SOURCES_QUERY,
+    )
+    sources.value = data.myTradeRouteSources ?? []
+  } catch {
+    loadFailed.value = true
+  } finally {
+    sourcesLoaded.value = true
+  }
+}
+
+let latestDestinations = 0
+
+watch(sourceKey, async () => {
+  const request = ++latestDestinations
+  destinationUnitId.value = ''
+  destinations.value = []
+  destinationsLoaded.value = false
+  const from = source.value
+  if (!from) return
+  try {
+    const data = await gqlRequest<{ tradeRouteDestinations: TradeRouteDestination[] }>(
+      TRADE_ROUTE_DESTINATIONS_QUERY,
+      {
+        sourceBuildingUnitId: from.unitId,
+        productTypeId: from.productTypeId,
+        resourceTypeId: from.resourceTypeId,
+      },
+    )
+    if (request !== latestDestinations) return
+    destinations.value = data.tradeRouteDestinations ?? []
+    destinationsLoaded.value = true
+  } catch (e: unknown) {
+    if (request === latestDestinations) errorMessage.value = e instanceof Error ? e.message : ''
+  }
+})
+
+let latestEstimate = 0
+
+watch([destinationUnitId, quantity], async () => {
+  const request = ++latestEstimate
+  estimate.value = null
+  const from = source.value
+  const to = destination.value
+  if (!from || !to || typeof quantity.value !== 'number' || quantity.value <= 0) return
+  try {
+    const data = await gqlRequest<{
+      estimateTradeRoute: { transitTicks: number; totalShippingCost: number }
+    }>(TRADE_ROUTE_ESTIMATE_QUERY, {
+      sourceBuildingId: from.buildingId,
+      destinationBuildingId: to.buildingId,
+      productTypeId: from.productTypeId,
+      resourceTypeId: from.resourceTypeId,
+      quantity: quantity.value,
+    })
+    if (request === latestEstimate) estimate.value = data.estimateTradeRoute
+  } catch {
+    // The estimate is a preview; creating the route reports its own error.
+  }
+})
+
+watch([sourceKey, destinationUnitId, quantity, price], () => {
+  errorMessage.value = ''
+  created.value = false
+})
+
+async function submit() {
+  const from = source.value
+  const to = destination.value
+  if (!canSubmit.value || !from || !to) return
+  saving.value = true
+  try {
+    const data = await gqlRequest<{
+      createTradeRoute: { isSuccess: boolean; errorCode: string | null; errorMessage: string | null }
+    }>(CREATE_TRADE_ROUTE_MUTATION, {
+      input: {
+        companyId: from.companyId,
+        sourceBuildingId: from.buildingId,
+        sourceBuildingUnitId: from.unitId,
+        destinationBuildingId: to.buildingId,
+        destinationBuildingUnitId: to.unitId,
+        productTypeId: from.productTypeId,
+        resourceTypeId: from.resourceTypeId,
+        quantity: quantity.value,
+        pricePerUnit: price.value,
+      },
+    })
+    const result = data.createTradeRoute
+    if (!result.isSuccess) {
+      const key = createErrorKey(result.errorCode)
+      errorMessage.value = key ? t(key) : (result.errorMessage ?? '')
+      return
+    }
+    quantity.value = ''
+    sourceKey.value = ''
+    await loadSources()
+    created.value = true
+    emit('created')
+  } catch (e: unknown) {
+    errorMessage.value = e instanceof Error ? e.message : ''
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(loadSources)
+</script>
+
+<style scoped>
+.route-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: 8px;
+}
+
+.route-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+</style>

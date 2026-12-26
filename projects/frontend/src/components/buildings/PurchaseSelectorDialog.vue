@@ -3,6 +3,7 @@ import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BUILDING_DETAIL_KEY } from '@/composables/useBuildingDetail'
 import AdvancedItemSelector from '@/components/buildings/AdvancedItemSelector.vue'
+import CrossCitySellers from '@/components/buildings/CrossCitySellers.vue'
 
 const { t } = useI18n()
 const bd = inject(BUILDING_DETAIL_KEY)!
@@ -26,6 +27,15 @@ const {
 const sourcingComparisonRows = computed(() =>
   sourcingCandidates.value.filter((candidate) => candidate.deliveredPricePerUnit != null),
 )
+
+/** A route is refused by a unit that buys only from the exchange, so ordering from a seller lifts that restriction. */
+function selectCrossCitySeller(companyId: string) {
+  selectPurchaseVendor(companyId)
+  const unit = selectedDraftPurchaseUnit.value
+  if (!unit) return
+  if (unit.purchaseSource === 'EXCHANGE') unit.purchaseSource = 'OPTIMAL'
+  unit.lockedCityId = null
+}
 
 type TransitEfficiency = 'good' | 'warning' | 'bad' | 'neutral'
 
@@ -196,6 +206,15 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             </div>
             <p v-else class="config-help mt-2 text-sm text-muted">{{ t('buildingDetail.purchaseSelector.comparisonEmpty') }}</p>
           </div>
+          <CrossCitySellers
+            v-if="building && selectedDraftPurchaseUnit && selectedPurchaseSelection"
+            :destination-building-id="building.id"
+            :item-kind="selectedPurchaseSelection.kind"
+            :item-id="selectedPurchaseSelection.id"
+            :selected-company-id="selectedDraftPurchaseUnit.vendorLockCompanyId"
+            :max-price="selectedDraftPurchaseUnit.maxPrice"
+            @select="selectCrossCitySeller"
+          />
         </section>
       </div>
 
