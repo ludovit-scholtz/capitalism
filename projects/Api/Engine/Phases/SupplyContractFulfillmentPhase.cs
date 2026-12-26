@@ -19,16 +19,30 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                 contract.Status == SupplyContractStatus.Active
                 && contract.StartTick <= context.CurrentTick
                 && contract.RemainingTicks > 0)
+            // The oldest is paid first when a buyer cannot pay them all.
+            .OrderBy(contract => contract.StartTick).ThenBy(contract => contract.Id)
             .ToListAsync();
+
+        // Read once: contracts waiting for money pile up, and each would otherwise ask on every tick.
+        var toldSince = context.CurrentTick - UnpaidReminderTicks;
+        var toldLately = activeContracts.Count == 0
+            ? []
+            : (await context.Db.PlayerNotifications.AsNoTracking()
+                    .Where(notification => notification.Type == PlayerNotificationType.SupplyContractUnpaid
+                        && notification.CreatedAtTick > toldSince)
+                    .Select(notification => new { notification.RelatedEntityId, notification.PlayerId })
+                    .ToListAsync())
+                .Select(notification => (notification.RelatedEntityId, notification.PlayerId))
+                .ToHashSet();
 
         // An earlier phase can have ended one without it being saved yet.
         foreach (var contract in activeContracts.Where(contract => contract.Status == SupplyContractStatus.Active))
         {
-            ProcessContract(context, contract);
+            await ProcessContractAsync(context, contract, toldLately);
         }
     }
 
-    private static void ProcessContract(TickContext context, SupplyContract contract)
+    private static async Task ProcessContractAsync(TickContext context, SupplyContract contract, HashSet<(Guid?, Guid)> toldLately)
     {
         if (!context.CompaniesById.TryGetValue(contract.SellerCompanyId, out var sellerCompany)
             || !context.CompaniesById.TryGetValue(contract.BuyerCompanyId, out var buyerCompany))
@@ -43,6 +57,16 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             contract.Status = SupplyContractStatus.Cancelled;
             contract.CancelledAtTick = context.CurrentTick;
             contract.CancelledAtUtc = DateTime.UtcNow;
+            return;
+        }
+
+        // A delivery happens only when the buyer can pay all of it from current accounts in the contract's currency. An
+        // unpaid tick ships nothing, costs nobody a penalty and does not count down, so having no money is no way out.
+        var buyerAccounts = CurrentAccounts(context, buyerCompany.Id, contract.CurrencyCode);
+        var cost = decimal.Round(contract.QuantityPerTick * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero);
+        if (cost > 0m && CompanyBankingService.GetAvailableBalance(buyerAccounts) < cost)
+        {
+            NotifyUnpaid(context, contract, sellerCompany, buyerCompany, toldLately);
             return;
         }
 
@@ -69,8 +93,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         }
 
         var receivingSpace = context.GetUnitReceivingSpace(buyerPurchaseUnit, contract.ResourceTypeId, contract.ProductTypeId);
-        var requestedQuantity = contract.QuantityPerTick;
-        var deliveredQuantity = Math.Min(requestedQuantity, Math.Min(sourceInventory.Quantity, receivingSpace));
+        var deliveredQuantity = Math.Min(contract.QuantityPerTick, Math.Min(sourceInventory.Quantity, receivingSpace));
 
         decimal withdrawnCost = 0m;
         if (deliveredQuantity > 0m)
@@ -95,44 +118,47 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         if (deliveredQuantity > 0m)
         {
-            var settlement = decimal.Round(deliveredQuantity * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero);
-            var buyerAccounts = context.GetCompanyBankAccounts(buyerCompany.Id);
-            if (CompanyBankingService.GetAvailableBalance(buyerAccounts) >= settlement)
+            if (CurrentAccounts(context, sellerCompany.Id, contract.CurrencyCode).Count == 0)
             {
-                var paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, settlement, settlement, null, null);
-                CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), settlement, null, out var sellerAccount);
+                var opened = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, sellerCompany.Id, contract.CurrencyCode);
+                context.BankAccountsById.TryAdd(opened.Id, opened);
+            }
 
+            var settlement = Math.Min(cost, decimal.Round(deliveredQuantity * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero));
+            var paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, settlement, settlement, contract.CurrencyCode, null);
+            CompanyBankingService.TryCredit(
+                CurrentAccounts(context, sellerCompany.Id, contract.CurrencyCode), settlement, contract.CurrencyCode, out var sellerAccount);
+
+            context.Db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = sellerCompany.Id,
+                BuildingId = sourceBuilding.Id,
+                BankAccountId = sellerAccount?.Id,
+                Category = LedgerCategory.SupplyContractRevenue,
+                Description = $"Supply contract delivery to {buyerCompany.Name}",
+                Amount = settlement,
+                RecordedAtTick = context.CurrentTick,
+                RecordedAtUtc = DateTime.UtcNow,
+                ResourceTypeId = contract.ResourceTypeId,
+                ProductTypeId = contract.ProductTypeId,
+            });
+            foreach (var share in paidFrom)
+            {
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
-                    CompanyId = sellerCompany.Id,
-                    BuildingId = sourceBuilding.Id,
-                    BankAccountId = sellerAccount?.Id,
-                    Category = LedgerCategory.SupplyContractRevenue,
-                    Description = $"Supply contract delivery to {buyerCompany.Name}",
-                    Amount = settlement,
+                    CompanyId = buyerCompany.Id,
+                    BuildingId = buyerBuilding.Id,
+                    BankAccountId = share.AccountId,
+                    Category = LedgerCategory.SupplyContractPayment,
+                    Description = $"Supply contract purchase from {sellerCompany.Name}",
+                    Amount = -share.Amount,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                     ResourceTypeId = contract.ResourceTypeId,
                     ProductTypeId = contract.ProductTypeId,
                 });
-                foreach (var share in paidFrom)
-                {
-                    context.Db.LedgerEntries.Add(new LedgerEntry
-                    {
-                        Id = Guid.NewGuid(),
-                        CompanyId = buyerCompany.Id,
-                        BuildingId = buyerBuilding.Id,
-                        BankAccountId = share.AccountId,
-                        Category = LedgerCategory.SupplyContractPayment,
-                        Description = $"Supply contract purchase from {sellerCompany.Name}",
-                        Amount = -share.Amount,
-                        RecordedAtTick = context.CurrentTick,
-                        RecordedAtUtc = DateTime.UtcNow,
-                        ResourceTypeId = contract.ResourceTypeId,
-                        ProductTypeId = contract.ProductTypeId,
-                    });
-                }
             }
         }
 
@@ -165,7 +191,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             }
         }
 
-        var missed = decimal.Round(Math.Max(0m, requestedQuantity - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
+        var missed = decimal.Round(Math.Max(0m, contract.QuantityPerTick - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
         if (missed > 0m)
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");
@@ -275,6 +301,39 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         contract.CompletedAtTick ??= contract.Status == SupplyContractStatus.Fulfilled ? currentTick : null;
         contract.CompletedAtUtc ??= contract.Status == SupplyContractStatus.Fulfilled ? DateTime.UtcNow : null;
+    }
+
+    private static List<BankAccount> CurrentAccounts(TickContext context, Guid companyId, string currencyCode)
+        => context.GetCompanyBankAccounts(companyId)
+            .Where(account => account.CurrencyCode == currencyCode && !account.IsBankDeposit)
+            .ToList();
+
+    private const long UnpaidReminderTicks = 24;
+
+    /// <summary>Tells each side that money is short, at most once in <see cref="UnpaidReminderTicks"/>.</summary>
+    private static void NotifyUnpaid(
+        TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany, HashSet<(Guid?, Guid)> toldLately)
+    {
+        foreach (var company in new[] { sellerCompany, buyerCompany }.DistinctBy(company => company.PlayerId))
+        {
+            if (toldLately.Contains((contract.Id, company.PlayerId)))
+            {
+                continue;
+            }
+
+            PlayerNotificationService.Add(
+                context.Db,
+                company.PlayerId,
+                PlayerNotificationType.SupplyContractUnpaid,
+                "Supply contract waiting for money",
+                $"{buyerCompany.Name} cannot pay a full delivery from {sellerCompany.Name} in {contract.CurrencyCode}. "
+                + "Nothing ships and the contract does not count down until it can.",
+                context.CurrentTick,
+                company.Id,
+                severity: PlayerNotificationSeverity.Warning,
+                relatedEntityType: "SUPPLY_CONTRACT",
+                relatedEntityId: contract.Id);
+        }
     }
 
     private static bool IsSourceSold(TickContext context, SupplyContract contract)
