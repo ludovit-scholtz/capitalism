@@ -78,21 +78,17 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
-        // Nowhere to put the goods is the buyer's side too: wait as for money, rather than penalise the seller for it.
+        // Without a purchasing unit the buyer cannot take delivery: wait as for money, rather than penalise the seller.
         var buyerPurchaseUnit = ResolveBuyerPurchaseUnit(context, buyerCompany.Id, contract);
-        var buyerBuilding = buyerPurchaseUnit is null ? null : context.BuildingsById.GetValueOrDefault(buyerPurchaseUnit.BuildingId);
-        var receivingSpace = buyerBuilding is null
-            ? 0m
-            : context.GetUnitReceivingSpace(buyerPurchaseUnit!, contract.ResourceTypeId, contract.ProductTypeId);
-        if (buyerPurchaseUnit is null || buyerBuilding is null || receivingSpace <= 0m)
+        if (buyerPurchaseUnit is null || !context.BuildingsById.TryGetValue(buyerPurchaseUnit.BuildingId, out var buyerBuilding))
         {
             NotifyWaiting(context, contract, sellerCompany, buyerCompany, toldLately,
-                $"{buyerCompany.Name} has no purchasing unit with room for the delivery from {sellerCompany.Name}.");
+                $"{buyerCompany.Name} has no purchasing unit for the delivery from {sellerCompany.Name}.");
             return;
         }
 
-        var expectedQuantity = Math.Min(contract.QuantityPerTick, receivingSpace);
-        var deliveredQuantity = Math.Min(expectedQuantity, sourceInventory.Quantity);
+        var receivingSpace = context.GetUnitReceivingSpace(buyerPurchaseUnit, contract.ResourceTypeId, contract.ProductTypeId);
+        var deliveredQuantity = Math.Min(contract.QuantityPerTick, Math.Min(sourceInventory.Quantity, receivingSpace));
 
         decimal withdrawnCost = 0m;
         if (deliveredQuantity > 0m)
@@ -190,7 +186,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             }
         }
 
-        var missed = decimal.Round(Math.Max(0m, expectedQuantity - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
+        var missed = decimal.Round(Math.Max(0m, contract.QuantityPerTick - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
         if (missed > 0m)
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");

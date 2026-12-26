@@ -258,12 +258,19 @@ public sealed partial class Mutation
     /// <summary>Other players' locks on the absorbed company now buy nothing, so their owners are told.</summary>
     private static async Task TellOthersAboutLocksAsync(AppDbContext db, Company absorbed, Guid mergingPlayerId, long currentTick)
     {
-        var playerIds = await db.BuildingUnits
-            .Where(unit => unit.VendorLockCompanyId == absorbed.Id && unit.Building.Company.PlayerId != mergingPlayerId)
+        // Units of the absorbed company itself follow it to the successor, lock and all.
+        var liveIds = await db.BuildingUnits
+            .Where(unit => unit.VendorLockCompanyId == absorbed.Id && unit.Building.CompanyId != absorbed.Id
+                && unit.Building.Company.PlayerId != mergingPlayerId)
             .Select(unit => unit.Building.Company.PlayerId)
-            .Distinct()
             .ToListAsync();
-        foreach (var playerId in playerIds)
+        var plannedIds = await db.BuildingConfigurationPlanUnits
+            .Where(unit => unit.VendorLockCompanyId == absorbed.Id
+                && unit.BuildingConfigurationPlan.Building.CompanyId != absorbed.Id
+                && unit.BuildingConfigurationPlan.Building.Company.PlayerId != mergingPlayerId)
+            .Select(unit => unit.BuildingConfigurationPlan.Building.Company.PlayerId)
+            .ToListAsync();
+        foreach (var playerId in liveIds.Concat(plannedIds).Distinct())
         {
             PlayerNotificationService.Add(
                 db,
