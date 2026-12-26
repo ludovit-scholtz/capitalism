@@ -33,6 +33,8 @@ public sealed partial class Mutation
         }
 
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // A route being created for the same unit must see this purchase, and this purchase its room.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
 
         // ── Load resource type ────────────────────────────────────────────────────
         var resource = await db.ResourceTypes
@@ -95,6 +97,20 @@ public sealed partial class Mutation
             return BuyFromExchangeResult.Fail(
                 $"Insufficient unit capacity. Available: {unitCapacity - currentQty:F2}, requested: {input.Quantity:F2}.",
                 "INSUFFICIENT_UNIT_CAPACITY");
+        }
+
+        // Goods under way by trade route have their room held: a manual purchase cannot take it.
+        var held = await TradeRouteHolds.HeldAsync(
+            db, targetUnit, targetUnit.Building, httpContextAccessor.HttpContext.RequestAborted);
+        if (held > 0m)
+        {
+            var stocked = await db.Inventories.Where(i => i.BuildingUnitId == targetUnit.Id).SumAsync(i => i.Quantity);
+            if (stocked + held + input.Quantity > unitCapacity)
+            {
+                return BuyFromExchangeResult.Fail(
+                    $"Insufficient unit capacity: room for {held:F2} is held for goods under way.",
+                    "INSUFFICIENT_UNIT_CAPACITY");
+            }
         }
 
         // ── Load bank account (must belong to same company) ───────────────────────

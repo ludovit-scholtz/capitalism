@@ -117,7 +117,8 @@ public sealed partial class Mutation
             .FirstOrDefaultAsync(cancellationToken);
         if (!TradeRouteTerms.BuyerAccepts(
                 destUnit, company.PlayerId, company.Id, buyerPlayerId,
-                input.ResourceTypeId, input.ProductTypeId, input.PricePerUnit, inventory.Quality))
+                input.ResourceTypeId, input.ProductTypeId, input.PricePerUnit, inventory.Quality)
+            || !TradeRouteHolds.TakesItem(destUnit, input.ResourceTypeId, input.ProductTypeId))
         {
             return CreateTradeRoutePayload.Fail(
                 "The buyer's purchasing unit must order this item from you, with a maximum price at or above the route price.", "BUYER_NOT_ORDERING");
@@ -126,6 +127,12 @@ public sealed partial class Mutation
         // After the buyer's consent, so that only an invited seller learns of the suspension.
         if (destBuilding.IsSuspendedForFunds)
             return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
+
+        // Only what is under way counts against the room: the unit's stock may well be used up during the transit.
+        var held = await TradeRouteHolds.HeldAsync(db, destUnit, destBuilding, cancellationToken);
+        if (input.Quantity > GameConstants.GetUnitHoldingCapacity(destUnit.UnitType, destUnit.Level) - held)
+            return CreateTradeRoutePayload.Fail(
+                "The destination unit has no room for this quantity beside the goods under way.", "DESTINATION_FULL");
 
         // ── Compute shipping cost ─────────────────────────────────────────────────
         var resourceTypesById = await db.ResourceTypes

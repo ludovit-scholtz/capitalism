@@ -4083,6 +4083,7 @@ export default {
       BUILDING_NOT_FOUND: 'Zdrojová alebo cieľová budova už neexistuje, prípadne zdrojová nie je vaša.',
       BUILDING_SUSPENDED: 'Zdrojová budova je pozastavená pre nedostatok peňazí.',
       INVALID_SOURCE_UNIT: 'Ako zdroj vyberte B2B predajnú jednotku.',
+      DESTINATION_FULL: 'V cieli nie je miesto na toto množstvo vrátane tovaru, ktorý je už na ceste.',
       DESTINATION_SUSPENDED: 'Cieľová budova je pozastavená pre nedostatok peňazí.',
       INVALID_DEST_UNIT: 'Cieľ už nie je nákupná jednotka.',
       SAME_CITY: 'Cieľ musí byť v inom meste.',

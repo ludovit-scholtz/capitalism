@@ -4099,6 +4099,7 @@ export default {
       BUILDING_NOT_FOUND: 'Das Ausgangs- oder Zielgebäude existiert nicht mehr, oder das Ausgangsgebäude gehört Ihnen nicht.',
       BUILDING_SUSPENDED: 'Das Ausgangsgebäude ist mangels Geld stillgelegt.',
       INVALID_SOURCE_UNIT: 'Wählen Sie eine B2B-Verkaufseinheit als Ausgang.',
+      DESTINATION_FULL: 'Im Ziel ist für diese Menge kein Platz, bereits unterwegs befindliche Ware mitgerechnet.',
       DESTINATION_SUSPENDED: 'Das Zielgebäude ist mangels Geld stillgelegt.',
       INVALID_DEST_UNIT: 'Das Ziel ist keine Einkaufseinheit mehr.',
       SAME_CITY: 'Das Ziel muss in einer anderen Stadt liegen.',

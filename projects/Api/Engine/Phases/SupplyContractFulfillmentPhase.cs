@@ -87,7 +87,8 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
-        var receivingSpace = context.GetUnitReceivingSpace(buyerPurchaseUnit, contract.ResourceTypeId, contract.ProductTypeId);
+        // A signed contract is not kept out by room held for trade routes: it carries penalties and a countdown.
+        var receivingSpace = context.GetUnitPhysicalFreeSpace(buyerPurchaseUnit);
         var deliveredQuantity = Math.Min(contract.QuantityPerTick, Math.Min(sourceInventory.Quantity, receivingSpace));
 
         decimal withdrawnCost = 0m;
@@ -372,7 +373,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             .ToList();
 
         // Several contracts for the same goods must not all queue at a full unit while another stands free.
-        decimal Space(BuildingUnit unit) => context.GetUnitReceivingSpace(unit, resourceTypeId, productTypeId);
+        decimal Space(BuildingUnit unit) => context.GetUnitPhysicalFreeSpace(unit);
         return matching.FirstOrDefault(unit => Space(unit) >= contract.QuantityPerTick) ?? matching.MaxBy(Space);
     }
 }
