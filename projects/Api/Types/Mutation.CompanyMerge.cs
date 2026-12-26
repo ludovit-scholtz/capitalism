@@ -205,7 +205,20 @@ public sealed partial class Mutation
 
         db.Companies.Remove(targetCompany);
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        // Loans and contracts can change outside the order-book lock while the merger is being prepared.
+        catch (DbUpdateException)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The company changed while it was being merged. Try again.")
+                    .SetCode("CONCURRENT_MODIFICATION")
+                    .Build());
+        }
+
         if (transaction is not null)
         {
             await transaction.CommitAsync();
