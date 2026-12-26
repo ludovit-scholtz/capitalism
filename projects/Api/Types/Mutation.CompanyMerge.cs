@@ -159,28 +159,31 @@ public sealed partial class Mutation
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
         await CompanyMergeReferences.MoveAsync(db, targetCompany, destinationCompany, currentTick);
 
-        var transferredBalances = targetCompany.BankAccounts.Sum(account => Math.Max(account.Balance, 0m));
+        // Currencies are not added together: one row per funded account, and the reported total in USD.
+        var transferredBalances = 0m;
         foreach (var account in targetCompany.BankAccounts)
         {
+            if (account.Balance > 0m)
+            {
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = destinationCompany.Id,
+                    BankAccountId = account.Id,
+                    Category = LedgerCategory.MergerBalance,
+                    Description = $"Merger: bank-account balance received from {targetCompany.Name}",
+                    Amount = account.Balance,
+                    RecordedAtTick = currentTick,
+                    RecordedAtUtc = DateTime.UtcNow,
+                });
+                transferredBalances += account.Balance * await Query.ComputeForexRateAsync(db, account.CurrencyCode, "USD");
+            }
+
             account.CompanyId = destinationCompany.Id;
             destinationCompany.BankAccounts.Add(account);
         }
         targetCompany.BankAccounts.Clear();
-
-        // Record the merger as a ledger entry on destination
-        if (transferredBalances > 0m)
-        {
-            db.LedgerEntries.Add(new LedgerEntry
-            {
-                Id = Guid.NewGuid(),
-                CompanyId = destinationCompany.Id,
-                Category = LedgerCategory.MergerBalance,
-                Description = $"Merger: bank-account balances received from {targetCompany.Name}",
-                Amount = transferredBalances,
-                RecordedAtTick = currentTick,
-                RecordedAtUtc = DateTime.UtcNow,
-            });
-        }
+        transferredBalances = Math.Round(transferredBalances, 2);
 
         var buildingsTransferred = buildings.Count;
         var absorbedName = targetCompany.Name;

@@ -175,7 +175,7 @@ public sealed class MergeCompanyResult
     public string DestinationCompanyName { get; set; } = string.Empty;
     /// <summary>The name of the absorbed company (now closed).</summary>
     public string AbsorbedCompanyName { get; set; } = string.Empty;
-    /// <summary>Cash transferred from the absorbed company to the destination company.</summary>
+    /// <summary>Cash transferred from the absorbed company to the destination company, converted to USD.</summary>
     public decimal CashTransferred { get; set; }
     /// <summary>Number of buildings transferred.</summary>
     public int BuildingsTransferred { get; set; }

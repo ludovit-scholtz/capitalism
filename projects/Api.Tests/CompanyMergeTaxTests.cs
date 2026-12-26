@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Types;
 using Api.Engine;
 using Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -50,13 +51,13 @@ public sealed class CompanyMergeTaxTests
         return result.GetProperty("data").GetProperty("register").GetProperty("token").GetString()!;
     }
 
-    private static BankAccount NewBankAccount(Guid companyId, decimal balance)
+    private static BankAccount NewBankAccount(Guid companyId, decimal balance, string currency = "USD")
         => new()
         {
             Id = Guid.NewGuid(),
             CompanyId = companyId,
             AccountNumber = (Math.Abs(Guid.NewGuid().GetHashCode()) % 100_000_000L).ToString("D16"),
-            CurrencyCode = "EUR",
+            CurrencyCode = currency,
             Balance = balance,
             IsGovernmentAccount = false,
             CreatedAtUtc = DateTime.UtcNow,
@@ -68,7 +69,7 @@ public sealed class CompanyMergeTaxTests
     /// reported cash transferred to the destination and its post-merge bank balance.
     /// </summary>
     private static async Task<(decimal CashTransferred, decimal DestinationBalance)> RunMergeAsync(
-        decimal targetBalance, decimal taxableRevenue)
+        decimal targetBalance, decimal taxableRevenue, decimal targetCrownBalance = 0m)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -117,6 +118,8 @@ public sealed class CompanyMergeTaxTests
             db.Companies.AddRange(destination, target);
             db.BankAccounts.Add(NewBankAccount(destination.Id, 0m));
             db.BankAccounts.Add(NewBankAccount(target.Id, targetBalance));
+            if (targetCrownBalance > 0m)
+                db.BankAccounts.Add(NewBankAccount(target.Id, targetCrownBalance, "CZK"));
 
             // Player directly owns 100% of the target so the 90% merge threshold is met.
             db.Shareholdings.Add(new Shareholding
@@ -165,6 +168,17 @@ public sealed class CompanyMergeTaxTests
             Assert.False(await db.Companies.AnyAsync(c => c.Id == targetCompanyId));
             // No bank account is left with a negative balance after settlement.
             Assert.False(await db.BankAccounts.AnyAsync(a => a.Balance < 0m));
+            // Each funded account has its own statement row, in its own currency.
+            var rows = await db.LedgerEntries.Where(e => e.Category == LedgerCategory.MergerBalance).ToListAsync();
+            var funded = await db.BankAccounts.Where(a => a.CompanyId == destinationCompanyId && a.Balance > 0m).ToListAsync();
+            Assert.Equal(funded.Select(a => (a.Id, a.Balance)).Order(), rows.Select(e => (e.BankAccountId!.Value, e.Amount)).Order());
+            if (targetCrownBalance > 0m)
+            {
+                var crownsInUsd = targetCrownBalance * await Query.ComputeForexRateAsync(db, "CZK", "USD");
+                Assert.InRange(cashTransferred, targetBalance + crownsInUsd - 0.01m, targetBalance + crownsInUsd + 0.01m);
+                Assert.True(cashTransferred < targetBalance + targetCrownBalance, "crowns must not count as dollars");
+            }
+
             var destinationBalance = await db.BankAccounts
                 .Where(a => a.CompanyId == destinationCompanyId)
                 .SumAsync(a => a.Balance);
@@ -193,4 +207,8 @@ public sealed class CompanyMergeTaxTests
         Assert.Equal(3_500m, cashTransferred);
         Assert.Equal(3_500m, destinationBalance);
     }
+
+    [Fact]
+    public async Task MergeCompany_AccountsInSeveralCurrencies_AreRecordedAndTotalledByCurrency()
+        => await RunMergeAsync(targetBalance: 100m, taxableRevenue: 0m, targetCrownBalance: 1_000m);
 }
