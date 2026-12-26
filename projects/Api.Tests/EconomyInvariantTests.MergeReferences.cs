@@ -8,16 +8,19 @@ namespace Api.Tests;
 
 public sealed partial class EconomyInvariantTests
 {
-    /// <summary>Escrow behind the absorbed company's offers stays with the successor, held or returned.</summary>
+    /// <summary>A merger refunds the absorbed company's offers once, even against a seller rejecting at the same moment.</summary>
     [Fact]
-    public async Task AMerger_KeepsTheMoneyHeldForBuildingOffers()
+    public async Task AMerger_ReturnsTheMoneyHeldForBuildingOffers()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
         var world = await SeedWorldAsync(factory, client, 934);
         var (merger, other) = (world.Players[1], world.Players[2]);
-        var (absorbedId, keptOfferId, ownOfferId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (absorbedId, outsideOfferId, ownOfferId, version) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         decimal before;
+
+        Task<decimal> MergerCashAsync(AppDbContext db)
+            => db.BankAccounts.Where(a => a.CompanyId == merger.CompanyId && a.CurrencyCode == world.CityCurrency).SumAsync(a => a.Balance);
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -25,29 +28,36 @@ public sealed partial class EconomyInvariantTests
             var playerId = (await db.Companies.SingleAsync(c => c.Id == merger.CompanyId)).PlayerId;
             db.Companies.Add(new Company { Id = absorbedId, PlayerId = playerId, Name = "Absorbed" });
             db.Shareholdings.Add(new Shareholding { Id = Guid.NewGuid(), CompanyId = absorbedId, OwnerPlayerId = playerId, ShareCount = 10_000m });
-            BuildingSaleOffer Offer(Guid id, Guid buildingId, decimal amount) => new()
+            BuildingSaleOffer Offer(Guid id, Guid buildingId, Guid buyer, decimal amount) => new()
             {
-                Id = id, BuildingId = buildingId, BuyerPlayerId = playerId, BuyerCompanyId = absorbedId,
+                Id = id, BuildingId = buildingId, BuyerPlayerId = playerId, BuyerCompanyId = buyer, OfferVersion = version,
                 OfferedPrice = amount, EscrowAmount = amount, EscrowCurrencyCode = world.CityCurrency,
             };
-            db.BuildingSaleOffers.AddRange(Offer(keptOfferId, other.Buildings[0], 300m), Offer(ownOfferId, merger.Buildings[0], 200m));
+            // The absorbed company's offer on another player's building, and the successor's on the absorbed company's.
+            var absorbedBuilding = await db.Buildings.SingleAsync(b => b.Id == merger.Buildings[0]);
+            absorbedBuilding.CompanyId = absorbedId;
+            db.BuildingSaleOffers.AddRange(
+                Offer(outsideOfferId, other.Buildings[0], absorbedId, 300m), Offer(ownOfferId, absorbedBuilding.Id, merger.CompanyId, 200m));
             await db.SaveChangesAsync();
-            before = await db.BankAccounts.Where(a => a.CompanyId == merger.CompanyId && a.CurrencyCode == world.CityCurrency)
-                .SumAsync(a => a.Balance);
+            before = await MergerCashAsync(db);
         }
 
-        await RunAsync(client, merger.Token,
+        var merge = RunAsync(client, merger.Token,
             "mutation($input: MergeCompanyInput!) { mergeCompany(input: $input) { destinationCompanyId } }",
             new { input = new { targetCompanyId = absorbedId, destinationCompanyId = merger.CompanyId } });
+        var reject = TestHelpers.ExecuteGraphQlAsync(client,
+            "mutation($input: RejectBuildingOfferInput!) { rejectBuildingOffer(input: $input) { id } }",
+            new { input = new { offerId = outsideOfferId, offerVersion = version } }, other.Token);
+        await Task.WhenAll(merge, reject);
 
         await using var check = factory.Services.CreateAsyncScope();
         var after = check.ServiceProvider.GetRequiredService<AppDbContext>();
-        var kept = await after.BuildingSaleOffers.SingleAsync(o => o.Id == keptOfferId);
-        Assert.Equal((BuildingSaleOfferStatus.Pending, merger.CompanyId, 300m), (kept.Status, kept.BuyerCompanyId, kept.EscrowAmount));
-        var own = await after.BuildingSaleOffers.SingleAsync(o => o.Id == ownOfferId);
-        Assert.Equal((BuildingSaleOfferStatus.Rejected, 0m), (own.Status, own.EscrowAmount));
-        Assert.Equal(before + 200m, await after.BankAccounts
-            .Where(a => a.CompanyId == merger.CompanyId && a.CurrencyCode == world.CityCurrency).SumAsync(a => a.Balance));
+        foreach (var offer in await after.BuildingSaleOffers.Where(o => o.Id == outsideOfferId || o.Id == ownOfferId).ToListAsync())
+        {
+            Assert.Equal((BuildingSaleOfferStatus.Rejected, merger.CompanyId, 0m), (offer.Status, offer.BuyerCompanyId, offer.EscrowAmount));
+        }
+
+        Assert.Equal(before + 500m, await MergerCashAsync(after));
     }
 
     /// <summary>A company's contracts for the same goods, as after a merger, fill the free unit rather than a full one.</summary>

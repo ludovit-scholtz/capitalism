@@ -22,6 +22,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // A merger refunds offers too, so the two take turns.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
 
         var offer = await db.BuildingSaleOffers
             .Include(o => o.Building)
@@ -237,7 +239,7 @@ public sealed partial class Mutation
         await db.SaveChangesAsync();
     }
 
-    private static async Task ReleaseOfferEscrowAsync(
+    internal static async Task ReleaseOfferEscrowAsync(
         AppDbContext db,
         Guid buyerCompanyId,
         decimal escrowAmount,

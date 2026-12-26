@@ -61,53 +61,17 @@ public static class CompanyMergeReferences
             listing.CompanyId = to;
         }
 
-        await MoveBuildingOffersAsync(db, from, destination);
+        // Pending ones are cancelled before this; the rest is history.
+        foreach (var offer in await db.BuildingSaleOffers.Where(o => o.BuyerCompanyId == from).ToListAsync())
+        {
+            offer.BuyerCompanyId = to;
+        }
+
         await MoveBidsAsync(db, from, to);
         await MoveCityUnlocksAsync(db, from, to);
         await MoveSupplyContractsAsync(db, from, to, currentTick);
         await MoveLoansAsync(db, from, to);
         await MoveCampaignsAsync(db, from, destination);
-    }
-
-    /// <summary>
-    /// Offers pass on with their escrow. One the successor would be making to itself, or whose maker no longer controls
-    /// the buyer, is rejected and the escrow returned. That goes into the absorbed company's account, which the merger
-    /// then hands over with the rest of its cash, so call this before the accounts move.
-    /// </summary>
-    private static async Task MoveBuildingOffersAsync(AppDbContext db, Guid from, Company destination)
-    {
-        var offers = await db.BuildingSaleOffers
-            .Include(o => o.Building)
-            .Where(o => o.BuyerCompanyId == from
-                || (o.BuyerCompanyId == destination.Id && o.Building.CompanyId == from
-                    && o.Status == BuildingSaleOfferStatus.Pending))
-            .ToListAsync();
-        foreach (var offer in offers)
-        {
-            offer.BuyerCompanyId = destination.Id;
-            if (offer.Status != BuildingSaleOfferStatus.Pending)
-            {
-                continue;
-            }
-
-            // A request still holding the old version must not release or accept this offer on the old terms.
-            offer.OfferVersion = Guid.NewGuid();
-            if (offer.Building.CompanyId != destination.Id && offer.BuyerPlayerId == destination.PlayerId)
-            {
-                continue;
-            }
-
-            if (offer.EscrowAmount > 0m)
-            {
-                var account = await CompanyBankingService.EnsurePreferredAccountAsync(db, from, offer.EscrowCurrencyCode);
-                account.Balance += offer.EscrowAmount;
-                account.ConcurrencyToken = Guid.NewGuid();
-                offer.EscrowAmount = 0m;
-            }
-
-            offer.Status = BuildingSaleOfferStatus.Rejected;
-            offer.ResolvedAtUtc = DateTime.UtcNow;
-        }
     }
 
     /// <summary>
