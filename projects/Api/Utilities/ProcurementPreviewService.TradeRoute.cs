@@ -15,10 +15,11 @@ public static partial class ProcurementPreviewService
         Guid buyerCompanyId,
         Guid buyerCityId,
         Guid? resourceId,
-        Guid? productId)
+        Guid? productId,
+        decimal minQuality)
     {
         var buyerPlayerId = await db.Companies.Where(c => c.Id == buyerCompanyId).Select(c => c.PlayerId).FirstOrDefaultAsync();
-        return await db.BuildingUnits.AnyAsync(u => u.UnitType == UnitType.B2BSales
+        var offering = db.BuildingUnits.Where(u => u.UnitType == UnitType.B2BSales
             && u.SaleVisibility == "PUBLIC"
             && u.Building.CompanyId == sellerCompanyId
             && u.Building.Company.PlayerId != buyerPlayerId
@@ -27,6 +28,13 @@ public static partial class ProcurementPreviewService
             && ((u.ResourceTypeId == resourceId && u.ProductTypeId == productId)
                 || db.Inventories.Any(i => i.BuildingUnitId == u.Id && i.Quantity > 0m
                     && i.ResourceTypeId == resourceId && i.ProductTypeId == productId)));
+        var stock = db.Inventories.Where(i => i.Quantity > 0m && i.ResourceTypeId == resourceId && i.ProductTypeId == productId
+            && offering.Any(u => u.Id == i.BuildingUnitId));
+
+        // Goods below the buyer's minimum quality make no route; with nothing in stock yet, the seller may still produce them.
+        return await stock.AnyAsync()
+            ? await stock.AnyAsync(i => i.Quality >= minQuality)
+            : await offering.AnyAsync();
     }
 
     private static async Task<decimal> ComputeItemWeightPerUnitAsync(

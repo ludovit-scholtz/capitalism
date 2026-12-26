@@ -110,6 +110,11 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal("LOCKED_SOURCE_UNAVAILABLE", await PreviewBlockReasonAsync(client, buyer.Token, orderingUnitId));
         await SetMaxPriceAsync(factory, orderingUnitId, 10m);
 
+        // Stock below the buyer's minimum quality makes no route.
+        await SetMinQualityAsync(factory, orderingUnitId, 0.9m);
+        Assert.Equal("LOCKED_SOURCE_UNAVAILABLE", await PreviewBlockReasonAsync(client, buyer.Token, orderingUnitId));
+        await SetMinQualityAsync(factory, orderingUnitId, null);
+
         await SetSuspendedAsync(factory, destinationId, true);
         var suspended = await RunAsync(client, seller.Token, DestinationsQuery, destinations);
         Assert.DoesNotContain(Destinations(suspended), d => d.GetProperty("buildingId").GetGuid() == destinationId);
@@ -237,6 +242,14 @@ public sealed partial class EconomyInvariantTests
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         (await db.BuildingUnits.SingleAsync(u => u.Id == unitId)).MaxPrice = maxPrice;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task SetMinQualityAsync(ApiWebApplicationFactory factory, Guid unitId, decimal? minQuality)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.BuildingUnits.SingleAsync(u => u.Id == unitId)).MinQuality = minQuality;
         await db.SaveChangesAsync();
     }
 

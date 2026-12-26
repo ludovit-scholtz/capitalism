@@ -464,7 +464,7 @@ public static partial class ProcurementPreviewService
             if (unit.MaxPrice is not null
                 && !await db.Inventories.AnyAsync(i => i.BuildingUnitId != null && localUnitIds.Contains(i.BuildingUnitId.Value)
                     && i.Quantity > 0m && i.ResourceTypeId == resourceId && i.ProductTypeId == productId)
-                && await SellsFromAnotherCityAsync(db, unit.VendorLockCompanyId.Value, buyerCompanyId, building.CityId, resourceId, productId))
+                && await SellsFromAnotherCityAsync(db, unit.VendorLockCompanyId.Value, buyerCompanyId, building.CityId, resourceId, productId, minQuality))
             {
                 return new ProcurementPreview
                 {

@@ -157,8 +157,9 @@ public sealed partial class Query
         var sourceCityId = source.Building.CityId;
         var units = await db.BuildingUnits.AsNoTracking()
             .Where(u => u.UnitType == UnitType.Purchase
-                && u.ProductTypeId == productTypeId
-                && u.ResourceTypeId == resourceTypeId
+                // The caller's own empty units take any item.
+                && ((u.ProductTypeId == productTypeId && u.ResourceTypeId == resourceTypeId)
+                    || (u.ProductTypeId == null && u.ResourceTypeId == null && u.Building.Company.PlayerId == userId))
                 && u.Building.CityId != sourceCityId
                 && !u.Building.IsSuspendedForFunds
                 && (u.Building.Company.PlayerId == userId
