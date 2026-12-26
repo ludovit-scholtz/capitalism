@@ -97,6 +97,10 @@ public sealed class PostgresMigrationValidationTests
             Assert.Equal("YES", columns["StrikeStartedAtTick"]["is_nullable"]);
             Assert.Equal("YES", columns["StrikeUntilTick"]["is_nullable"]);
             Assert.Equal("YES", columns["StoppedSinceTick"]["is_nullable"]);
+            var contractColumns = (await ColumnsAsync(database, "SupplyContracts")).Rows.Cast<DataRow>().ToDictionary(r => (string)r["column_name"]);
+            // Offers that already exist stay the buyer's to accept, at their first revision.
+            Assert.StartsWith("false", (string)contractColumns["AwaitingSellerApproval"]["column_default"]);
+            Assert.StartsWith("0", (string)contractColumns["TermsRevision"]["column_default"]);
             var orderColumns = (await ColumnsAsync(database, "LimitOrders")).Rows.Cast<DataRow>().ToDictionary(r => (string)r["column_name"]);
             Assert.Equal("NO", orderColumns["ConcurrencyToken"]["is_nullable"]);
             var unitColumns = (await ColumnsAsync(database, "BuildingUnits")).Rows.Cast<DataRow>().ToDictionary(r => (string)r["column_name"]);

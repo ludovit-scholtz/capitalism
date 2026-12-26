@@ -178,6 +178,7 @@ public sealed partial class Mutation
         var actorId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var targetPlayer = actorId == sellerPlayerId ? buyerPlayerId : sellerPlayerId;
         contract.AwaitingSellerApproval = actorId != sellerPlayerId;
+        contract.TermsRevision++;
         PlayerNotificationService.Add(
             db,
             targetPlayer,
@@ -201,6 +202,7 @@ public sealed partial class Mutation
     [Authorize]
     public async Task<SupplyContractActionResult> AcceptSupplyContract(
         Guid id,
+        int? termsRevision,
         [Service] AppDbContext db,
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization,
@@ -218,6 +220,12 @@ public sealed partial class Mutation
             .FirstOrDefaultAsync(company => company.Id == approverCompanyId, cancellationToken);
         if (approverCompany is null || approverCompany.PlayerId != userId)
         {
+            var proposerId = contract.AwaitingSellerApproval ? contract.BuyerCompanyId : contract.SellerCompanyId;
+            if (await db.Companies.AnyAsync(company => company.Id == proposerId && company.PlayerId == userId, cancellationToken))
+            {
+                throw new GraphQLException(ErrorBuilder.New().SetMessage("Your proposal is waiting for the other side to accept it.").SetCode("SUPPLY_CONTRACT_AWAITING_OTHER_SIDE").Build());
+            }
+
             throw objectAuthorization.Deny(
                 userId,
                 "company",
@@ -228,6 +236,12 @@ public sealed partial class Mutation
         if (contract.Status != SupplyContractStatus.Pending)
         {
             throw new GraphQLException(ErrorBuilder.New().SetMessage("Only pending contracts can be accepted.").SetCode("SUPPLY_CONTRACT_NOT_PENDING").Build());
+        }
+
+        // Left out, it stands for the original offer: a counter proposal is only accepted by someone who has seen it.
+        if ((termsRevision ?? 0) != contract.TermsRevision)
+        {
+            throw new GraphQLException(ErrorBuilder.New().SetMessage("The terms have changed. Reload the offer before accepting it.").SetCode("SUPPLY_CONTRACT_TERMS_CHANGED").Build());
         }
 
         var hasPurchaseUnit = await db.BuildingUnits

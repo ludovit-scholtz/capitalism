@@ -4346,6 +4346,10 @@ namespace Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int>("TermsRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("TotalDeliveredQuantity")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");

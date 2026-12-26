@@ -4493,6 +4493,7 @@ export default {
     history: 'History',
     accept: 'Accept',
     awaitingOtherSide: 'Waiting for the other side to accept',
+    terms: '{ticks} ticks, {penalty}% penalty',
     reject: 'Reject',
     cancel: 'Cancel',
     emptyPending: 'No pending offers.',

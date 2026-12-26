@@ -6,7 +6,7 @@ const _myContractsQuery = r'''
     myContracts(take: 200, skip: 0) {
       id sellerCompanyId sellerCompanyName buyerCompanyId buyerCompanyName sellerBuildingUnitId
       resourceTypeId resourceTypeName productTypeId productTypeName quantityPerTick pricePerUnit
-      durationTicks remainingTicks startTick penaltyRatePercent currencyCode status awaitingSellerApproval createdAtTick
+      durationTicks remainingTicks startTick penaltyRatePercent currencyCode status awaitingSellerApproval termsRevision createdAtTick
       totalDeliveredQuantity totalUndeliveredQuantity totalPenaltyAmount penaltyCount
     }
   }
@@ -27,7 +27,7 @@ const _proposeMutation = r'''
 ''';
 
 const _acceptMutation = r'''
-  mutation AcceptSupplyContract($id: UUID!) { acceptSupplyContract(id: $id) { success } }
+  mutation AcceptSupplyContract($id: UUID!, $termsRevision: Int) { acceptSupplyContract(id: $id, termsRevision: $termsRevision) { success } }
 ''';
 
 const _rejectMutation = r'''
@@ -102,7 +102,8 @@ class ContractsService {
     );
   }
 
-  Future<void> acceptContract(String id) => _graphQlService.request(_acceptMutation, variables: {'id': id});
+  Future<void> acceptContract(String id, {int termsRevision = 0}) =>
+      _graphQlService.request(_acceptMutation, variables: {'id': id, 'termsRevision': termsRevision});
 
   Future<void> rejectContract(String id) => _graphQlService.request(_rejectMutation, variables: {'id': id});
 

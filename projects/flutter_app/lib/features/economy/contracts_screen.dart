@@ -129,7 +129,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
     try {
       switch (action) {
         case 'accept':
-          await _service.acceptContract(id);
+          await _service.acceptContract(id, termsRevision: _contracts.firstWhere((c) => c.id == id).termsRevision);
         case 'reject':
           await _service.rejectContract(id);
         case 'cancel':
@@ -377,6 +377,8 @@ class _ContractCard extends StatelessWidget {
             ),
             if (status == 'Pending')
               Text('${contract.pricePerUnit.toStringAsFixed(2)} ${contract.currencyCode} / ${contract.quantityPerTick}'),
+            if (status == 'Pending')
+              Text('${contract.durationTicks} ticks, ${contract.penaltyRatePercent}% penalty'),
             if (status == 'Active') ...[
               Text('${contract.remainingTicks} ticks remaining'),
               Text('Delivered: ${contract.totalDeliveredQuantity.toStringAsFixed(1)}'),

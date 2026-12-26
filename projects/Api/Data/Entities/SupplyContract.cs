@@ -34,6 +34,9 @@ public sealed class SupplyContract
     /// The buyer made the last proposal, so the seller is the one to accept it: nobody accepts terms they wrote themselves.
     /// </summary>
     public bool AwaitingSellerApproval { get; set; }
+
+    /// <summary>Counts counter proposals. Accepting names the revision it saw, so terms cannot change under the approver.</summary>
+    public int TermsRevision { get; set; }
     public decimal PenaltyRatePercent { get; set; }
 
     [Required, MaxLength(8)]
