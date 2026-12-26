@@ -24,11 +24,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         // An earlier phase can have ended one without it being saved yet.
         foreach (var contract in activeContracts.Where(contract => contract.Status == SupplyContractStatus.Active))
         {
-            ProcessContract(context, contract);
+            await ProcessContractAsync(context, contract);
         }
     }
 
-    private static void ProcessContract(TickContext context, SupplyContract contract)
+    private static async Task ProcessContractAsync(TickContext context, SupplyContract contract)
     {
         if (!context.CompaniesById.TryGetValue(contract.SellerCompanyId, out var sellerCompany)
             || !context.CompaniesById.TryGetValue(contract.BuyerCompanyId, out var buyerCompany))
@@ -46,9 +46,16 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
+        // The seller owes only what the buyer can pay for in the contract's currency; the rest ships to nobody, unpenalised.
+        var funds = CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(buyerCompany.Id), contract.CurrencyCode);
+        var payableQuantity = contract.PricePerUnit <= 0m
+            ? contract.QuantityPerTick
+            : Math.Min(contract.QuantityPerTick, Math.Floor(funds / contract.PricePerUnit * 10_000m) / 10_000m);
+        contract.TotalUndeliveredQuantity += contract.QuantityPerTick - payableQuantity;
+
         if (!TryResolveSource(context, contract, out var sourceBuilding, out var sourceUnit, out var sourceInventory))
         {
-            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Source B2B unit or inventory unavailable.");
+            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, payableQuantity, "Source B2B unit or inventory unavailable.");
             FinalizeTick(contract, context.CurrentTick);
             return;
         }
@@ -56,21 +63,20 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         var buyerPurchaseUnit = ResolveBuyerPurchaseUnit(context, buyerCompany.Id, contract);
         if (buyerPurchaseUnit is null)
         {
-            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Buyer has no matching purchase unit.");
+            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, payableQuantity, "Buyer has no matching purchase unit.");
             FinalizeTick(contract, context.CurrentTick);
             return;
         }
 
         if (!context.BuildingsById.TryGetValue(buyerPurchaseUnit.BuildingId, out var buyerBuilding))
         {
-            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Buyer purchase building unavailable.");
+            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, payableQuantity, "Buyer purchase building unavailable.");
             FinalizeTick(contract, context.CurrentTick);
             return;
         }
 
         var receivingSpace = context.GetUnitReceivingSpace(buyerPurchaseUnit, contract.ResourceTypeId, contract.ProductTypeId);
-        var requestedQuantity = contract.QuantityPerTick;
-        var deliveredQuantity = Math.Min(requestedQuantity, Math.Min(sourceInventory.Quantity, receivingSpace));
+        var deliveredQuantity = Math.Min(payableQuantity, Math.Min(sourceInventory.Quantity, receivingSpace));
 
         decimal withdrawnCost = 0m;
         if (deliveredQuantity > 0m)
@@ -95,44 +101,48 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         if (deliveredQuantity > 0m)
         {
-            var settlement = decimal.Round(deliveredQuantity * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero);
-            var buyerAccounts = context.GetCompanyBankAccounts(buyerCompany.Id);
-            if (CompanyBankingService.GetAvailableBalance(buyerAccounts) >= settlement)
+            var sellerAccount = CompanyBankingService.FindPreferredAccount(context.GetCompanyBankAccounts(sellerCompany.Id), contract.CurrencyCode);
+            if (sellerAccount is null)
             {
-                var paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, settlement, settlement, null, null);
-                CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), settlement, null, out var sellerAccount);
+                sellerAccount = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, sellerCompany.Id, contract.CurrencyCode);
+                context.BankAccountsById.TryAdd(sellerAccount.Id, sellerAccount);
+            }
 
+            var settlement = Math.Min(funds, decimal.Round(deliveredQuantity * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero));
+            var buyerAccounts = context.GetCompanyBankAccounts(buyerCompany.Id);
+            var paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, settlement, settlement, contract.CurrencyCode, null);
+            CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), settlement, contract.CurrencyCode, out sellerAccount);
+
+            context.Db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = sellerCompany.Id,
+                BuildingId = sourceBuilding.Id,
+                BankAccountId = sellerAccount?.Id,
+                Category = LedgerCategory.SupplyContractRevenue,
+                Description = $"Supply contract delivery to {buyerCompany.Name}",
+                Amount = settlement,
+                RecordedAtTick = context.CurrentTick,
+                RecordedAtUtc = DateTime.UtcNow,
+                ResourceTypeId = contract.ResourceTypeId,
+                ProductTypeId = contract.ProductTypeId,
+            });
+            foreach (var share in paidFrom)
+            {
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
-                    CompanyId = sellerCompany.Id,
-                    BuildingId = sourceBuilding.Id,
-                    BankAccountId = sellerAccount?.Id,
-                    Category = LedgerCategory.SupplyContractRevenue,
-                    Description = $"Supply contract delivery to {buyerCompany.Name}",
-                    Amount = settlement,
+                    CompanyId = buyerCompany.Id,
+                    BuildingId = buyerBuilding.Id,
+                    BankAccountId = share.AccountId,
+                    Category = LedgerCategory.SupplyContractPayment,
+                    Description = $"Supply contract purchase from {sellerCompany.Name}",
+                    Amount = -share.Amount,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                     ResourceTypeId = contract.ResourceTypeId,
                     ProductTypeId = contract.ProductTypeId,
                 });
-                foreach (var share in paidFrom)
-                {
-                    context.Db.LedgerEntries.Add(new LedgerEntry
-                    {
-                        Id = Guid.NewGuid(),
-                        CompanyId = buyerCompany.Id,
-                        BuildingId = buyerBuilding.Id,
-                        BankAccountId = share.AccountId,
-                        Category = LedgerCategory.SupplyContractPayment,
-                        Description = $"Supply contract purchase from {sellerCompany.Name}",
-                        Amount = -share.Amount,
-                        RecordedAtTick = context.CurrentTick,
-                        RecordedAtUtc = DateTime.UtcNow,
-                        ResourceTypeId = contract.ResourceTypeId,
-                        ProductTypeId = contract.ProductTypeId,
-                    });
-                }
             }
         }
 
@@ -165,7 +175,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             }
         }
 
-        var missed = decimal.Round(Math.Max(0m, requestedQuantity - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
+        var missed = decimal.Round(Math.Max(0m, payableQuantity - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
         if (missed > 0m)
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");
