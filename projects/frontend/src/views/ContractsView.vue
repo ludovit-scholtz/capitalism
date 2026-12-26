@@ -14,6 +14,7 @@ const loading = ref(false)
 const submitting = ref(false)
 const actionLoadingId = ref<string | null>(null)
 const error = ref<string | null>(null)
+const loadFailed = ref(false)
 const contracts = ref<SupplyContractCard[]>([])
 const myCompanies = ref<CompanyOption[]>([])
 const allCompanies = ref<CompanyOption[]>([])
@@ -53,6 +54,7 @@ function deliveryBadge(contract: SupplyContractCard): 'ok' | 'warning' | 'error'
 
 async function loadData() {
   loading.value = true
+  loadFailed.value = false
   error.value = null
   try {
     const data = await gqlRequest<{ myContracts: SupplyContractCard[] }>(
@@ -80,6 +82,7 @@ async function loadData() {
     )
     allCompanies.value = (rankingData.companyRankings ?? []).map((company) => ({ id: company.companyId, name: company.companyName }))
   } catch (caughtError) {
+    loadFailed.value = true
     error.value = caughtError instanceof Error ? caughtError.message : t('common.unknownError')
   } finally {
     loading.value = false
@@ -216,14 +219,14 @@ onMounted(() => {
       <p v-if="loading" class="text-sm text-muted">{{ t('common.loading') }}</p>
       <p v-if="error && !loading" class="mb-4 text-sm text-danger" role="alert">{{ error }}</p>
 
-      <div v-if="!loading" class="grid gap-6 lg:grid-cols-3">
+      <div v-if="!loading && !loadFailed" class="grid gap-6 lg:grid-cols-3">
         <section>
           <h2 class="mb-3 text-lg font-semibold">{{ t('contractsPage.pending') }}</h2>
           <article v-for="contract in pendingContracts" :key="contract.id" class="contract-card mb-3 rounded-xl border border-divider bg-card p-4">
             <h3 class="font-semibold">{{ contract.resourceTypeName ?? contract.productTypeName }}</h3>
             <p class="text-sm text-muted">{{ contract.sellerCompanyName }} → {{ contract.buyerCompanyName }}</p>
             <p class="text-sm">{{ formatMoney(contract.pricePerUnit, contract.currencyCode, locale) }} / {{ contract.quantityPerTick }}</p>
-            <p class="text-sm text-muted">{{ t('contractsPage.terms', { ticks: contract.durationTicks, penalty: contract.penaltyRatePercent }) }}</p>
+            <p class="text-sm text-muted">{{ t('contractsPage.terms', { ticks: contract.durationTicks, penalty: contract.penaltyRatePercent.toLocaleString(locale) }) }}</p>
             <p v-if="!canAccept(contract)" class="text-sm text-muted">{{ t('contractsPage.awaitingOtherSide') }}</p>
             <div class="mt-2 flex gap-2">
               <button v-if="canAccept(contract)" class="btn btn-primary btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('accept', contract.id, contract.termsRevision)">{{ t('contractsPage.accept') }}</button>

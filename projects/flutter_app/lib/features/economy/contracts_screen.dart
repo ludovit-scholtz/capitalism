@@ -140,6 +140,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
       await _load();
     } catch (_) {
       // The offer may have changed under the player, so show it as it now stands.
+      if (!mounted) return;
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

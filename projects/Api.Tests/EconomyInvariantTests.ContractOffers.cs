@@ -67,17 +67,21 @@ public sealed partial class EconomyInvariantTests
               counterProposeSupplyContract(id: $id, input: $input) { contract { awaitingSellerApproval } }
             }
             """;
-        async Task<bool> CounterAsync(string token, decimal price) => (await RunAsync(client, token, Counter,
-                new { id = contractId, input = new { pricePerUnit = price } }))
+        async Task<bool> CounterAsync(string token, decimal price, int revision) => (await RunAsync(client, token, Counter,
+                new { id = contractId, input = new { pricePerUnit = price, termsRevision = revision } }))
             .GetProperty("counterProposeSupplyContract").GetProperty("contract").GetProperty("awaitingSellerApproval").GetBoolean();
         async Task<string> TryAcceptAsync(string token, int rev) =>
             (await TestHelpers.ExecuteGraphQlAsync(client, Accept, new { id = contractId, rev }, token)).ToString();
 
-        Assert.True(await CounterAsync(buyer.Token, 0.5m));
+        Assert.True(await CounterAsync(buyer.Token, 0.5m, 0));
         Assert.Contains("SUPPLY_CONTRACT_AWAITING_OTHER_SIDE", await TryAcceptAsync(buyer.Token, 1));
-        Assert.False(await CounterAsync(seller.Token, 9m));
+        Assert.False(await CounterAsync(seller.Token, 9m, 1));
         Assert.Contains("SUPPLY_CONTRACT_AWAITING_OTHER_SIDE", await TryAcceptAsync(seller.Token, 2));
-        Assert.True(await CounterAsync(buyer.Token, 8m));
+        // A counter written against older terms would carry the ones its author never saw.
+        var outdated = await TestHelpers.ExecuteGraphQlAsync(
+            client, Counter, new { id = contractId, input = new { pricePerUnit = 7m, termsRevision = 1 } }, buyer.Token);
+        Assert.Contains("SUPPLY_CONTRACT_TERMS_CHANGED", outdated.ToString());
+        Assert.True(await CounterAsync(buyer.Token, 8m, 2));
 
         // The seller last saw an earlier revision, or names none: neither accepts the terms now on the table.
         foreach (var rev in new int?[] { 1, null })

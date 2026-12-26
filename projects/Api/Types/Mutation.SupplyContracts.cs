@@ -137,6 +137,7 @@ public sealed partial class Mutation
         // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
         using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var contract = await EnsurePendingCounterpartyContractAsync(id, db, httpContextAccessor, objectAuthorization, cancellationToken);
+        EnsureTermsSeen(contract, input.TermsRevision);
 
         if (input.QuantityPerTick.HasValue)
         {
@@ -201,6 +202,15 @@ public sealed partial class Mutation
         };
     }
 
+    /// <summary>A revision left out stands for the original offer: a counter proposal is only answered by someone who has seen it.</summary>
+    private static void EnsureTermsSeen(SupplyContract contract, int? termsRevision)
+    {
+        if ((termsRevision ?? 0) != contract.TermsRevision)
+        {
+            throw new GraphQLException(ErrorBuilder.New().SetMessage("The terms have changed. Reload the offer before answering it.").SetCode("SUPPLY_CONTRACT_TERMS_CHANGED").Build());
+        }
+    }
+
     [Authorize]
     public async Task<SupplyContractActionResult> AcceptSupplyContract(
         Guid id,
@@ -243,11 +253,7 @@ public sealed partial class Mutation
             throw new GraphQLException(ErrorBuilder.New().SetMessage("Only pending contracts can be accepted.").SetCode("SUPPLY_CONTRACT_NOT_PENDING").Build());
         }
 
-        // Left out, it stands for the original offer: a counter proposal is only accepted by someone who has seen it.
-        if ((termsRevision ?? 0) != contract.TermsRevision)
-        {
-            throw new GraphQLException(ErrorBuilder.New().SetMessage("The terms have changed. Reload the offer before accepting it.").SetCode("SUPPLY_CONTRACT_TERMS_CHANGED").Build());
-        }
+        EnsureTermsSeen(contract, termsRevision);
 
         var hasPurchaseUnit = await db.BuildingUnits
             .Include(unit => unit.Building)

@@ -44,6 +44,9 @@ public sealed class ProposeSupplyContractInput
 
 public sealed class CounterProposeSupplyContractInput
 {
+    /// <summary>The revision being answered, so fields left out keep terms its author has seen. Left out: the original offer.</summary>
+    public int? TermsRevision { get; set; }
+
     public decimal? QuantityPerTick { get; set; }
     public decimal? PricePerUnit { get; set; }
     public int? DurationTicks { get; set; }
