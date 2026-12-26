@@ -7,9 +7,10 @@ namespace Api.Types;
 public sealed partial class Mutation
 {
     /// <summary>
-    /// What the seller arranged with others goes with the sale: the energy offer, the vendor locks of purchasing units and
-    /// the budgets and media houses of marketing units, all of which would otherwise charge the new owner. Queued
-    /// configurations are cleared too, or applying one would restore them.
+    /// What the seller arranged with others ends with the sale: the energy offer, supply contracts shipping from the building
+    /// (a seller may cancel those at no fee anyway), the vendor locks of purchasing units, marketing budgets and media house
+    /// campaigns. The last three would otherwise charge the new owner. Queued configurations are cleared too, or applying one
+    /// would restore them.
     /// </summary>
     private static async Task RetireSellerArrangementsAsync(AppDbContext db, Guid buildingId)
     {
@@ -21,6 +22,27 @@ public sealed partial class Mutation
         {
             listing.IsActive = false;
             listing.CancelledAtUtc = DateTime.UtcNow;
+        }
+
+        var openContracts = await db.SupplyContracts
+            .Where(contract =>
+                (contract.Status == SupplyContractStatus.Pending || contract.Status == SupplyContractStatus.Active)
+                && db.BuildingUnits.Any(unit => unit.Id == contract.SellerBuildingUnitId && unit.BuildingId == buildingId))
+            .ToListAsync();
+        var currentTick = await GetCurrentTickAsync(db);
+        foreach (var contract in openContracts)
+        {
+            contract.Status = SupplyContractStatus.Cancelled;
+            contract.CancelledAtTick = currentTick;
+            contract.CancelledAtUtc = DateTime.UtcNow;
+        }
+
+        var campaigns = await db.MediaHouseUnits
+            .Where(unit => unit.BuildingId == buildingId && unit.IsActive)
+            .ToListAsync();
+        foreach (var campaign in campaigns)
+        {
+            campaign.IsActive = false;
         }
 
         var units = await db.BuildingUnits

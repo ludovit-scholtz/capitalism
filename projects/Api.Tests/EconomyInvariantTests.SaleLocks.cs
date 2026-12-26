@@ -33,6 +33,17 @@ public sealed partial class EconomyInvariantTests
                 Id = Guid.NewGuid(), BuildingId = buildingId, UnitType = UnitType.Marketing, GridX = 2, Level = 1,
                 Budget = 5_000m, MediaHouseBuildingId = world.BankBuildingId,
             });
+            db.MediaHouseUnits.Add(new MediaHouseUnit
+            {
+                Id = Guid.NewGuid(), BuildingId = buildingId, TargetCompanyId = seller.CompanyId, CampaignBudgetPerTick = 100m,
+            });
+            db.SupplyContracts.Add(new SupplyContract
+            {
+                Id = Guid.NewGuid(), SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
+                SellerBuildingUnitId = seller.SalesUnitId, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 1m,
+                PricePerUnit = 10m, DurationTicks = 5, RemainingTicks = 5, PenaltyRatePercent = 100m,
+                CurrencyCode = world.CityCurrency, Status = SupplyContractStatus.Pending,
+            });
             await db.SaveChangesAsync();
         }
 
@@ -53,6 +64,8 @@ public sealed partial class EconomyInvariantTests
         Assert.False(await after.BuildingUnits.AnyAsync(u => u.BuildingId == buildingId && u.VendorLockCompanyId != null));
         Assert.False(await after.BuildingConfigurationPlanUnits.AnyAsync(u => u.VendorLockCompanyId != null));
         Assert.False(await after.BuildingUnits.AnyAsync(u => u.BuildingId == buildingId && (u.Budget != null || u.MediaHouseBuildingId != null)));
+        Assert.False(await after.MediaHouseUnits.AnyAsync(u => u.BuildingId == buildingId && u.IsActive));
+        Assert.Equal(SupplyContractStatus.Cancelled, (await after.SupplyContracts.AsNoTracking().SingleAsync()).Status);
     }
 
     /// <summary>The unit a contract ships from can change hands; its stock then belongs to the new owner.</summary>
@@ -88,7 +101,7 @@ public sealed partial class EconomyInvariantTests
     }
 
     [Fact]
-    public async Task AMerge_MovesOwnVendorLocksToTheSurvivor_AndDropsOtherPlayers()
+    public async Task AMerge_MovesOwnVendorLocksToTheSurvivor_AndLeavesOtherPlayers()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -119,6 +132,6 @@ public sealed partial class EconomyInvariantTests
         async Task<Guid?> LockOf(Guid buildingId) => (await after.BuildingUnits.AsNoTracking()
             .SingleAsync(u => u.BuildingId == buildingId && u.UnitType == UnitType.Purchase)).VendorLockCompanyId;
         Assert.Equal(owner.CompanyId, await LockOf(owner.Buildings[0]));
-        Assert.Null(await LockOf(other.Buildings[0]));
+        Assert.Equal(absorbedId, await LockOf(other.Buildings[0]));
     }
 }

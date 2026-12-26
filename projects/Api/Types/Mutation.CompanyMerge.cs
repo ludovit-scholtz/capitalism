@@ -215,30 +215,30 @@ public sealed partial class Mutation
     }
 
     /// <summary>
-    /// A lock naming the absorbed company would find no supplier once it is gone. The merging player's own units follow the
-    /// company into the destination. Other players chose the absorbed company, not its successor, so their lock is dropped.
+    /// A lock naming the absorbed company finds no supplier once it is gone, so the merging player's own units follow the
+    /// company into the destination. Other players chose the absorbed company, not its successor: their lock is left alone,
+    /// which buys nothing, where dropping it would let their unit buy from suppliers they never chose.
     /// </summary>
     private static async Task RepointVendorLocksAsync(
         AppDbContext db, Guid absorbedCompanyId, Guid destinationCompanyId, IReadOnlyCollection<Guid> mergingCompanyIds)
     {
         var units = await db.BuildingUnits
             .Include(unit => unit.Building)
-            .Where(unit => unit.VendorLockCompanyId == absorbedCompanyId)
+            .Where(unit => unit.VendorLockCompanyId == absorbedCompanyId && mergingCompanyIds.Contains(unit.Building.CompanyId))
             .ToListAsync();
         foreach (var unit in units)
         {
-            unit.VendorLockCompanyId = mergingCompanyIds.Contains(unit.Building.CompanyId) ? destinationCompanyId : null;
+            unit.VendorLockCompanyId = destinationCompanyId;
         }
 
         var plannedUnits = await db.BuildingConfigurationPlanUnits
             .Include(unit => unit.BuildingConfigurationPlan).ThenInclude(plan => plan.Building)
-            .Where(unit => unit.VendorLockCompanyId == absorbedCompanyId)
+            .Where(unit => unit.VendorLockCompanyId == absorbedCompanyId
+                && mergingCompanyIds.Contains(unit.BuildingConfigurationPlan.Building.CompanyId))
             .ToListAsync();
         foreach (var unit in plannedUnits)
         {
-            unit.VendorLockCompanyId = mergingCompanyIds.Contains(unit.BuildingConfigurationPlan.Building.CompanyId)
-                ? destinationCompanyId
-                : null;
+            unit.VendorLockCompanyId = destinationCompanyId;
         }
     }
 
