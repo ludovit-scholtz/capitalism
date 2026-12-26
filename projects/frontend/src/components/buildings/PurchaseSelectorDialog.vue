@@ -3,6 +3,8 @@ import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BUILDING_DETAIL_KEY } from '@/composables/useBuildingDetail'
 import AdvancedItemSelector from '@/components/buildings/AdvancedItemSelector.vue'
+import CrossCitySellers from '@/components/buildings/CrossCitySellers.vue'
+import { dropSellerPickForItem, pickSeller, undoSellerPick, type SellerPick } from '@/lib/sellerPick'
 
 const { t } = useI18n()
 const bd = inject(BUILDING_DETAIL_KEY)!
@@ -13,6 +15,7 @@ const {
   purchaseSelectorItems,
   selectedPurchaseSelection,
   purchaseVendorOptions,
+  ownedCompanies,
   sourcingCandidates,
   sourcingCandidatesLoading,
   closePurchaseSelector,
@@ -26,6 +29,41 @@ const {
 const sourcingComparisonRows = computed(() =>
   sourcingCandidates.value.filter((candidate) => candidate.deliveredPricePerUnit != null),
 )
+
+const sellerPicks = new WeakMap<object, SellerPick>()
+/** Companies this player can lock from here; any other lock was chosen among the sellers in other cities. */
+const listedCompanyIds = computed(() => [
+  building.value?.companyId ?? '',
+  ...ownedCompanies.value.map((company) => company.id),
+  ...purchaseVendorOptions.value.map((option) => option.companyId),
+])
+
+function chooseVendor(companyId: string | null) {
+  const unit = selectedDraftPurchaseUnit.value
+  if (unit) {
+    undoSellerPick(unit, sellerPicks.get(unit), listedCompanyIds.value, companyId)
+    sellerPicks.delete(unit)
+  }
+  selectPurchaseVendor(companyId)
+}
+
+function selectCrossCitySeller(companyId: string) {
+  const unit = selectedDraftPurchaseUnit.value
+  if (!unit) return
+  sellerPicks.set(unit, pickSeller(unit, companyId, sellerPicks.get(unit), listedCompanyIds.value))
+}
+
+/** A seller picked for one item is not kept for another. Only for items chosen here: a pasted layout stays as pasted. */
+function chooseItem(selection: Parameters<typeof applyPurchaseSelection>[0]) {
+  const unit = selectedDraftPurchaseUnit.value
+  if (!unit) return
+  const previousItemId = selectedPurchaseSelection.value?.id
+  const previousLock = unit.vendorLockCompanyId
+  applyPurchaseSelection(selection)
+  if (selection?.id === previousItemId) return
+  dropSellerPickForItem(unit, sellerPicks.get(unit), previousLock, listedCompanyIds.value)
+  sellerPicks.delete(unit)
+}
 
 type TransitEfficiency = 'good' | 'warning' | 'bad' | 'neutral'
 
@@ -79,7 +117,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             :label="t('buildingDetail.config.inputItem')"
             :placeholder="t('buildingDetail.selector.searchPlaceholder')"
             :empty-text="t('buildingDetail.selector.noItems')"
-            @update:model-value="applyPurchaseSelection"
+            @update:model-value="chooseItem"
           />
         </section>
 
@@ -91,7 +129,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             type="button"
             class="purchase-vendor-card mt-3 grid w-full gap-0.5 rounded-xl border border-divider bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
             :class="{ selected: selectedDraftPurchaseUnit?.vendorLockCompanyId == null, 'border-primary bg-primary/10': selectedDraftPurchaseUnit?.vendorLockCompanyId == null }"
-            @click="selectPurchaseVendor(null)"
+            @click="chooseVendor(null)"
           >
             <strong>{{ t('buildingDetail.purchaseSelector.vendorAutoTitle') }}</strong>
             <span class="text-sm text-muted">{{ t('buildingDetail.purchaseSelector.vendorAuto') }}</span>
@@ -104,7 +142,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
               selected: selectedDraftPurchaseUnit?.vendorLockCompanyId === building?.companyId,
               'border-primary bg-primary/10': selectedDraftPurchaseUnit?.vendorLockCompanyId === building?.companyId,
             }"
-            @click="selectPurchaseVendor(building!.companyId)"
+            @click="chooseVendor(building!.companyId)"
           >
             <strong>{{ t('buildingDetail.purchaseSelector.vendorOwnCompany') }}</strong>
             <span class="text-sm text-muted">{{ t('buildingDetail.purchaseSelector.vendorOwnCompanyHelp') }}</span>
@@ -120,7 +158,7 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
                 selected: selectedDraftPurchaseUnit?.vendorLockCompanyId === option.companyId,
                 'border-primary bg-primary/10': selectedDraftPurchaseUnit?.vendorLockCompanyId === option.companyId,
               }"
-              @click="selectPurchaseVendor(option.companyId)"
+              @click="chooseVendor(option.companyId)"
             >
               <strong>{{ option.companyName }}</strong>
               <span class="text-sm text-muted">{{ option.buildingName }}</span>
@@ -196,6 +234,17 @@ function getTransitEfficiencyLabel(pricePerUnit: number | null | undefined, tran
             </div>
             <p v-else class="config-help mt-2 text-sm text-muted">{{ t('buildingDetail.purchaseSelector.comparisonEmpty') }}</p>
           </div>
+          <CrossCitySellers
+            v-if="building && selectedDraftPurchaseUnit && selectedPurchaseSelection"
+            :destination-building-id="building.id"
+            :item-kind="selectedPurchaseSelection.kind"
+            :item-id="selectedPurchaseSelection.id"
+            :selected-company-id="selectedDraftPurchaseUnit.vendorLockCompanyId"
+            :max-price="selectedDraftPurchaseUnit.maxPrice"
+            :purchase-source="selectedDraftPurchaseUnit.purchaseSource"
+            :listed-company-ids="listedCompanyIds"
+            @select="selectCrossCitySeller"
+          />
         </section>
       </div>
 

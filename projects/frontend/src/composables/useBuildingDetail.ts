@@ -1070,7 +1070,7 @@ export function useBuildingDetail() {
       return match.pricePerUnit != null ? `${match.companyName} · ${match.buildingName} · ${formatCurrency(match.pricePerUnit)}` : `${match.companyName} · ${match.buildingName}`
     }
     if (companyId === building.value?.companyId) return t('buildingDetail.purchaseSelector.vendorOwnCompany')
-    return purchaseVendorCompanies.value.find((company) => company.id === companyId)?.name ?? null
+    return purchaseVendorCompanies.value.find((company) => company.id === companyId)?.name ?? t('buildingDetail.purchaseSelector.vendorOtherCompany')
   })
 
   function formatBuildingType(type: string): string {

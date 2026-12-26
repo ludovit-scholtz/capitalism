@@ -11,7 +11,7 @@ namespace Api.Utilities;
 /// mirror <see cref="Api.Engine.Phases.PurchasingPhase"/> so the preview is
 /// trustworthy and consistent with actual simulation behavior.
 /// </summary>
-public static class ProcurementPreviewService
+public static partial class ProcurementPreviewService
 {
     /// <summary>
     /// Computes a procurement preview for the given purchase unit.
@@ -86,6 +86,7 @@ public static class ProcurementPreviewService
 
         // ── Step 2 (mirrors tick phase 1.5): Local same-city B2B supply ──
         // Applies for LOCAL and OPTIMAL modes. Returns immediately if a qualifying supply is found.
+        ProcurementPreview? awaitingRoute = null;
         if (purchaseSource is "LOCAL" or "OPTIMAL")
         {
             var localPreview = await EvaluateLocalB2BAsync(db, unit, building, resourceId, productId, maxPrice, minQuality, company.Id);
@@ -95,6 +96,9 @@ public static class ProcurementPreviewService
             // For LOCAL-only mode with no qualifying supply, return the blocked result.
             if (purchaseSource == "LOCAL")
                 return localPreview;
+
+            if (localPreview.BlockReason == ProcurementBlockReason.AwaitingTradeRoute)
+                awaitingRoute = localPreview;
         }
 
         // ── Step 3 (mirrors tick phase 2): Global city exchange ──
@@ -123,7 +127,7 @@ public static class ProcurementPreviewService
         }
 
         // All sources exhausted (OPTIMAL with no qualifying offer or supply).
-        return new ProcurementPreview
+        return awaitingRoute ?? new ProcurementPreview
         {
             SourceType = ProcurementSourceType.NoSource,
             CanExecute = false,
@@ -455,6 +459,24 @@ public static class ProcurementPreviewService
         if (unit.VendorLockCompanyId.HasValue)
         {
             var vendorCompany = await db.Companies.FindAsync(unit.VendorLockCompanyId.Value);
+            // A route needs the buyer's maximum price, and a vendor with stock here is held back by something else.
+            var localUnitIds = salesUnits.Select(u => u.Id).ToList();
+            if (unit.MaxPrice is not null
+                && !await db.Inventories.AnyAsync(i => i.BuildingUnitId != null && localUnitIds.Contains(i.BuildingUnitId.Value)
+                    && i.Quantity > 0m && i.ResourceTypeId == resourceId && i.ProductTypeId == productId)
+                && await SellsFromAnotherCityAsync(db, unit.VendorLockCompanyId.Value, buyerCompanyId, building.CityId, resourceId, productId, minQuality))
+            {
+                return new ProcurementPreview
+                {
+                    SourceType = ProcurementSourceType.LockedVendor,
+                    SourceVendorCompanyId = unit.VendorLockCompanyId,
+                    SourceVendorName = vendorCompany?.Name,
+                    CanExecute = false,
+                    BlockReason = ProcurementBlockReason.AwaitingTradeRoute,
+                    BlockMessage = $"{vendorCompany?.Name} sells from another city: goods arrive when they send a trade route.",
+                };
+            }
+
             return new ProcurementPreview
             {
                 SourceType = ProcurementSourceType.LockedVendor,
@@ -471,28 +493,5 @@ public static class ProcurementPreviewService
             BlockReason = ProcurementBlockReason.NoStock,
             BlockMessage = "No qualifying same-city B2B supply was found. Configure a B2B Sales unit with matching stock in another building, or select a vendor/company that already has inventory available at a qualifying price and quality.",
         };
-    }
-
-    private static async Task<decimal> ComputeItemWeightPerUnitAsync(
-        AppDbContext db,
-        Guid? resourceId,
-        Guid? productId)
-    {
-        var resources = await db.ResourceTypes.AsNoTracking().ToListAsync();
-        var products = await db.ProductTypes
-            .AsNoTracking()
-            .Include(product => product.Recipes)
-            .ToListAsync();
-
-        var resourceTypesById = resources.ToDictionary(resource => resource.Id);
-        var productTypesById = products.ToDictionary(product => product.Id);
-        var recipesByProduct = products.ToDictionary(product => product.Id, product => product.Recipes.ToList());
-
-        return GlobalExchangeCalculator.ComputeItemWeightPerUnit(
-            resourceId,
-            productId,
-            resourceTypesById,
-            productTypesById,
-            recipesByProduct);
     }
 }

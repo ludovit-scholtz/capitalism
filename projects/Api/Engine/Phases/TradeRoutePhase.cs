@@ -89,7 +89,8 @@ public sealed class TradeRoutePhase : ITickPhase
         }
 
         // Destination building must exist and not be suspended.
-        if (!context.BuildingsById.TryGetValue(route.DestinationBuildingId, out var destBuilding))
+        if (!context.BuildingsById.TryGetValue(route.DestinationBuildingId, out var destBuilding)
+            || destBuilding.DestroyedAtUtc is not null)
         {
             ReturnInventoryToSource(context, route, sourceBuilding);
             FailRoute(context, route, "Destination building not found.");

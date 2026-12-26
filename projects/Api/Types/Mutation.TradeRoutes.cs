@@ -32,6 +32,9 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // One route at a time: two requests reading the same stock would ship it twice.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
+
         var player = await db.Players
             .FirstOrDefaultAsync(p => p.Id == httpContextAccessor.HttpContext!.User.GetRequiredUserId(), cancellationToken)
             ?? throw new InvalidOperationException("Player not found.");
@@ -54,7 +57,7 @@ public sealed partial class Mutation
         var sourceBuilding = await db.Buildings
             .Include(b => b.City)
             .Include(b => b.Units)
-            .FirstOrDefaultAsync(b => b.Id == input.SourceBuildingId && b.CompanyId == company.Id, cancellationToken);
+            .FirstOrDefaultAsync(b => b.Id == input.SourceBuildingId && b.CompanyId == company.Id && b.DestroyedAtUtc == null, cancellationToken);
 
         if (sourceBuilding is null)
             return CreateTradeRoutePayload.Fail("Source building not found or not owned by company.", "BUILDING_NOT_FOUND");
@@ -70,7 +73,7 @@ public sealed partial class Mutation
         var destBuilding = await db.Buildings
             .Include(b => b.City)
             .Include(b => b.Units)
-            .FirstOrDefaultAsync(b => b.Id == input.DestinationBuildingId, cancellationToken);
+            .FirstOrDefaultAsync(b => b.Id == input.DestinationBuildingId && b.DestroyedAtUtc == null, cancellationToken);
 
         if (destBuilding is null)
             return CreateTradeRoutePayload.Fail("Destination building not found.", "BUILDING_NOT_FOUND");
@@ -103,8 +106,9 @@ public sealed partial class Mutation
         if (inventory is null || inventory.Quantity < input.Quantity)
             return CreateTradeRoutePayload.Fail("Insufficient inventory in source unit.", "INSUFFICIENT_INVENTORY");
 
-        if (input.Quantity <= 0m)
-            return CreateTradeRoutePayload.Fail("Quantity must be positive.", "INVALID_QUANTITY");
+        // Stock is stored to four decimals: a finer figure would be rounded into goods on one side only.
+        if (input.Quantity <= 0m || input.Quantity != Math.Round(input.Quantity, 4))
+            return CreateTradeRoutePayload.Fail("Quantity must be positive, with at most four decimals.", "INVALID_QUANTITY");
 
         // Asked last: only a seller able to ship learns whether the buyer's order covers the route.
         var buyerPlayerId = await db.Companies
@@ -118,6 +122,10 @@ public sealed partial class Mutation
             return CreateTradeRoutePayload.Fail(
                 "The buyer's purchasing unit must order this item from you, with a maximum price at or above the route price.", "BUYER_NOT_ORDERING");
         }
+
+        // After the buyer's consent, so that only an invited seller learns of the suspension.
+        if (destBuilding.IsSuspendedForFunds)
+            return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
 
         // ── Compute shipping cost ─────────────────────────────────────────────────
         var resourceTypesById = await db.ResourceTypes
