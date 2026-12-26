@@ -1,6 +1,7 @@
 using Api.Data;
 using Api.Data.Entities;
 using Api.Tests.Infrastructure;
+using Api.Types;
 using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -122,6 +123,58 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal("The buyer cannot pay for this delivery.", route.FailureReason);
     }
 
+    /// <summary>The buyer pays in the destination's currency; the seller receives what the forex market would give for it.</summary>
+    [Fact]
+    public async Task ARouteAcrossCurrencies_PaysTheSellerWhatForexWouldGive()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 924);
+        var (seller, buyer) = (world.Players[0], world.Players[1]);
+        var (destinationId, unitId) = (Guid.NewGuid(), Guid.NewGuid());
+        string currency;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var abroad = await db.Cities.OrderBy(c => c.Name).FirstAsync(c => c.CurrencyCode != world.CityCurrency);
+            currency = abroad.CurrencyCode;
+            db.Buildings.Add(new Building
+            {
+                Id = destinationId, CompanyId = buyer.CompanyId, CityId = abroad.Id, Type = BuildingType.Factory, Name = "Abroad",
+                Latitude = abroad.Latitude, Longitude = abroad.Longitude, BuiltAtUtc = DateTime.UtcNow,
+            });
+            db.BuildingUnits.Add(new BuildingUnit
+            {
+                Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId,
+                MaxPrice = 1_000m, VendorLockCompanyId = seller.CompanyId, Level = 1,
+            });
+            db.BankAccounts.Add(NewAccount(buyer.CompanyId, currency, 100_000m));
+            db.InterCityTradeRoutes.Add(new InterCityTradeRoute
+            {
+                Id = Guid.NewGuid(), CompanyId = seller.CompanyId, SourceBuildingId = seller.Buildings[0],
+                SourceBuildingUnitId = seller.SalesUnitId, DestinationBuildingId = destinationId,
+                DestinationBuildingUnitId = unitId, ResourceTypeId = world.ResourceTypeId, Quantity = 10m,
+                PricePerUnit = 1_000m, Status = TradeRouteStatus.InTransit,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var books = await ReadBooksAsync(factory);
+        await TickAsync(factory);
+
+        await AssertEachAccountMatchesItsRowsAsync(factory, books);
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var rows = await after.LedgerEntries.AsNoTracking().Where(e => e.Description.StartsWith("Inter-city trade route")).ToListAsync();
+        var paid = rows.Single(e => e.Category == LedgerCategory.PurchasingCost);
+        var received = rows.Single(e => e.Category == LedgerCategory.Revenue);
+        Assert.Equal(-10_000m, paid.Amount);
+        Assert.Equal(currency, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == paid.BankAccountId)).CurrencyCode);
+        Assert.Equal(world.CityCurrency, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == received.BankAccountId)).CurrencyCode);
+        var forex = 10_000m * 0.99m * await Query.ComputeForexRateAsync(after, currency, world.CityCurrency);
+        Assert.InRange(received.Amount, forex - 0.02m, forex + 0.02m);
+    }
+
     [Fact]
     public void ARevenueInAnotherCurrency_IsConvertedLessTheForexFee()
     {
@@ -147,7 +200,9 @@ public sealed partial class EconomyInvariantTests
         Assert.True(Accepts(other, 5m));
         unit.UnitType = UnitType.Storage;
         Assert.False(Accepts(other, 5m));
-        (unit.UnitType, unit.MinQuality) = (UnitType.Purchase, 0.6m);
+        (unit.UnitType, unit.PurchaseSource) = (UnitType.Purchase, "EXCHANGE");
+        Assert.False(Accepts(other, 5m));
+        (unit.PurchaseSource, unit.MinQuality) = (null, 0.6m);
         Assert.False(Accepts(other, 5m));
     }
 }

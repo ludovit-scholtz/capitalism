@@ -50,6 +50,7 @@ This file lists only open and proposed work, checked against the code, CI and Gi
 Ordered by expected impact against effort.
 
 - [ ] **Trade route screens.** Routes exist through the API only. Let a buyer pick another player's cross-city seller in the purchasing unit (today the lock that accepts a route can only be set there for one's own companies) and let a seller create a route and read why one failed.
+- [ ] **Trade route orders.** A buyer's consent is their purchasing unit's vendor lock and maximum price. Give routes their own order with an accepted price and quantity, and hold the unit's space for goods under way so its other sources do not fill it first.
 - [ ] **Trade route returns and costs.** Return refused goods only to a unit the seller still owns and that has room; charge shipping in the currency of the account that pays it; record what the buyer paid as the cost of the delivered goods.
 - [ ] **Retention metrics.** Report day-1, day-7 and day-30 return rates and the onboarding drop-off per step in Operations, split by campaign participation, so the first-week campaign and later features can be judged on data.
 - [ ] **Price what-if tool.** Shops already show a recommended price and an elasticity index. Add expected units sold, revenue and margin at a chosen price, calculated by the server's own demand model, before they save it.

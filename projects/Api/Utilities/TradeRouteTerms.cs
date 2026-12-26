@@ -1,4 +1,5 @@
 using Api.Data.Entities;
+using Api.Engine;
 
 namespace Api.Utilities;
 
@@ -13,12 +14,13 @@ public static class TradeRouteTerms
         decimal amount, string priceCurrency, string sellerCurrency, IReadOnlyDictionary<string, decimal> eurRates)
         => priceCurrency == sellerCurrency
             ? amount
-            : Math.Round(FxRateHelper.ConvertAmount(amount * 0.99m, priceCurrency, sellerCurrency, eurRates), 4);
+            : Math.Round(FxRateHelper.ConvertAmount(amount * (1m - GameConstants.ForexFeePercent / 100m), priceCurrency, sellerCurrency, eurRates), 4);
 
     /// <summary>
     /// A player may ship to their own buildings at any price of zero or more. Another player's company pays only for what
     /// it has asked for: its purchasing unit must be set to the item and name the seller as its locked vendor, with a maximum
-    /// price at or above the route's price and a minimum quality the goods meet.
+    /// price at or above the route's price and a minimum quality the goods meet. A unit that buys only from the exchange
+    /// takes no orders from a vendor.
     /// </summary>
     public static bool BuyerAccepts(
         BuildingUnit destinationUnit,
@@ -41,6 +43,7 @@ public static class TradeRouteTerms
                 && destinationUnit.ProductTypeId == productTypeId
                 && destinationUnit.MaxPrice >= pricePerUnit
                 && quality >= (destinationUnit.MinQuality ?? 0m)
-                && destinationUnit.VendorLockCompanyId == sellerCompanyId);
+                && destinationUnit.VendorLockCompanyId == sellerCompanyId
+                && destinationUnit.PurchaseSource != "EXCHANGE");
     }
 }

@@ -391,7 +391,7 @@ public sealed class TradeRoutePhase : ITickPhase
             return;
 
         var shippingCostPerUnit = route.ShippingCostActual / route.Quantity;
-        // Shipping is taken in the seller's currency, so the price is compared in it.
+        // The shipping figure is not converted and is normally paid in the source city's currency, so the price is compared in that.
         var priceAtSource = FxRateHelper.ConvertAmount(
             route.PricePerUnit, CurrencyOf(context, destBuilding), CurrencyOf(context, sourceBuilding), context.EurFxRates);
         var shippingCostShare = shippingCostPerUnit / priceAtSource;
