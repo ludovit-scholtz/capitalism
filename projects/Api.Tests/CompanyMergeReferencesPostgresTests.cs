@@ -74,6 +74,12 @@ public sealed class CompanyMergeReferencesPostgresTests
                 Id = Guid.NewGuid(), ContractId = contract.Id, CompanyId = company.Id, BidPricePerUnit = price,
             };
             db.AddRange(Bid(absorbed, 10m), Bid(survivor, 18m));
+            db.Add(new InterCityTradeRoute
+            {
+                Id = Guid.NewGuid(), CompanyId = absorbed.Id, SourceBuildingId = building.Id, DestinationBuildingId = building.Id,
+                SourceBuildingUnitId = unit.Id, DestinationBuildingUnitId = unit.Id,
+                ResourceTypeId = resource.Id,
+            });
             db.Add(new CompanyCityUnlock { Id = Guid.NewGuid(), CompanyId = absorbed.Id, CityId = city.Id });
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
@@ -88,6 +94,8 @@ public sealed class CompanyMergeReferencesPostgresTests
 
             Assert.False(await db.Companies.AnyAsync(c => c.Id == absorbed.Id));
             Assert.Equal(survivor.Id, (await db.PublicSalesRecords.SingleAsync()).CompanyId);
+            Assert.Equal(survivor.Id, (await db.InterCityTradeRoutes.SingleAsync()).CompanyId);
+            Assert.Equal(survivor.Id, (await db.BrandQualityRecords.SingleAsync()).TargetCompanyId);
             var bid = await db.ContractBids.SingleAsync();
             Assert.Equal((survivor.Id, 10m), (bid.CompanyId, bid.BidPricePerUnit));
             Assert.Equal(survivor.Id, (await db.CompanyCityUnlocks.SingleAsync()).CompanyId);

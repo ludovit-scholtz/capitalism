@@ -7,6 +7,7 @@ namespace Api.Utilities;
 /// <summary>
 /// Hands an absorbed company's history, debts and obligations to the company that takes it over. They point at it by
 /// restricting foreign keys, so it cannot be removed before this. Call after its buildings have changed hands.
+/// The sales and brand history is too long to load, so a relational database updates it at once: call this in a transaction.
 /// </summary>
 public static class CompanyMergeReferences
 {
@@ -14,9 +15,30 @@ public static class CompanyMergeReferences
     {
         var (from, to) = (absorbed.Id, destination.Id);
 
-        foreach (var record in await db.PublicSalesRecords.Where(r => r.CompanyId == from).ToListAsync())
+        if (db.Database.IsRelational())
         {
-            record.CompanyId = to;
+            await db.PublicSalesRecords.Where(r => r.CompanyId == from)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.CompanyId, to));
+            await db.BrandQualityRecords.Where(r => r.TargetCompanyId == from)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.TargetCompanyId, to));
+        }
+        else
+        {
+            foreach (var record in await db.PublicSalesRecords.Where(r => r.CompanyId == from).ToListAsync())
+            {
+                record.CompanyId = to;
+            }
+
+            foreach (var record in await db.BrandQualityRecords.Where(r => r.TargetCompanyId == from).ToListAsync())
+            {
+                record.TargetCompanyId = to;
+            }
+        }
+
+        // Goods on their way are only on the route, which would be deleted with the company.
+        foreach (var route in await db.InterCityTradeRoutes.Where(r => r.CompanyId == from).ToListAsync())
+        {
+            route.CompanyId = to;
         }
 
         foreach (var fulfillment in await db.ContractFulfillments.Where(f => f.CompanyId == from).ToListAsync())
@@ -136,8 +158,8 @@ public static class CompanyMergeReferences
 
             if (loan.BorrowerCompanyId == loan.LenderCompanyId && loan.Status != LoanStatus.Repaid)
             {
-                // A missed payment put the collateral up for sale; with the debt gone, so is the listing.
-                if (loan.Status != LoanStatus.Active && loan.CollateralBuilding is { DestroyedAtUtc: null } collateral)
+                // A missed payment may have put the collateral up for sale; with the debt gone, so is the listing.
+                if (loan.CollateralBuilding is { DestroyedAtUtc: null } collateral)
                 {
                     collateral.IsForSale = false;
                     collateral.AskingPrice = null;
@@ -149,6 +171,7 @@ public static class CompanyMergeReferences
                 loan.RemainingPrincipal = 0m;
                 loan.AccumulatedPenalty = 0m;
                 loan.MissedPayments = 0;
+                loan.PaymentsMade = loan.TotalPayments;
                 loan.DefaultedAtTick = null;
                 loan.ClosedAtUtc = DateTime.UtcNow;
                 loan.LoanOffer.UsedCapacity = Math.Max(0m, loan.LoanOffer.UsedCapacity - loan.OriginalPrincipal);
@@ -177,11 +200,6 @@ public static class CompanyMergeReferences
             {
                 campaign.IsActive = false;
             }
-        }
-
-        foreach (var record in await db.BrandQualityRecords.Where(r => r.TargetCompanyId == from).ToListAsync())
-        {
-            record.TargetCompanyId = destination.Id;
         }
     }
 }

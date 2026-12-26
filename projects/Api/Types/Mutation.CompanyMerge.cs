@@ -152,6 +152,7 @@ public sealed partial class Mutation
             }
         }
 
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
         await CompanyMergeReferences.MoveAsync(db, targetCompany, destinationCompany, currentTick);
 
         var transferredBalances = targetCompany.BankAccounts.Sum(account => Math.Max(account.Balance, 0m));
@@ -205,6 +206,10 @@ public sealed partial class Mutation
         db.Companies.Remove(targetCompany);
 
         await db.SaveChangesAsync();
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync();
+        }
 
         return new MergeCompanyResult
         {
