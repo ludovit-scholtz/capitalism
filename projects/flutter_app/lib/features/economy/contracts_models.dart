@@ -20,6 +20,9 @@ class SupplyContract {
     required this.penaltyRatePercent,
     required this.currencyCode,
     required this.status,
+    this.awaitingSellerApproval = false,
+    this.termsRevision = 0,
+    this.durationTicks = 0,
     required this.totalDeliveredQuantity,
     required this.totalUndeliveredQuantity,
     required this.totalPenaltyAmount,
@@ -41,6 +44,16 @@ class SupplyContract {
 
   /// `PENDING`, `ACTIVE`, `FULFILLED`, `BREACHED`, or `CANCELLED`.
   final String status;
+
+  /// The buyer made the last proposal, so the seller is the one to accept it.
+  final bool awaitingSellerApproval;
+
+  /// Accepting names the terms it saw, so they cannot change unnoticed.
+  final int termsRevision;
+  final int durationTicks;
+
+  /// The side that did not make the last proposal accepts it.
+  String get approverCompanyId => awaitingSellerApproval ? sellerCompanyId : buyerCompanyId;
   final double totalDeliveredQuantity;
   final double totalUndeliveredQuantity;
   final double totalPenaltyAmount;
@@ -69,6 +82,9 @@ class SupplyContract {
     penaltyRatePercent: (json['penaltyRatePercent'] as num?)?.toDouble() ?? 0,
     currencyCode: (json['currencyCode'] as String?) ?? 'USD',
     status: (json['status'] as String?) ?? 'PENDING',
+    awaitingSellerApproval: (json['awaitingSellerApproval'] as bool?) ?? false,
+    termsRevision: (json['termsRevision'] as num?)?.toInt() ?? 0,
+    durationTicks: (json['durationTicks'] as num?)?.toInt() ?? 0,
     totalDeliveredQuantity: (json['totalDeliveredQuantity'] as num?)?.toDouble() ?? 0,
     totalUndeliveredQuantity: (json['totalUndeliveredQuantity'] as num?)?.toDouble() ?? 0,
     totalPenaltyAmount: (json['totalPenaltyAmount'] as num?)?.toDouble() ?? 0,

@@ -68,11 +68,14 @@ class FakeContractsService implements ContractsService {
     };
   }
 
+  final List<int> acceptedRevisions = [];
+
   @override
-  Future<void> acceptContract(String id) async {
+  Future<void> acceptContract(String id, {int termsRevision = 0}) async {
     calls.add('acceptContract');
     if (actionError != null) throw actionError!;
     acceptedIds.add(id);
+    acceptedRevisions.add(termsRevision);
   }
 
   @override

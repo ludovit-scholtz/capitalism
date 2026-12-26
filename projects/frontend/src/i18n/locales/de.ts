@@ -4497,6 +4497,8 @@ export default {
     active: 'Aktive Verträge',
     history: 'Historie',
     accept: 'Annehmen',
+    awaitingOtherSide: 'Wartet auf die Annahme durch die andere Seite',
+    terms: '{ticks} Ticks, {penalty} % Strafe',
     reject: 'Ablehnen',
     cancel: 'Kündigen',
     emptyPending: 'Keine offenen Angebote.',

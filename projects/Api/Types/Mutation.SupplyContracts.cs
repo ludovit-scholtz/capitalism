@@ -134,7 +134,10 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var contract = await EnsurePendingCounterpartyContractAsync(id, db, httpContextAccessor, objectAuthorization, cancellationToken);
+        EnsureTermsSeen(contract, input.TermsRevision);
 
         if (input.QuantityPerTick.HasValue)
         {
@@ -177,6 +180,8 @@ public sealed partial class Mutation
         var buyerPlayerId = await db.Companies.Where(company => company.Id == contract.BuyerCompanyId).Select(company => company.PlayerId).FirstAsync(cancellationToken);
         var actorId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var targetPlayer = actorId == sellerPlayerId ? buyerPlayerId : sellerPlayerId;
+        contract.AwaitingSellerApproval = actorId != sellerPlayerId;
+        contract.TermsRevision++;
         PlayerNotificationService.Add(
             db,
             targetPlayer,
@@ -197,29 +202,50 @@ public sealed partial class Mutation
         };
     }
 
+    /// <summary>A revision left out stands for the original offer: a counter proposal is only answered by someone who has seen it.</summary>
+    private static void EnsureTermsSeen(SupplyContract contract, int? termsRevision)
+    {
+        if ((termsRevision ?? 0) != contract.TermsRevision)
+        {
+            throw new GraphQLException(ErrorBuilder.New().SetMessage("The terms have changed. Reload the offer before answering it.").SetCode("SUPPLY_CONTRACT_TERMS_CHANGED").Build());
+        }
+    }
+
     [Authorize]
     public async Task<SupplyContractActionResult> AcceptSupplyContract(
         Guid id,
+        int? termsRevision,
         [Service] AppDbContext db,
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var contract = await db.SupplyContracts
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
             ?? throw objectAuthorization.Deny(userId, "supply_contract", id, ObjectAuthorizationService.NotFoundReason);
 
-        var buyerCompany = await db.Companies
+        // The side that did not make the last proposal accepts it.
+        var approverCompanyId = contract.AwaitingSellerApproval ? contract.SellerCompanyId : contract.BuyerCompanyId;
+        var approverCompany = await db.Companies
             .AsNoTracking()
-            .FirstOrDefaultAsync(company => company.Id == contract.BuyerCompanyId, cancellationToken);
-        if (buyerCompany is null || buyerCompany.PlayerId != userId)
+            .FirstOrDefaultAsync(company => company.Id == approverCompanyId, cancellationToken);
+        if (approverCompany is null || approverCompany.PlayerId != userId)
         {
+            var proposerId = contract.AwaitingSellerApproval ? contract.BuyerCompanyId : contract.SellerCompanyId;
+            if (contract.Status == SupplyContractStatus.Pending
+                && await db.Companies.AnyAsync(company => company.Id == proposerId && company.PlayerId == userId, cancellationToken))
+            {
+                throw new GraphQLException(ErrorBuilder.New().SetMessage("Your proposal is waiting for the other side to accept it.").SetCode("SUPPLY_CONTRACT_AWAITING_OTHER_SIDE").Build());
+            }
+
             throw objectAuthorization.Deny(
                 userId,
                 "company",
-                contract.BuyerCompanyId,
-                buyerCompany is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
+                approverCompanyId,
+                approverCompany is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
         if (contract.Status != SupplyContractStatus.Pending)
@@ -227,10 +253,12 @@ public sealed partial class Mutation
             throw new GraphQLException(ErrorBuilder.New().SetMessage("Only pending contracts can be accepted.").SetCode("SUPPLY_CONTRACT_NOT_PENDING").Build());
         }
 
+        EnsureTermsSeen(contract, termsRevision);
+
         var hasPurchaseUnit = await db.BuildingUnits
             .Include(unit => unit.Building)
             .AnyAsync(unit =>
-                unit.Building.CompanyId == buyerCompany.Id
+                unit.Building.CompanyId == contract.BuyerCompanyId
                 && unit.UnitType == UnitType.Purchase
                 && (contract.ResourceTypeId.HasValue ? unit.ResourceTypeId == contract.ResourceTypeId : unit.ProductTypeId == contract.ProductTypeId),
                 cancellationToken);
@@ -257,15 +285,16 @@ public sealed partial class Mutation
         contract.ActivatedAtUtc = DateTime.UtcNow;
         contract.StartTick = currentTick + 1;
 
-        var sellerCompany = await db.Companies.AsNoTracking().FirstAsync(company => company.Id == contract.SellerCompanyId, cancellationToken);
+        var proposerCompanyId = contract.AwaitingSellerApproval ? contract.BuyerCompanyId : contract.SellerCompanyId;
+        var proposerCompany = await db.Companies.AsNoTracking().FirstAsync(company => company.Id == proposerCompanyId, cancellationToken);
         PlayerNotificationService.Add(
             db,
-            sellerCompany.PlayerId,
+            proposerCompany.PlayerId,
             PlayerNotificationType.SupplyContractAccepted,
             "Supply contract accepted",
-            $"{buyerCompany.Name} accepted your supply contract.",
+            $"{approverCompany.Name} accepted your supply contract.",
             currentTick,
-            contract.SellerCompanyId,
+            proposerCompanyId,
             relatedEntityType: "SUPPLY_CONTRACT",
             relatedEntityId: contract.Id);
 
@@ -287,6 +316,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization,
         CancellationToken cancellationToken)
     {
+        // Waits for a running tick or sale, which may be ending this contract: a change under them would fail their save.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(cancellationToken);
         var contract = await EnsurePendingCounterpartyContractAsync(id, db, httpContextAccessor, objectAuthorization, cancellationToken);
         var currentTick = await GetCurrentTickAsync(db);
         contract.Status = SupplyContractStatus.Cancelled;

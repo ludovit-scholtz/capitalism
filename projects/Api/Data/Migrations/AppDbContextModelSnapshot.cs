@@ -4272,6 +4272,9 @@ namespace Api.Data.Migrations
                     b.Property<DateTime?>("ActivatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("AwaitingSellerApproval")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("BuyerCompanyId")
                         .HasColumnType("uuid");
 
@@ -4342,6 +4345,10 @@ namespace Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<int>("TermsRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("TotalDeliveredQuantity")
                         .HasPrecision(18, 4)

@@ -14,6 +14,7 @@ const loading = ref(false)
 const submitting = ref(false)
 const actionLoadingId = ref<string | null>(null)
 const error = ref<string | null>(null)
+const loadFailed = ref(false)
 const contracts = ref<SupplyContractCard[]>([])
 const myCompanies = ref<CompanyOption[]>([])
 const allCompanies = ref<CompanyOption[]>([])
@@ -39,6 +40,12 @@ const canSubmit = computed(() => {
   return !!form.value.sellerCompanyId && !!form.value.buyerCompanyId && !!form.value.sellerBuildingUnitId && hasItem
 })
 
+// The side that did not make the last proposal accepts it.
+function canAccept(contract: SupplyContractCard): boolean {
+  const approverId = contract.awaitingSellerApproval ? contract.sellerCompanyId : contract.buyerCompanyId
+  return myCompanies.value.some((company) => company.id === approverId)
+}
+
 function deliveryBadge(contract: SupplyContractCard): 'ok' | 'warning' | 'error' {
   if (contract.penaltyCount > 0) return 'error'
   if (contract.totalUndeliveredQuantity > 0) return 'warning'
@@ -47,6 +54,7 @@ function deliveryBadge(contract: SupplyContractCard): 'ok' | 'warning' | 'error'
 
 async function loadData() {
   loading.value = true
+  loadFailed.value = false
   error.value = null
   try {
     const data = await gqlRequest<{ myContracts: SupplyContractCard[] }>(
@@ -54,7 +62,7 @@ async function loadData() {
         myContracts(take: 200, skip: 0) {
           id sellerCompanyId sellerCompanyName buyerCompanyId buyerCompanyName sellerBuildingUnitId
           resourceTypeId resourceTypeName productTypeId productTypeName quantityPerTick pricePerUnit
-          durationTicks remainingTicks startTick penaltyRatePercent currencyCode status createdAtTick
+          durationTicks remainingTicks startTick penaltyRatePercent currencyCode status awaitingSellerApproval termsRevision createdAtTick
           totalDeliveredQuantity totalUndeliveredQuantity totalPenaltyAmount penaltyCount
         }
       }`,
@@ -74,6 +82,7 @@ async function loadData() {
     )
     allCompanies.value = (rankingData.companyRankings ?? []).map((company) => ({ id: company.companyId, name: company.companyName }))
   } catch (caughtError) {
+    loadFailed.value = true
     error.value = caughtError instanceof Error ? caughtError.message : t('common.unknownError')
   } finally {
     loading.value = false
@@ -111,12 +120,17 @@ async function proposeContract() {
   }
 }
 
-async function runAction(action: 'accept' | 'reject' | 'cancel', id: string) {
+async function runAction(action: 'accept' | 'reject' | 'cancel', id: string, termsRevision = 0) {
   actionLoadingId.value = id
   error.value = null
   try {
     if (action === 'accept') {
-      await gqlRequest(`mutation AcceptSupplyContract($id: UUID!) { acceptSupplyContract(id: $id) { success } }`, { id })
+      await gqlRequest(
+        `mutation AcceptSupplyContract($id: UUID!, $termsRevision: Int) {
+          acceptSupplyContract(id: $id, termsRevision: $termsRevision) { success }
+        }`,
+        { id, termsRevision },
+      )
     } else if (action === 'reject') {
       await gqlRequest(`mutation RejectSupplyContract($id: UUID!) { rejectSupplyContract(id: $id) { success } }`, { id })
     } else {
@@ -124,7 +138,10 @@ async function runAction(action: 'accept' | 'reject' | 'cancel', id: string) {
     }
     await loadData()
   } catch (caughtError) {
-    error.value = caughtError instanceof Error ? caughtError.message : t('common.unknownError')
+    const message = caughtError instanceof Error ? caughtError.message : t('common.unknownError')
+    // The offer may have changed under the player, so show it as it now stands, with the reason.
+    await loadData()
+    error.value = message
   } finally {
     actionLoadingId.value = null
   }
@@ -200,17 +217,19 @@ onMounted(() => {
       </section>
 
       <p v-if="loading" class="text-sm text-muted">{{ t('common.loading') }}</p>
-      <p v-else-if="error" class="text-sm text-danger">{{ error }}</p>
+      <p v-if="error && !loading" class="mb-4 text-sm text-danger" role="alert">{{ error }}</p>
 
-      <div v-else class="grid gap-6 lg:grid-cols-3">
+      <div v-if="!loading && !loadFailed" class="grid gap-6 lg:grid-cols-3">
         <section>
           <h2 class="mb-3 text-lg font-semibold">{{ t('contractsPage.pending') }}</h2>
           <article v-for="contract in pendingContracts" :key="contract.id" class="contract-card mb-3 rounded-xl border border-divider bg-card p-4">
             <h3 class="font-semibold">{{ contract.resourceTypeName ?? contract.productTypeName }}</h3>
             <p class="text-sm text-muted">{{ contract.sellerCompanyName }} → {{ contract.buyerCompanyName }}</p>
             <p class="text-sm">{{ formatMoney(contract.pricePerUnit, contract.currencyCode, locale) }} / {{ contract.quantityPerTick }}</p>
+            <p class="text-sm text-muted">{{ t('contractsPage.terms', { ticks: contract.durationTicks, penalty: contract.penaltyRatePercent.toLocaleString(locale) }) }}</p>
+            <p v-if="!canAccept(contract)" class="text-sm text-muted">{{ t('contractsPage.awaitingOtherSide') }}</p>
             <div class="mt-2 flex gap-2">
-              <button class="btn btn-primary btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('accept', contract.id)">{{ t('contractsPage.accept') }}</button>
+              <button v-if="canAccept(contract)" class="btn btn-primary btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('accept', contract.id, contract.termsRevision)">{{ t('contractsPage.accept') }}</button>
               <button class="btn btn-danger btn-sm" :disabled="actionLoadingId === contract.id" @click="runAction('reject', contract.id)">{{ t('contractsPage.reject') }}</button>
             </div>
           </article>

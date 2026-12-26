@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/graphql/graphql_service.dart';
+import '../../core/i18n/locale_state.dart';
+import '../../core/utils/app_number_format.dart';
 import 'contracts_models.dart';
 import 'contracts_service.dart';
 
@@ -129,7 +131,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
     try {
       switch (action) {
         case 'accept':
-          await _service.acceptContract(id);
+          await _service.acceptContract(id, termsRevision: _contracts.firstWhere((c) => c.id == id).termsRevision);
         case 'reject':
           await _service.rejectContract(id);
         case 'cancel':
@@ -137,8 +139,13 @@ class _ContractsScreenState extends State<ContractsScreen> {
       }
       await _load();
     } catch (_) {
+      // The offer may have changed under the player, so show it as it now stands.
+      if (!mounted) return;
+      await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Action failed. Please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Action failed. Check the current terms and try again.')),
+        );
       }
     } finally {
       if (mounted) setState(() => _actionLoadingIds.remove(id));
@@ -272,6 +279,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
             title: 'Pending',
             emptyLabel: 'No pending offers.',
             contracts: pending,
+            myCompanyIds: {for (final company in _myCompanies) company.id},
             actionLoadingIds: _actionLoadingIds,
             onAction: _runAction,
           ),
@@ -302,6 +310,7 @@ class _ContractColumn extends StatelessWidget {
     required this.title,
     required this.emptyLabel,
     required this.contracts,
+    this.myCompanyIds = const {},
     required this.actionLoadingIds,
     required this.onAction,
   });
@@ -309,6 +318,7 @@ class _ContractColumn extends StatelessWidget {
   final String title;
   final String emptyLabel;
   final List<SupplyContract> contracts;
+  final Set<String> myCompanyIds;
   final Set<String> actionLoadingIds;
   final Future<void> Function(String action, String id) onAction;
 
@@ -328,6 +338,7 @@ class _ContractColumn extends StatelessWidget {
               contract: contract,
               status: title,
               busy: actionLoadingIds.contains(contract.id),
+              canAccept: myCompanyIds.contains(contract.approverCompanyId),
               onAction: onAction,
             ),
       ],
@@ -336,11 +347,12 @@ class _ContractColumn extends StatelessWidget {
 }
 
 class _ContractCard extends StatelessWidget {
-  const _ContractCard({super.key, required this.contract, required this.status, required this.busy, required this.onAction});
+  const _ContractCard({super.key, required this.contract, required this.status, required this.busy, required this.canAccept, required this.onAction});
 
   final SupplyContract contract;
   final String status;
   final bool busy;
+  final bool canAccept;
   final Future<void> Function(String action, String id) onAction;
 
   Color _healthColor(BuildContext context) {
@@ -372,6 +384,11 @@ class _ContractCard extends StatelessWidget {
             ),
             if (status == 'Pending')
               Text('${contract.pricePerUnit.toStringAsFixed(2)} ${contract.currencyCode} / ${contract.quantityPerTick}'),
+            if (status == 'Pending')
+              Text(
+                '${contract.durationTicks} ticks, '
+                '${AppNumberFormat.number(contract.penaltyRatePercent, languageCode: context.watch<LocaleState?>()?.languageCode ?? 'en', fractionDigits: 1)}% penalty',
+              ),
             if (status == 'Active') ...[
               Text('${contract.remainingTicks} ticks remaining'),
               Text('Delivered: ${contract.totalDeliveredQuantity.toStringAsFixed(1)}'),
@@ -388,14 +405,17 @@ class _ContractCard extends StatelessWidget {
               Text('Penalties: ${contract.totalPenaltyAmount.toStringAsFixed(2)} ${contract.currencyCode}'),
             ],
             const SizedBox(height: 8),
+            if (status == 'Pending' && !canAccept) const Text('Waiting for the other side to accept'),
             if (status == 'Pending')
               Row(
                 children: [
-                  FilledButton(
-                    onPressed: busy ? null : () => onAction('accept', contract.id),
-                    child: const Text('Accept'),
-                  ),
-                  const SizedBox(width: 8),
+                  if (canAccept) ...[
+                    FilledButton(
+                      onPressed: busy ? null : () => onAction('accept', contract.id),
+                      child: const Text('Accept'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   OutlinedButton(
                     onPressed: busy ? null : () => onAction('reject', contract.id),
                     child: const Text('Reject'),

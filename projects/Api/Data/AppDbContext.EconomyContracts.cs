@@ -39,6 +39,7 @@ public sealed partial class AppDbContext
             e.Property(contract => contract.CurrencyCode).HasMaxLength(8);
             // The status doubles as the concurrency token: two requests that both read Active/Pending cannot both write a transition.
             e.Property(contract => contract.Status).HasMaxLength(20).IsConcurrencyToken();
+            e.Property(contract => contract.TermsRevision).IsConcurrencyToken();
             e.HasOne(contract => contract.SellerCompany).WithMany().HasForeignKey(contract => contract.SellerCompanyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(contract => contract.BuyerCompany).WithMany().HasForeignKey(contract => contract.BuyerCompanyId).OnDelete(DeleteBehavior.Restrict);
             // No foreign key to the unit: the owner may remove it, and a contract is history that outlives it.

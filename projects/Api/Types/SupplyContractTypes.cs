@@ -20,6 +20,8 @@ public sealed class SupplyContractCard
     public decimal PenaltyRatePercent { get; set; }
     public string CurrencyCode { get; set; } = "EUR";
     public string Status { get; set; } = string.Empty;
+    public bool AwaitingSellerApproval { get; set; }
+    public int TermsRevision { get; set; }
     public long CreatedAtTick { get; set; }
     public decimal TotalDeliveredQuantity { get; set; }
     public decimal TotalUndeliveredQuantity { get; set; }
@@ -42,6 +44,9 @@ public sealed class ProposeSupplyContractInput
 
 public sealed class CounterProposeSupplyContractInput
 {
+    /// <summary>The revision being answered, so fields left out keep terms its author has seen. Left out: the original offer.</summary>
+    public int? TermsRevision { get; set; }
+
     public decimal? QuantityPerTick { get; set; }
     public decimal? PricePerUnit { get; set; }
     public int? DurationTicks { get; set; }

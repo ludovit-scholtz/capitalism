@@ -76,6 +76,8 @@ export interface SupplyContractCard {
   penaltyRatePercent: number
   currencyCode: string
   status: SupplyContractStatus
+  awaitingSellerApproval: boolean
+  termsRevision: number
   createdAtTick: number
   totalDeliveredQuantity: number
   totalUndeliveredQuantity: number
