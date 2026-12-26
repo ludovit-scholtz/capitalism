@@ -92,6 +92,7 @@ public static class PlayerNotificationType
     public const string SupplyContractFirstDelivery = "SUPPLY_CONTRACT_FIRST_DELIVERY";
     public const string SupplyContractPenalty = "SUPPLY_CONTRACT_PENALTY";
     public const string SupplyContractFulfilled = "SUPPLY_CONTRACT_FULFILLED";
+    public const string SupplyContractUnpaid = "SUPPLY_CONTRACT_UNPAID";
 }
 
 public static class PlayerNotificationSeverity

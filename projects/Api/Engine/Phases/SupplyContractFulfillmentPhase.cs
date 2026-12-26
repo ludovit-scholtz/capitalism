@@ -46,17 +46,23 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
-        // The seller owes only what the buyer can pay for in the contract's currency; the rest ships to nobody, unpenalised.
-        var funds = CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(buyerCompany.Id), contract.CurrencyCode);
+        // The seller owes only what the buyer can pay for from current accounts in the contract's currency. A tick the
+        // buyer cannot pay in full does not count down, so running out of money is no way out of a contract.
+        var buyerAccounts = CurrentAccounts(context, buyerCompany.Id, contract.CurrencyCode);
+        var funds = Math.Max(0m, CompanyBankingService.GetAvailableBalance(buyerAccounts));
         var payableQuantity = contract.PricePerUnit <= 0m
             ? contract.QuantityPerTick
             : Math.Min(contract.QuantityPerTick, Math.Floor(funds / contract.PricePerUnit * 10_000m) / 10_000m);
-        contract.TotalUndeliveredQuantity += contract.QuantityPerTick - payableQuantity;
+        var funded = payableQuantity >= contract.QuantityPerTick;
+        if (!funded)
+        {
+            await NotifyUnpaidAsync(context, contract, sellerCompany, buyerCompany);
+        }
 
         if (!TryResolveSource(context, contract, out var sourceBuilding, out var sourceUnit, out var sourceInventory))
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, payableQuantity, "Source B2B unit or inventory unavailable.");
-            FinalizeTick(contract, context.CurrentTick);
+            FinalizeTick(contract, context.CurrentTick, funded);
             return;
         }
 
@@ -64,14 +70,14 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         if (buyerPurchaseUnit is null)
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, payableQuantity, "Buyer has no matching purchase unit.");
-            FinalizeTick(contract, context.CurrentTick);
+            FinalizeTick(contract, context.CurrentTick, funded);
             return;
         }
 
         if (!context.BuildingsById.TryGetValue(buyerPurchaseUnit.BuildingId, out var buyerBuilding))
         {
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, payableQuantity, "Buyer purchase building unavailable.");
-            FinalizeTick(contract, context.CurrentTick);
+            FinalizeTick(contract, context.CurrentTick, funded);
             return;
         }
 
@@ -101,17 +107,16 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         if (deliveredQuantity > 0m)
         {
-            var sellerAccount = CompanyBankingService.FindPreferredAccount(context.GetCompanyBankAccounts(sellerCompany.Id), contract.CurrencyCode);
-            if (sellerAccount is null)
+            if (CurrentAccounts(context, sellerCompany.Id, contract.CurrencyCode).Count == 0)
             {
-                sellerAccount = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, sellerCompany.Id, contract.CurrencyCode);
-                context.BankAccountsById.TryAdd(sellerAccount.Id, sellerAccount);
+                var opened = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, sellerCompany.Id, contract.CurrencyCode);
+                context.BankAccountsById.TryAdd(opened.Id, opened);
             }
 
             var settlement = Math.Min(funds, decimal.Round(deliveredQuantity * contract.PricePerUnit, 4, MidpointRounding.AwayFromZero));
-            var buyerAccounts = context.GetCompanyBankAccounts(buyerCompany.Id);
             var paidFrom = CompanyBankingService.DebitByAccount(buyerAccounts, settlement, settlement, contract.CurrencyCode, null);
-            CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(sellerCompany.Id), settlement, contract.CurrencyCode, out sellerAccount);
+            CompanyBankingService.TryCredit(
+                CurrentAccounts(context, sellerCompany.Id, contract.CurrencyCode), settlement, contract.CurrencyCode, out var sellerAccount);
 
             context.Db.LedgerEntries.Add(new LedgerEntry
             {
@@ -181,7 +186,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");
         }
 
-        FinalizeTick(contract, context.CurrentTick);
+        FinalizeTick(contract, context.CurrentTick, funded);
         if (contract.RemainingTicks == 0)
         {
             contract.Status = SupplyContractStatus.Fulfilled;
@@ -275,9 +280,9 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         }
     }
 
-    private static void FinalizeTick(SupplyContract contract, long currentTick)
+    private static void FinalizeTick(SupplyContract contract, long currentTick, bool funded)
     {
-        contract.RemainingTicks = Math.Max(0, contract.RemainingTicks - 1);
+        contract.RemainingTicks = Math.Max(0, contract.RemainingTicks - (funded ? 1 : 0));
         if (contract.RemainingTicks == 0 && contract.Status == SupplyContractStatus.Active)
         {
             contract.Status = SupplyContractStatus.Fulfilled;
@@ -285,6 +290,39 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         contract.CompletedAtTick ??= contract.Status == SupplyContractStatus.Fulfilled ? currentTick : null;
         contract.CompletedAtUtc ??= contract.Status == SupplyContractStatus.Fulfilled ? DateTime.UtcNow : null;
+    }
+
+    private static List<BankAccount> CurrentAccounts(TickContext context, Guid companyId, string currencyCode)
+        => context.GetCompanyBankAccounts(companyId)
+            .Where(account => account.CurrencyCode == currencyCode && !account.IsBankDeposit)
+            .ToList();
+
+    /// <summary>Tells both sides that money is short, once until they have read it.</summary>
+    private static async Task NotifyUnpaidAsync(TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany)
+    {
+        var alreadyTold = await context.Db.PlayerNotifications.AnyAsync(notification =>
+            notification.RelatedEntityId == contract.Id && notification.Type == PlayerNotificationType.SupplyContractUnpaid
+            && !notification.IsRead);
+        if (alreadyTold)
+        {
+            return;
+        }
+
+        foreach (var company in new[] { sellerCompany, buyerCompany }.DistinctBy(company => company.PlayerId))
+        {
+            PlayerNotificationService.Add(
+                context.Db,
+                company.PlayerId,
+                PlayerNotificationType.SupplyContractUnpaid,
+                "Supply contract waiting for money",
+                $"{buyerCompany.Name} cannot pay a full delivery from {sellerCompany.Name} in {contract.CurrencyCode}. "
+                + "The contract lasts until the deliveries are paid or it is cancelled.",
+                context.CurrentTick,
+                company.Id,
+                severity: PlayerNotificationSeverity.Warning,
+                relatedEntityType: "SUPPLY_CONTRACT",
+                relatedEntityId: contract.Id);
+        }
     }
 
     private static bool IsSourceSold(TickContext context, SupplyContract contract)

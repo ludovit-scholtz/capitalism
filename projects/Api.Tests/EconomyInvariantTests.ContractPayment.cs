@@ -8,7 +8,10 @@ namespace Api.Tests;
 
 public sealed partial class EconomyInvariantTests
 {
-    /// <summary>Goods move only as far as the buyer can pay in the contract's currency, and the seller owes no penalty for the rest.</summary>
+    /// <summary>
+    /// Goods move only as far as the buyer can pay in the contract's currency. An unpaid tick does not count down, costs
+    /// the seller no penalty and tells both sides once.
+    /// </summary>
     [Fact]
     public async Task AContractDelivery_StopsAtWhatTheBuyerCanPay()
     {
@@ -46,14 +49,22 @@ public sealed partial class EconomyInvariantTests
 
         await TickAsync(factory);
         await TickAsync(factory);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.BankAccounts.FirstAsync(a => a.CompanyId == buyer.CompanyId && a.CurrencyCode == world.CityCurrency)).Balance = -100m;
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
 
         await using var check = factory.Services.CreateAsyncScope();
         var after = check.ServiceProvider.GetRequiredService<AppDbContext>();
         var contract = await after.SupplyContracts.SingleAsync(c => c.Id == contractId);
-        Assert.Equal((1.5m, 2.5m, 0m), (contract.TotalDeliveredQuantity, contract.TotalUndeliveredQuantity, contract.TotalPenaltyAmount));
-        Assert.Equal(3, contract.RemainingTicks);
-        Assert.Equal(0m, await after.BankAccounts
-            .Where(a => a.CompanyId == buyer.CompanyId && a.CurrencyCode == world.CityCurrency).SumAsync(a => a.Balance));
+        Assert.Equal((1.5m, 0m, 0m), (contract.TotalDeliveredQuantity, contract.TotalUndeliveredQuantity, contract.TotalPenaltyAmount));
+        Assert.Equal(5, contract.RemainingTicks);
+        Assert.Equal(2, await after.PlayerNotifications.CountAsync(n => n.RelatedEntityId == contractId
+            && n.Type == PlayerNotificationType.SupplyContractUnpaid));
         Assert.Equal(15m, await after.LedgerEntries
             .Where(e => e.CompanyId == seller.CompanyId && e.Category == LedgerCategory.SupplyContractRevenue).SumAsync(e => e.Amount));
     }
