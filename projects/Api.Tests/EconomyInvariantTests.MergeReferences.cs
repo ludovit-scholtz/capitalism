@@ -8,6 +8,52 @@ namespace Api.Tests;
 
 public sealed partial class EconomyInvariantTests
 {
+    /// <summary>A company's contracts for the same goods, as after a merger, fill the free unit rather than a full one.</summary>
+    [Fact]
+    public async Task AContractDelivery_GoesToThePurchaseUnitWithRoom()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 933);
+        var (seller, buyer) = (world.Players[1], world.Players[2]);
+        var (contractId, roomyUnitId) = (Guid.NewGuid(), Guid.NewGuid());
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var buildingId = buyer.Buildings[0];
+            var full = await db.BuildingUnits.SingleAsync(u => u.BuildingId == buildingId && u.UnitType == UnitType.Purchase);
+            full.ResourceTypeId = world.ResourceTypeId;
+            db.BuildingUnits.Add(new BuildingUnit
+            {
+                Id = roomyUnitId, BuildingId = buildingId, UnitType = UnitType.Purchase, GridX = 3, Level = 1,
+                ResourceTypeId = world.ResourceTypeId,
+            });
+            Inventory Stock(Guid building, Guid unit, decimal quantity) => new()
+            {
+                Id = Guid.NewGuid(), BuildingId = building, BuildingUnitId = unit, ResourceTypeId = world.ResourceTypeId, Quantity = quantity,
+            };
+            db.Inventories.Add(Stock(buildingId, full.Id, 1_000_000m));
+            var source = await db.BuildingUnits.SingleAsync(u => u.Id == seller.SalesUnitId);
+            source.UnitType = UnitType.B2BSales;
+            db.Inventories.Add(Stock(source.BuildingId, source.Id, 10m));
+            db.SupplyContracts.Add(new SupplyContract
+            {
+                Id = contractId, SellerCompanyId = seller.CompanyId, BuyerCompanyId = buyer.CompanyId,
+                SellerBuildingUnitId = source.Id, ResourceTypeId = world.ResourceTypeId, QuantityPerTick = 2m, PricePerUnit = 1m,
+                DurationTicks = 5, RemainingTicks = 5, CurrencyCode = world.CityCurrency, Status = SupplyContractStatus.Active,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var check = factory.Services.CreateAsyncScope();
+        var after = check.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(2m, (await after.SupplyContracts.SingleAsync(c => c.Id == contractId)).TotalDeliveredQuantity);
+        Assert.True(await after.Inventories.AnyAsync(i => i.BuildingUnitId == roomyUnitId && i.Quantity > 0m));
+    }
+
     /// <summary>A merger takes over debts and running contracts, closes what would be owed to oneself and drops open offers.</summary>
     [Fact]
     public async Task AMerger_TakesOverDebtsAndContracts()

@@ -307,12 +307,13 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
     private static BuildingUnit? ResolveBuyerPurchaseUnit(TickContext context, Guid buyerCompanyId, Guid? resourceTypeId, Guid? productTypeId)
     {
+        // The emptiest one: several contracts for the same goods must not all queue at one unit while another stands free.
         return context.UnitsByBuilding.Values
             .SelectMany(units => units)
-            .Where(unit => unit.UnitType == UnitType.Purchase)
-            .FirstOrDefault(unit =>
-                context.BuildingsById.TryGetValue(unit.BuildingId, out var building)
+            .Where(unit => unit.UnitType == UnitType.Purchase
+                && context.BuildingsById.TryGetValue(unit.BuildingId, out var building)
                 && building.CompanyId == buyerCompanyId
-                && (resourceTypeId.HasValue ? unit.ResourceTypeId == resourceTypeId : unit.ProductTypeId == productTypeId));
+                && (resourceTypeId.HasValue ? unit.ResourceTypeId == resourceTypeId : unit.ProductTypeId == productTypeId))
+            .MaxBy(unit => context.GetUnitReceivingSpace(unit, resourceTypeId, productTypeId));
     }
 }
