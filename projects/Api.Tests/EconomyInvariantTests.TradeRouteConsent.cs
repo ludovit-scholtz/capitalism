@@ -36,6 +36,7 @@ public sealed partial class EconomyInvariantTests
                 Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId,
                 MaxPrice = 10m, VendorLockCompanyId = seller.CompanyId, Level = 1,
             });
+            db.BankAccounts.Add(NewAccount(buyer.CompanyId, abroad.CurrencyCode, 1_000m));
             await db.SaveChangesAsync();
         }
 

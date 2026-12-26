@@ -145,6 +145,16 @@ public sealed partial class EconomyInvariantTests
             return result.GetProperty("createTradeRoute").GetProperty("errorCode").GetString();
         }
 
+        // Requests racing for the same room: one wins, though the stock would serve them all.
+        var race = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => ShipAsync(capacity)));
+        Assert.Single(race, code => code is null);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.InterCityTradeRoutes.RemoveRange(db.InterCityTradeRoutes.Where(r => r.DestinationBuildingUnitId == unitId));
+            await db.SaveChangesAsync();
+        }
+
         Assert.Null(await ShipAsync(capacity - 1m));
         Assert.Equal("DESTINATION_FULL", await ShipAsync(2m));
         Assert.Null(await ShipAsync(1m));

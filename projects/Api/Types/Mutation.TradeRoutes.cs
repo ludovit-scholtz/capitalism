@@ -127,6 +127,20 @@ public sealed partial class Mutation
         if (destBuilding.IsSuspendedForFunds)
             return CreateTradeRoutePayload.Fail("Destination building is suspended for insufficient funds.", "DESTINATION_SUSPENDED");
 
+        // A route the buyer cannot pay for would hold their unit's room only to be sent back.
+        if (destBuilding.CompanyId != company.Id)
+        {
+            var currency = destBuilding.City?.CurrencyCode ?? "EUR";
+            var buyerAccounts = await db.BankAccounts.AsNoTracking()
+                .Where(a => a.CompanyId == destBuilding.CompanyId && a.CurrencyCode == currency && a.ClosedAtUtc == null)
+                .ToListAsync(cancellationToken);
+            if (CompanyBankingService.GetAvailableBalance(buyerAccounts.Where(a => !a.IsBankDeposit).ToList())
+                < input.Quantity * input.PricePerUnit)
+            {
+                return CreateTradeRoutePayload.Fail("The buyer cannot pay for this delivery.", "BUYER_CANNOT_PAY");
+            }
+        }
+
         // Only what is under way counts against the room: the unit's stock may well be used up during the transit.
         var held = await TradeRouteHolds.HeldAsync(db, destUnit, destBuilding, cancellationToken);
         if (input.Quantity > GameConstants.GetUnitHoldingCapacity(destUnit.UnitType, destUnit.Level) - held)
