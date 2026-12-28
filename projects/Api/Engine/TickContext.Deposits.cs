@@ -5,41 +5,49 @@ namespace Api.Engine;
 
 public sealed partial class TickContext
 {
-    /// <summary>
-    /// Opens an ordinary account for money on its way to a company that has none, such as one with everything deposited.
-    /// </summary>
-    public async Task EnsureSpendableAccountAsync(Guid companyId, string? currencyCode = null)
-    {
-        var accounts = GetCompanyBankAccounts(companyId);
-        var existing = currencyCode is null
-            ? CompanyBankingService.FindAnyPreferredAccount(accounts)
-            : CompanyBankingService.FindPreferredAccount(accounts, currencyCode);
-        if (existing is not null)
-            return;
+    private HashSet<Guid>? _depositors;
 
-        var opened = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(Db, companyId, currencyCode ?? "USD");
-        BankAccountsById.TryAdd(opened.Id, opened);
-    }
+    /// <summary>Most companies have no deposit, and a tick asks about every charge.</summary>
+    private bool HasDeposits(Guid companyId)
+        => (_depositors ??= BankAccountsById.Values
+                .Where(account => account.IsCustomerDeposit && account.CompanyId.HasValue)
+                .Select(account => account.CompanyId!.Value)
+                .ToHashSet())
+            .Contains(companyId);
 
     /// <summary>
-    /// Makes <paramref name="charge"/> payable from <paramref name="account"/>. Deposits are touched only when the company's
-    /// everyday accounts together cannot cover it: money merely sitting in another account is for the player to move.
+    /// Makes an all-or-nothing <paramref name="charge"/> payable from <paramref name="account"/>. Deposits are touched only
+    /// when the company's everyday accounts together cannot cover it (money merely sitting in another account is for the
+    /// player to move), and only when they can actually make it payable.
     /// </summary>
     public async Task CoverChargeAsync(Guid companyId, decimal charge, string currencyCode, BankAccount? account)
     {
-        if (CompanyBankingService.GetOrdinaryBalance(GetCompanyBankAccounts(companyId), currencyCode) >= charge)
+        if (charge <= 0m || !HasDeposits(companyId))
             return;
 
-        await CoverFromDepositsAsync(companyId, charge - (account?.Balance ?? 0m), currencyCode, account);
+        // A bank's capital is the last resort, so it does not count as money to pay with here.
+        if (account is { IsBaseCapitalDeposit: true })
+            account = null;
+
+        currencyCode = account?.CurrencyCode ?? currencyCode;
+        var accounts = GetCompanyBankAccounts(companyId).ToList();
+        if (CompanyBankingService.GetOrdinaryBalance(accounts, currencyCode) >= charge)
+            return;
+
+        var shortfall = charge - Math.Max(0m, account?.Balance ?? 0m);
+        if (accounts.Where(a => a.IsCustomerDeposit && a.CurrencyCode == currencyCode).Sum(a => a.Balance) < shortfall)
+            return;
+
+        await CoverFromDepositsAsync(companyId, shortfall, currencyCode, account);
     }
 
     /// <summary>
-    /// Withdraws from the company's deposits what an unavoidable charge is short of; see <see cref="CustomerDeposits"/>.
+    /// Withdraws from the company's deposits what a charge that may be paid in part is short of; see
+    /// <see cref="CustomerDeposits"/>.
     /// </summary>
     public async Task CoverFromDepositsAsync(Guid companyId, decimal shortfall, string? currencyCode = null, BankAccount? into = null)
     {
-        // Most companies have no deposit, and a tick asks often.
-        if (shortfall <= 0m || !GetCompanyBankAccounts(companyId).Any(account => account.IsCustomerDeposit && account.Balance > 0m))
+        if (shortfall <= 0m || !HasDeposits(companyId))
             return;
 
         foreach (var account in await CustomerDeposits.CoverShortfallAsync(Db, companyId, shortfall, CurrentTick, currencyCode, into))

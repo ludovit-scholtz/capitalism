@@ -23,7 +23,7 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
     public string Name => "PowerGridEconomics";
     public int Order => 15;
 
-    public Task ProcessAsync(TickContext context)
+    public async Task ProcessAsync(TickContext context)
     {
         var buildingsByCity = context.BuildingsById.Values
             .GroupBy(b => b.CityId);
@@ -80,11 +80,10 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
                 if (surplusMw > 0m)
                     ApplySurplusIncome(context, plant, company, bankAccount, city, surplusMw, capacityShare);
                 else if (shortageMw > 0m)
-                    ApplyGridFine(context, plant, company, bankAccount, city, shortageMw, capacityShare);
+                    await ApplyGridFineAsync(context, plant, company, bankAccount, city, shortageMw, capacityShare);
             }
         }
 
-        return Task.CompletedTask;
     }
 
     private static void ApplySurplusIncome(
@@ -121,7 +120,7 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
         });
     }
 
-    private static void ApplyGridFine(
+    private static async Task ApplyGridFineAsync(
         TickContext context,
         Building plant,
         Company company,
@@ -137,7 +136,9 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
         if (fine <= 0m)
             return;
 
-        var account = bankAccount ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode);
+        await context.CoverChargeAsync(
+            company.Id, fine, city.CurrencyCode, bankAccount ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode));
+        var account = context.GetBuildingFundingAccount(plant) ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode);
         if (account is not null)
             account.Balance -= fine;
 

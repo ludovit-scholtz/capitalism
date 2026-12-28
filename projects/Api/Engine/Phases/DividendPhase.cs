@@ -97,7 +97,6 @@ public sealed class DividendPhase : ITickPhase
                 }
                 else if (holding.OwnerCompanyId is Guid ownerCompanyId && companiesById.TryGetValue(ownerCompanyId, out var ownerCompany))
                 {
-                    await context.EnsureSpendableAccountAsync(ownerCompanyId);
                     if (!CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(ownerCompanyId), payout, null, out var creditedAccount))
                     {
                         continue;

@@ -29,8 +29,8 @@ public sealed class RentPhase : ITickPhase
 
     public async Task ProcessAsync(TickContext context)
     {
-        ProcessBuildingType(context, BuildingType.Apartment);
-        ProcessBuildingType(context, BuildingType.Commercial);
+        await ProcessBuildingTypeAsync(context, BuildingType.Apartment);
+        await ProcessBuildingTypeAsync(context, BuildingType.Commercial);
         await PruneOldHistoryAsync(context);
     }
 
@@ -57,7 +57,7 @@ public sealed class RentPhase : ITickPhase
         }
     }
 
-    private static void ProcessBuildingType(TickContext context, string buildingType)
+    private static async Task ProcessBuildingTypeAsync(TickContext context, string buildingType)
     {
         if (!context.BuildingsByType.TryGetValue(buildingType, out var buildings))
             return;
@@ -108,6 +108,8 @@ public sealed class RentPhase : ITickPhase
             var constantCosts = building.PricePerSqm.Value
                                 * building.TotalAreaSqm.Value
                                 * GameConstants.PropertyBreakevenOccupancy;
+            await context.CoverChargeAsync(company.Id, constantCosts, city.CurrencyCode, fundingAccount);
+            fundingAccount = context.GetBuildingFundingAccount(building);
 
             if (constantCosts > 0m && fundingAccount is not null)
             {

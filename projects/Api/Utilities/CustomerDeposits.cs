@@ -51,7 +51,8 @@ public static class CustomerDeposits
             // Whole cents, as deposits are kept.
             var amount = Math.Min(deposit.Balance, Math.Ceiling(shortfall * 100m) / 100m);
             var bank = await db.Buildings.SingleAsync(building => building.Id == deposit.BankBuildingId, cancellationToken);
-            var target = into ?? CompanyBankingService.FindPreferredAccount(accounts.Concat(paidInto).Distinct(), deposit.CurrencyCode)
+            var target = into ?? CompanyBankingService.FindPreferredAccount(
+                    accounts.Concat(paidInto).Distinct().Where(account => !account.IsBaseCapitalDeposit), deposit.CurrencyCode)
                 ?? await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(db, companyId, deposit.CurrencyCode, cancellationToken);
             var depositorName = await db.Companies.Where(company => company.Id == companyId)
                 .Select(company => company.Name).SingleAsync(cancellationToken);

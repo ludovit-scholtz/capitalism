@@ -75,7 +75,6 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             else
             {
                 proposal.Status = DividendProposalStatus.Rejected;
-                await context.EnsureSpendableAccountAsync(proposal.CompanyId);
                 CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo);
                 context.Db.LedgerEntries.Add(new LedgerEntry
                 {
@@ -189,7 +188,6 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             }
             else if (holding.OwnerCompanyId is Guid ownerCompanyId && ownerCompaniesById.TryGetValue(ownerCompanyId, out var ownerCompany))
             {
-                await context.EnsureSpendableAccountAsync(ownerCompanyId);
                 if (!CompanyBankingService.TryCredit(ownerCompany.BankAccounts, payout, null, out var creditedAccount))
                 {
                     continue;
