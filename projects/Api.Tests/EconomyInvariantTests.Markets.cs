@@ -44,6 +44,20 @@ public sealed partial class EconomyInvariantTests
         await ActAsPersonAsync(factory, forex.CompanyId);
         await BuySharesAsync(client, person, issuer, "PERSON");
         await BuySharesAsync(client, company, issuer, "COMPANY");
+        var books = await ReadBooksAsync(factory);
+        Guid settlementId = default;
+        async Task CheckRowsAsync()
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (settlementId == default)
+            {
+                settlementId = (await db.LimitOrders.AsNoTracking().FirstAsync(o => o.OwnerCompanyId == company.CompanyId)).SettlementBankAccountId;
+            }
+
+            // A buy order's reserve, fills and releases are all rows, so the account's statement adds up at every step.
+            await AssertEachAccountMatchesItsRowsAsync(factory, books, settlementId);
+        }
 
         var expectedPersonal = new Dictionary<(Guid, string), decimal>();
         async Task CheckAsync(string step)
@@ -68,6 +82,7 @@ public sealed partial class EconomyInvariantTests
 
         await PlaceAsync(person, "SELL", 5m, 20);
         var partly = await PlaceAsync(company, "BUY", 6m, 30);
+        await CheckRowsAsync(); // filled below the limit, the rest still reserved
         // Placing fills what crosses at once: 20 at 5, the other 10 stay reserved, and the person's sale holds back tax.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -112,6 +127,7 @@ public sealed partial class EconomyInvariantTests
         Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
             client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = partly }, company.Token)));
         await CheckAsync("cancelling the partly filled order");
+        await CheckRowsAsync();
 
         var swap = await TestHelpers.ExecuteGraphQlAsync(
             client,
@@ -212,7 +228,7 @@ public sealed partial class EconomyInvariantTests
         var order = await secondDb.LimitOrders.SingleAsync(o => o.Side == LimitOrderSide.Buy);
         var account = await secondDb.BankAccounts.SingleAsync(a => a.Id == order.SettlementBankAccountId);
         await StockLimitOrderMatchingService.MatchForCompanyAsync(firstDb, issuer, 1);
-        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+        StockLimitOrderMatchingService.CancelOrderAndRelease(secondDb, order, account, 1);
         var (winner, loser) = cancelSavesFirst ? (secondDb, firstDb) : (firstDb, secondDb);
         await winner.SaveChangesAsync();
 
@@ -252,7 +268,8 @@ public sealed partial class EconomyInvariantTests
         var order = new LimitOrder { Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Open, ReservedCashRemaining = 60m };
         var before = account.ConcurrencyToken;
 
-        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        StockLimitOrderMatchingService.CancelOrderAndRelease(db, order, account, 1);
 
         Assert.Equal((100m, 0m), (account.Balance, order.ReservedCashRemaining));
         Assert.NotEqual(before, account.ConcurrencyToken);

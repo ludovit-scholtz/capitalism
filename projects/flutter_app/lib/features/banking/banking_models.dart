@@ -107,6 +107,7 @@ class PlayerBankAccount {
     required this.bankBuildingId,
     required this.isDepositAccount,
     this.canSettleTrades = true,
+    this.isClosed = false,
   });
 
   final String id;
@@ -126,6 +127,7 @@ class PlayerBankAccount {
 
   /// False for money in a bank deposit, which purchases cannot be paid from.
   final bool canSettleTrades;
+  final bool isClosed;
 
   factory PlayerBankAccount.fromJson(Map<String, dynamic> json) => PlayerBankAccount(
     id: json['id'] as String,
@@ -138,6 +140,7 @@ class PlayerBankAccount {
     bankBuildingId: json['bankBuildingId'] as String?,
     isDepositAccount: json['isDepositAccount'] as bool? ?? false,
     canSettleTrades: json['canSettleTrades'] as bool? ?? true,
+    isClosed: json['isClosed'] as bool? ?? false,
   );
 }
 

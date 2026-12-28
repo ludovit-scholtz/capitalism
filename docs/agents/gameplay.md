@@ -328,3 +328,9 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Loan penalties are a cost when paid (not when added to the debt) and are tax-deductible. A foreclosure splits what it recovers into principal and penalty, penalty first.
 - `Dividend` rows are not operating profit in either direction (additional company, city unlocks, rankings): payouts are no cost, released vote reserves and passing money between companies are no income.
 - Deposit interest rows that name a deposit account (before #754) are income but moved no cash; the cash flow counts that money when it is withdrawn.
+
+## Statement rows (decided 2026-12, #760)
+
+- Every movement of a company account has a row on that account when the money moves, including the cash a buy limit order sets aside and gets back (`STOCK_ORDER_RESERVE`, a money movement, never profit).
+- Rows filed on the wrong account before #732 stay as they are: which account really paid was never recorded, and balances were always right. The same goes for the base capital of banks placed before #760.
+- A statement filtered by tick still counts the running balance back from today, over the rows after the filter too.

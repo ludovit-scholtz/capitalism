@@ -111,6 +111,7 @@ public sealed partial class Mutation
         db.LimitOrders.Add(order);
         if (side == LimitOrderSide.Buy)
         {
+            StockLimitOrderMatchingService.RecordReserve(db, order, -order.ReservedCashRemaining, currentTick);
             // A transfer that read the balance before the reservation must not save over it.
             settlementAccount.ConcurrencyToken = Guid.NewGuid();
         }
@@ -169,7 +170,7 @@ public sealed partial class Mutation
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("Settlement account not found.").SetCode("BANK_ACCOUNT_NOT_FOUND").Build());
 
         var currentTick = await GetCurrentTickAsync(db);
-        StockLimitOrderMatchingService.CancelOrderAndRelease(order, settlementAccount, currentTick);
+        StockLimitOrderMatchingService.CancelOrderAndRelease(db, order, settlementAccount, currentTick);
         await SaveOrderChangeAsync(db);
 
         return await BuildLimitOrderResultAsync(db, order.Id);

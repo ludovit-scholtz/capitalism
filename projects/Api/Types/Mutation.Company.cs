@@ -338,6 +338,7 @@ public sealed partial class Mutation
             db.BankAccounts.Add(baseDeposit);
 
             baseCapitalFundingAccount.Balance -= baseCapital;
+            AddBaseCapitalRows(db, baseCapitalFundingAccount.Id, baseDeposit, building.Name, currentTick);
             building.TotalDeposits = baseCapital;
             building.BaseCapitalDeposited = true;
         }

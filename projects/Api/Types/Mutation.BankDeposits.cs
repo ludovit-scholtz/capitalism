@@ -176,21 +176,7 @@ public sealed partial class Mutation
 
         db.BankAccounts.Add(deposit);
 
-        // Ledger: the base capital leaves the funding account and arrives in the deposit account.
-        db.LedgerEntries.Add(new LedgerEntry
-        {
-            Id = Guid.NewGuid(),
-            CompanyId = bank.CompanyId,
-            BuildingId = bank.Id,
-            BankAccountId = fundingAccount.Id,
-            Category = LedgerCategory.DepositMade,
-            Description = $"Base capital deposit to activate {bank.Name}",
-            Amount = -baseCapitalRequired,
-            RecordedAtTick = currentTick,
-            RecordedAtUtc = DateTime.UtcNow,
-        });
-        db.LedgerEntries.Add(DepositAccountRow(
-            deposit, baseCapitalRequired, currentTick, $"Base capital of {bank.Name}"));
+        AddBaseCapitalRows(db, fundingAccount.Id, deposit, bank.Name, currentTick);
 
         await db.SaveChangesAsync();
 
@@ -198,6 +184,24 @@ public sealed partial class Mutation
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>The base capital leaves the funding account and arrives in the bank's capital account.</summary>
+    private static void AddBaseCapitalRows(AppDbContext db, Guid fundingAccountId, BankAccount deposit, string bankName, long tick)
+    {
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = deposit.CompanyId!.Value,
+            BuildingId = deposit.BankBuildingId,
+            BankAccountId = fundingAccountId,
+            Category = LedgerCategory.DepositMade,
+            Description = $"Base capital deposit to activate {bankName}",
+            Amount = -deposit.Balance,
+            RecordedAtTick = tick,
+            RecordedAtUtc = DateTime.UtcNow,
+        });
+        db.LedgerEntries.Add(DepositAccountRow(deposit, deposit.Balance, tick, $"Base capital of {bankName}"));
+    }
 
     /// <summary>
     /// The deposit account's side of a move between the owner's own accounts. It carries no building,
