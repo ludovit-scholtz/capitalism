@@ -29,4 +29,5 @@ test('offers bank deposits to companies only', async ({ page }) => {
   await expect(page.getByText('Bank deposits are for companies.')).toBeVisible()
   await expect(page.locator('.bank-card').first()).toBeVisible()
   await expect(page.locator('.bank-deposit-btn')).toHaveCount(0)
+  await expect(page.locator('.bank-card').getByRole('link', { name: 'Login' })).toHaveCount(0)
 })

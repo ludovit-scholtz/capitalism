@@ -113,6 +113,7 @@
                   v-for="bank in filteredAndSortedBanks"
                   :key="bank.bankBuildingId"
                   :bank="bank"
+                  :is-authenticated="auth.isAuthenticated"
                   :can-deposit="auth.isAuthenticated && isCompanyAccountActive"
                   @navigate-to-bank="navigateToBank"
                   @open-deposit-modal="openDepositModal"
