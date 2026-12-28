@@ -116,11 +116,9 @@ public sealed partial class Query
             .ToListAsync();
 
         // Primary currency: prefer the filtered account's currency, then first building city, then EUR.
+        var buildingCurrencies = company.Buildings.Select(b => b.City?.CurrencyCode ?? "EUR").Distinct().ToList();
         var primaryCurrencyCode = filterCurrencyCode
-            ?? company.Buildings
-                .Select(b => b.City?.CurrencyCode)
-                .FirstOrDefault(c => !string.IsNullOrEmpty(c))
-            ?? "EUR";
+            ?? (buildingCurrencies.Count == 1 ? buildingCurrencies[0] : "EUR");
 
         // Across all accounts, amounts are converted: currencies are never added up one to one.
         var rates = await CompanyMoney.LoadRatesAsync(db);

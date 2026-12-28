@@ -169,7 +169,12 @@ public sealed partial class Query
                 group.Key,
                 currentGameYear,
                 gameState?.TaxRate ?? 0m,
-                group.ToList()))
+                // A row that names neither an account nor a building is already in the ledger's currency.
+                group.Select(item => item with
+                {
+                    Total = CompanyMoney.FromUsd(
+                        CompanyMoney.ToUsd(item.Total, item.CurrencyCode ?? primaryCurrencyCode, rates), primaryCurrencyCode, rates),
+                }).ToList()))
             .ToDictionary(item => item.GameYear);
 
         if (includeHistory && !history.ContainsKey(currentGameYear))
@@ -177,10 +182,11 @@ public sealed partial class Query
             history[currentGameYear] = BuildCompanyLedgerHistoryYear(currentGameYear, currentGameYear, gameState?.TaxRate ?? 0m, []);
         }
 
-        if (includeHistory)
+        // The running year's row in the history shows the same figures.
+        if (isCurrentYear && history.TryGetValue(currentGameYear, out var runningYear))
         {
-            await ConvertHistoryTaxAsync(
-                db, companyId, history, currentGameYear, gameState?.TaxRate ?? 0m, primaryCurrencyCode, rates);
+            runningYear.TaxableIncome = taxableIncome;
+            runningYear.EstimatedIncomeTax = estimatedIncomeTax;
         }
 
         var incomeTaxDueAtTick = GameTime.GetIncomeTaxDueTickForGameYear(selectedGameYear);

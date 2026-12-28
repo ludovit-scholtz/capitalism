@@ -12,7 +12,7 @@ public static class CompanyMoney
 {
     public const string Usd = "USD";
 
-    private const int Decimals = 4;
+    private const int Decimals = 2; // what an account balance keeps
 
     public static Task<Dictionary<string, decimal>> LoadRatesAsync(AppDbContext db)
         => FxRateHelper.BuildEurRatesLookupAsync(db, ["EUR", "CZK", "PLN", "USD", "GBP", "CNY", "INR"]);
@@ -25,8 +25,8 @@ public static class CompanyMoney
 
     /// <summary>
     /// Copies of the ledger rows with their amounts in USD. A row is in the currency of its account, or of its building's
-    /// city when it names no account, or else of the company (the one currency of its buildings, else that of the account
-    /// holding the most, else EUR).
+    /// city when it names no account, or else of the company (the one currency of its buildings, else that of its oldest
+    /// account holding money, else EUR). Every company gets an empty account, so an empty one says nothing.
     /// </summary>
     public static async Task<List<LedgerEntry>> InUsdAsync(
         AppDbContext db,
@@ -51,18 +51,21 @@ public static class CompanyMoney
             .ToListAsync();
         var ofAccounts = await db.BankAccounts.AsNoTracking()
             .Where(account => account.CompanyId != null && companyIds.Contains(account.CompanyId.Value) && account.ClosedAtUtc == null)
-            .Select(account => new { CompanyId = account.CompanyId!.Value, account.CurrencyCode, account.Balance })
+            .Select(account => new { CompanyId = account.CompanyId!.Value, account.CurrencyCode, account.Balance, account.CreatedAtUtc })
             .ToListAsync();
+        var buildingsByCompany = ofBuildings.ToLookup(x => x.CompanyId, x => x.CurrencyCode);
+        var accountsByCompany = ofAccounts.ToLookup(x => x.CompanyId);
         var companyCurrencies = companyIds.ToDictionary(id => id, id =>
         {
-            var buildings = ofBuildings.Where(x => x.CompanyId == id).Select(x => x.CurrencyCode).Distinct().ToList();
+            var buildings = buildingsByCompany[id].Distinct().ToList();
             if (buildings.Count == 1)
             {
                 return buildings[0];
             }
 
-            return ofAccounts.Where(x => x.CompanyId == id)
-                .OrderByDescending(x => ToUsd(x.Balance, x.CurrencyCode, rates))
+            return accountsByCompany[id]
+                .Where(x => x.Balance != 0m)
+                .OrderBy(x => x.CreatedAtUtc)
                 .Select(x => x.CurrencyCode)
                 .FirstOrDefault() ?? "EUR";
         });

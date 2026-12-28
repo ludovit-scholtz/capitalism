@@ -141,6 +141,47 @@ public sealed partial class EconomyInvariantTests
         Assert.InRange(released.Sum(row => row.Amount), fromEur, fromEur + fromCzk + 0.01m);
     }
 
+    /// <summary>The ledger history converts each year's figures, grouped by the currency of the account.</summary>
+    [Fact]
+    public async Task LedgerHistory_ConvertsEveryYearByCurrency()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 960);
+        var player = world.Players[1];
+        var (eur, czk) = await HoldAsync(factory, player.CompanyId, 0m, 0m);
+        Dictionary<string, decimal> rates;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.GameStates.SingleAsync()).CurrentTick = GameConstants.TicksPerYear + 5;
+            foreach (var (account, amount) in new[] { (eur, 1_000m), (czk, 25_000m) })
+            {
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(), CompanyId = player.CompanyId, BankAccountId = account, Category = LedgerCategory.Revenue,
+                    Description = "Sales", Amount = amount, RecordedAtTick = 10, RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
+
+            await db.SaveChangesAsync();
+            rates = await CompanyMoney.LoadRatesAsync(db);
+        }
+
+        var ledger = await RunAsync(client, player.Token,
+            "query($id: UUID!) { companyLedger(companyId: $id) { primaryCurrencyCode history { gameYear totalRevenue taxableIncome } } }",
+            new { id = player.CompanyId });
+
+        var summary = ledger.GetProperty("companyLedger");
+        var shownIn = summary.GetProperty("primaryCurrencyCode").GetString()!;
+        var expected = CompanyMoney.FromUsd(CompanyMoney.ToUsd(1_000m, "EUR", rates), shownIn, rates)
+            + CompanyMoney.FromUsd(CompanyMoney.ToUsd(25_000m, "CZK", rates), shownIn, rates);
+        var past = summary.GetProperty("history").EnumerateArray()
+            .Single(year => year.GetProperty("totalRevenue").GetDecimal() > 0m);
+        Assert.InRange(past.GetProperty("totalRevenue").GetDecimal(), expected - 0.02m, expected + 0.02m);
+        Assert.InRange(past.GetProperty("taxableIncome").GetDecimal(), expected - 0.02m, expected + 0.02m);
+    }
+
     /// <summary>Leaves the company with just a EUR and a CZK account.</summary>
     private static async Task<(Guid Eur, Guid Czk)> HoldAsync(
         ApiWebApplicationFactory factory, Guid companyId, decimal eurBalance, decimal czkBalance)

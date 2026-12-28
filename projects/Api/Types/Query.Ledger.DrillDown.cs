@@ -48,6 +48,7 @@ public sealed partial class Query
             .Take(200)
             .Include(e => e.Building).ThenInclude(b => b!.City)
             .Include(e => e.ProductType)
+            .Include(e => e.BankAccount)
             .Include(e => e.ResourceType)
             .ToListAsync();
 
@@ -82,7 +83,7 @@ public sealed partial class Query
             ProductName = e.ProductType?.Name,
             ResourceTypeId = e.ResourceTypeId,
             ResourceName = e.ResourceType?.Name,
-            CurrencyCode = e.Building?.City?.CurrencyCode ?? "EUR",
+            CurrencyCode = e.BankAccount?.CurrencyCode ?? e.Building?.City?.CurrencyCode ?? "EUR",
             EventTag = ResolveLedgerEventTag(e, relevantEvents, cycle),
             EventDescription = ResolveLedgerEventDescription(e, relevantEvents, cycle),
         }).ToList();
