@@ -10,6 +10,9 @@ namespace Api.Types;
 
 public sealed partial class Mutation
 {
+    /// <summary>How the statement rows of a dividend reserve start; a rejected vote releases exactly those.</summary>
+    internal const string DividendReserveDescription = "Reserved dividend payout proposal";
+
     [Authorize]
     public async Task<DividendProposalResult> ProposeDividend(
         ProposeDividendInput input,
@@ -157,7 +160,7 @@ public sealed partial class Mutation
                 db,
                 company,
                 LedgerCategory.Dividend,
-                $"Reserved dividend payout proposal ({dividendPerShare:0.####} per share) for shareholder vote.",
+                $"{DividendReserveDescription} ({dividendPerShare:0.####} per share) for shareholder vote.",
                 -amount,
                 currentTick,
                 reservedFrom.Id);

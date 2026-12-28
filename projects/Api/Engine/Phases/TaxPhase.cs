@@ -23,22 +23,20 @@ public sealed class TaxPhase : ITickPhase
         var startTick = GameTime.GetStartTickForGameYear(settledGameYear);
         var endTick = GameTime.GetEndTickForGameYear(settledGameYear);
 
-        var yearlyEntriesByCompany = context.Db.LedgerEntries
+        var yearlyEntries = context.Db.LedgerEntries
             .Where(entry => entry.RecordedAtTick >= startTick
                 && entry.RecordedAtTick <= endTick
                 && entry.Category != LedgerCategory.Tax)
-            .ToList()
-            .GroupBy(entry => entry.CompanyId)
-            .ToDictionary(group => group.Key, group => group.ToList());
+            .ToList();
 
         var rates = await CompanyMoney.LoadRatesAsync(context.Db);
+        var yearlyUsdByCompany = (await CompanyMoney.InUsdAsync(context.Db, yearlyEntries, rates))
+            .ToLookup(entry => entry.CompanyId);
 
         foreach (var company in context.CompaniesById.Values)
         {
-            var yearlyEntries = yearlyEntriesByCompany.GetValueOrDefault(company.Id, []);
             // Income and the tax on it are in USD; each account pays its part in its own currency.
-            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(
-                await CompanyMoney.InUsdAsync(context.Db, yearlyEntries, rates));
+            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(yearlyUsdByCompany[company.Id]);
             var incomeTaxDue = GameTime.ComputeEstimatedIncomeTax(taxableIncome, gs.TaxRate);
             if (incomeTaxDue <= 0m)
             {

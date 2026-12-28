@@ -157,12 +157,10 @@ public sealed partial class Query
 
         // Totalled in USD like the charge itself, then shown in the ledger's currency.
         var rates = await CompanyMoney.LoadRatesAsync(db);
-        var taxableIncomeUsd = LedgerCalculator.ComputeTaxableIncome(await CompanyMoney.InUsdAsync(db, entries, rates));
-        var taxableIncome = CompanyMoney.FromUsd(taxableIncomeUsd, primaryCurrencyCode, rates);
-        var estimatedIncomeTax = isCurrentYear
-            ? CompanyMoney.FromUsd(
-                GameTime.ComputeEstimatedIncomeTax(taxableIncomeUsd, gameState?.TaxRate ?? 0m), primaryCurrencyCode, rates)
-            : totalTaxPaid;
+        var tax = await ComputeLedgerTaxAsync(db, entries, gameState?.TaxRate ?? 0m, primaryCurrencyCode, rates);
+        totalTaxPaid = tax.Paid;
+        var taxableIncome = tax.TaxableIncome;
+        var estimatedIncomeTax = isCurrentYear ? tax.Estimate : totalTaxPaid;
 
         // Build history from the lightweight projection — no in-memory entity hydration needed.
         var history = historyAggregates
@@ -179,11 +177,10 @@ public sealed partial class Query
             history[currentGameYear] = BuildCompanyLedgerHistoryYear(currentGameYear, currentGameYear, gameState?.TaxRate ?? 0m, []);
         }
 
-        // The running year's row in the history shows the same figures.
-        if (isCurrentYear && history.TryGetValue(currentGameYear, out var runningYear))
+        if (includeHistory)
         {
-            runningYear.TaxableIncome = taxableIncome;
-            runningYear.EstimatedIncomeTax = estimatedIncomeTax;
+            await ConvertHistoryTaxAsync(
+                db, companyId, history, currentGameYear, gameState?.TaxRate ?? 0m, primaryCurrencyCode, rates);
         }
 
         var incomeTaxDueAtTick = GameTime.GetIncomeTaxDueTickForGameYear(selectedGameYear);

@@ -24,18 +24,18 @@ public sealed class DividendPhase : ITickPhase
         var startTick = GameTime.GetStartTickForGameYear(settledGameYear);
         var endTick = GameTime.GetEndTickForGameYear(settledGameYear);
 
-        var yearlyEntriesByCompany = context.Db.LedgerEntries
+        var yearlyEntries = context.Db.LedgerEntries
             .Where(entry => entry.RecordedAtTick >= startTick
                 && entry.RecordedAtTick <= endTick
                 && entry.Category != LedgerCategory.Dividend)
-            .ToList()
-            .GroupBy(entry => entry.CompanyId)
-            .ToDictionary(group => group.Key, group => group.ToList());
+            .ToList();
 
         var shareholdings = context.Db.Shareholdings.ToList();
         var playersById = context.Db.Players.ToDictionary(player => player.Id);
         var companiesById = context.CompaniesById;
         var rates = await CompanyMoney.LoadRatesAsync(context.Db);
+        var yearlyUsdByCompany = (await CompanyMoney.InUsdAsync(context.Db, yearlyEntries, rates))
+            .ToLookup(entry => entry.CompanyId);
 
         foreach (var company in companiesById.Values)
         {
@@ -44,10 +44,8 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            var yearlyEntries = yearlyEntriesByCompany.GetValueOrDefault(company.Id, []);
             // Dividends are declared and reach people in USD; company accounts pay and receive in their own currency.
-            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(
-                await CompanyMoney.InUsdAsync(context.Db, yearlyEntries, rates));
+            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(yearlyUsdByCompany[company.Id]);
             if (taxableIncome <= 0m)
             {
                 continue;

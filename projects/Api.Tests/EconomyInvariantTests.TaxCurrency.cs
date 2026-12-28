@@ -97,6 +97,50 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(900_000m, (await BalancesAsync(factory, eur, czk)).Eur);
     }
 
+    /// <summary>What a reserve took from an account closed during the vote comes back to an open one, converted.</summary>
+    [Fact]
+    public async Task ARejectedDividend_ReturnsWhatAClosedAccountGave()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 959);
+        var player = world.Players[1];
+        var (eur, czk) = await HoldAsync(factory, player.CompanyId, 900_000m, 3_000_000m);
+        decimal shares;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            shares = (await db.Companies.SingleAsync(c => c.Id == player.CompanyId)).TotalSharesIssued;
+        }
+
+        await RunAsync(client, player.Token,
+            "mutation($input: ProposeDividendInput!) { proposeDividend(input: $input) { id } }",
+            new { input = new { stockSymbol = StockSymbolCodec.FromCompanyId(player.CompanyId), dividendPerShare = 1_000_000m / shares } });
+
+        var before = await BalancesAsync(factory, eur, czk);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.BankAccounts.SingleAsync(a => a.Id == eur)).ClosedAtUtc = DateTime.UtcNow;
+            var proposal = await db.DividendProposals.SingleAsync(p => p.CompanyId == player.CompanyId);
+            (await db.GameStates.SingleAsync()).CurrentTick = proposal.VotingCloseTick;
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var verify = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var rates = await CompanyMoney.LoadRatesAsync(verify);
+        var released = await verify.LedgerEntries.AsNoTracking()
+            .Where(e => e.CompanyId == player.CompanyId && e.Category == LedgerCategory.Dividend && e.Amount > 0m)
+            .ToListAsync();
+        Assert.All(released, row => Assert.Equal(czk, row.BankAccountId));
+        var fromEur = CompanyMoney.FromUsd(CompanyMoney.ToUsd(900_000m, "EUR", rates), "CZK", rates);
+        var fromCzk = 3_000_000m - before.Czk; // a little of it may be the tick's running costs
+        Assert.InRange(released.Sum(row => row.Amount), fromEur, fromEur + fromCzk + 0.01m);
+    }
+
     /// <summary>Leaves the company with just a EUR and a CZK account.</summary>
     private static async Task<(Guid Eur, Guid Czk)> HoldAsync(
         ApiWebApplicationFactory factory, Guid companyId, decimal eurBalance, decimal czkBalance)

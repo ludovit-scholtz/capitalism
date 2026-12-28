@@ -1,4 +1,5 @@
 using Api.Data.Entities;
+using Api.Types;
 using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 
@@ -102,24 +103,41 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                 && entry.Category == LedgerCategory.Dividend
                 && entry.RecordedAtTick == proposal.ProposedAtTick
                 && entry.Amount < 0m
-                && entry.BankAccountId != null)
+                // Not the year-end payout, which can be filed at the same tick.
+                && entry.Description.StartsWith(Mutation.DividendReserveDescription))
             .ToListAsync();
-        var open = proposal.Company.BankAccounts.Where(account => account.ClosedAtUtc is null).ToDictionary(account => account.Id);
+        var accounts = proposal.Company.BankAccounts.ToDictionary(account => account.Id);
 
         var releases = new List<(Guid? AccountId, decimal Amount)>();
-        foreach (var row in reserved.Where(row => open.ContainsKey(row.BankAccountId!.Value)))
+        var closedUsd = 0m;
+        foreach (var row in reserved)
         {
-            var account = open[row.BankAccountId!.Value];
+            if (row.BankAccountId is not { } accountId || !accounts.TryGetValue(accountId, out var account))
+            {
+                continue;
+            }
+
+            if (account.ClosedAtUtc is not null)
+            {
+                closedUsd += CompanyMoney.ToUsd(-row.Amount, account.CurrencyCode, rates);
+                continue;
+            }
+
             account.Balance -= row.Amount;
             account.ConcurrencyToken = Guid.NewGuid();
             releases.Add((account.Id, -row.Amount));
         }
 
-        // A reserve that cannot be traced to an open account goes to the main one.
+        if (closedUsd > 0m && CompanyMoney.CreditUsd(proposal.Company.BankAccounts, closedUsd, rates) is { } moved)
+        {
+            releases.Add((moved.Account.Id, moved.Amount));
+        }
+
+        // A vote opened before reserves named their account took the figure as it stood, so it comes back that way.
         if (releases.Count == 0)
         {
-            var credited = CompanyMoney.CreditUsd(proposal.Company.BankAccounts, proposal.TotalPayout, rates);
-            releases.Add((credited?.Account.Id, credited?.Amount ?? proposal.TotalPayout));
+            CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo);
+            releases.Add((releasedTo?.Id, proposal.TotalPayout));
         }
 
         foreach (var (accountId, amount) in releases)

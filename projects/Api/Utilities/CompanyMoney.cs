@@ -79,6 +79,7 @@ public static class CompanyMoney
                 Id = entry.Id,
                 CompanyId = entry.CompanyId,
                 Category = entry.Category,
+                RecordedAtTick = entry.RecordedAtTick,
                 Amount = ToUsd(entry.Amount, currency, rates),
             };
         }).ToList();
