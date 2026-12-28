@@ -23,68 +23,61 @@ public static class CompanyMoney
     public static decimal FromUsd(decimal amount, string currencyCode, IReadOnlyDictionary<string, decimal> rates)
         => decimal.Round(FxRateHelper.ConvertAmount(amount, Usd, currencyCode, rates), Decimals, MidpointRounding.AwayFromZero);
 
+    /// <summary>The currency of a company as a whole: that of its buildings' city, EUR when they differ.</summary>
+    public static string CompanyCurrency(IEnumerable<string> buildingCurrencies)
+    {
+        var distinct = buildingCurrencies.Distinct().Take(2).ToList();
+        return distinct.Count == 1 ? distinct[0] : "EUR";
+    }
+
     /// <summary>
-    /// Copies of the ledger rows with their amounts in USD. A row is in the currency of its account, or of its building's
-    /// city when it names no account, or else of the company (the one currency of its buildings, else that of its oldest
-    /// account holding money, else EUR). Every company gets an empty account, so an empty one says nothing.
+    /// The currency of each ledger row, by row id: that of its account, or of its building's city when it names no account,
+    /// or else of the company.
     /// </summary>
-    public static async Task<List<LedgerEntry>> InUsdAsync(
+    public static async Task<Dictionary<Guid, string>> RowCurrenciesAsync(
         AppDbContext db,
-        IReadOnlyCollection<LedgerEntry> entries,
-        IReadOnlyDictionary<string, decimal> rates)
+        IReadOnlyCollection<LedgerEntry> entries)
     {
         var accountIds = entries.Where(e => e.BankAccountId.HasValue).Select(e => e.BankAccountId!.Value).Distinct().ToList();
         var accountCurrencies = await db.BankAccounts.AsNoTracking()
             .Where(account => accountIds.Contains(account.Id))
             .ToDictionaryAsync(account => account.Id, account => account.CurrencyCode);
-        var buildingIds = entries.Where(e => e.BankAccountId is null && e.BuildingId.HasValue)
-            .Select(e => e.BuildingId!.Value).Distinct().ToList();
-        var buildingCurrencies = await db.Buildings.AsNoTracking()
-            .Where(building => buildingIds.Contains(building.Id))
-            .Select(building => new { building.Id, building.City.CurrencyCode })
-            .ToDictionaryAsync(building => building.Id, building => building.CurrencyCode);
-
         var companyIds = entries.Select(e => e.CompanyId).Distinct().ToList();
-        var ofBuildings = await db.Buildings.AsNoTracking()
+        var buildings = await db.Buildings.AsNoTracking()
             .Where(building => companyIds.Contains(building.CompanyId))
-            .Select(building => new { building.CompanyId, building.City.CurrencyCode })
+            .Select(building => new { building.Id, building.CompanyId, building.City.CurrencyCode })
             .ToListAsync();
-        var ofAccounts = await db.BankAccounts.AsNoTracking()
-            .Where(account => account.CompanyId != null && companyIds.Contains(account.CompanyId.Value) && account.ClosedAtUtc == null)
-            .Select(account => new { CompanyId = account.CompanyId!.Value, account.CurrencyCode, account.Balance, account.CreatedAtUtc })
-            .ToListAsync();
-        var buildingsByCompany = ofBuildings.ToLookup(x => x.CompanyId, x => x.CurrencyCode);
-        var accountsByCompany = ofAccounts.ToLookup(x => x.CompanyId);
-        var companyCurrencies = companyIds.ToDictionary(id => id, id =>
-        {
-            var buildings = buildingsByCompany[id].Distinct().ToList();
-            if (buildings.Count == 1)
-            {
-                return buildings[0];
-            }
+        var buildingCurrencies = buildings.ToDictionary(building => building.Id, building => building.CurrencyCode);
+        var byCompany = buildings.ToLookup(building => building.CompanyId, building => building.CurrencyCode);
 
-            return accountsByCompany[id]
-                .Where(x => x.Balance != 0m)
-                .OrderBy(x => x.CreatedAtUtc)
-                .Select(x => x.CurrencyCode)
-                .FirstOrDefault() ?? "EUR";
-        });
-
-        return entries.Select(entry =>
-        {
-            var currency = entry.BankAccountId is { } accountId && accountCurrencies.TryGetValue(accountId, out var ofAccount)
+        return entries.ToDictionary(entry => entry.Id, entry =>
+            entry.BankAccountId is { } accountId && accountCurrencies.TryGetValue(accountId, out var ofAccount)
                 ? ofAccount
                 : entry.BuildingId is { } buildingId && buildingCurrencies.TryGetValue(buildingId, out var ofBuilding)
                     ? ofBuilding
-                    : companyCurrencies[entry.CompanyId];
-            return new LedgerEntry
-            {
-                Id = entry.Id,
-                CompanyId = entry.CompanyId,
-                Category = entry.Category,
-                RecordedAtTick = entry.RecordedAtTick,
-                Amount = ToUsd(entry.Amount, currency, rates),
-            };
+                    : CompanyCurrency(byCompany[entry.CompanyId]));
+    }
+
+    /// <summary>An amount in another currency at the exchange rate; unchanged when it is already in it.</summary>
+    public static decimal Convert(decimal amount, string from, string to, IReadOnlyDictionary<string, decimal> rates)
+        => string.Equals(from, to, StringComparison.OrdinalIgnoreCase)
+            ? amount
+            : decimal.Round(FxRateHelper.ConvertAmount(amount, from, to, rates), 4, MidpointRounding.AwayFromZero);
+
+    /// <summary>Copies of the ledger rows with their amounts in USD.</summary>
+    public static async Task<List<LedgerEntry>> InUsdAsync(
+        AppDbContext db,
+        IReadOnlyCollection<LedgerEntry> entries,
+        IReadOnlyDictionary<string, decimal> rates)
+    {
+        var currencies = await RowCurrenciesAsync(db, entries);
+        return entries.Select(entry => new LedgerEntry
+        {
+            Id = entry.Id,
+            CompanyId = entry.CompanyId,
+            Category = entry.Category,
+            RecordedAtTick = entry.RecordedAtTick,
+            Amount = ToUsd(entry.Amount, currencies[entry.Id], rates),
         }).ToList();
     }
 
@@ -110,8 +103,15 @@ public static class CompanyMoney
     {
         var paid = new List<(BankAccount, decimal)>();
         var remaining = amountUsd;
+        var rounding = 0m;
         foreach (var account in PayingAccounts(accounts, rates).ToList())
         {
+            // What rounding the last account's amount left over is not taken from the next one.
+            if (remaining <= rounding)
+            {
+                break;
+            }
+
             var amount = Math.Min(account.Balance, FromUsd(remaining, account.CurrencyCode, rates));
             if (amount <= 0m)
             {
@@ -121,6 +121,7 @@ public static class CompanyMoney
             account.Balance -= amount;
             account.ConcurrencyToken = Guid.NewGuid();
             remaining -= ToUsd(amount, account.CurrencyCode, rates);
+            rounding = ToUsd(0.005m, account.CurrencyCode, rates);
             paid.Add((account, amount));
         }
 

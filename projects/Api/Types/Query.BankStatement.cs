@@ -116,18 +116,17 @@ public sealed partial class Query
             .ToListAsync();
 
         // Primary currency: prefer the filtered account's currency, then first building city, then EUR.
-        var buildingCurrencies = company.Buildings.Select(b => b.City?.CurrencyCode ?? "EUR").Distinct().ToList();
         var primaryCurrencyCode = filterCurrencyCode
-            ?? (buildingCurrencies.Count == 1 ? buildingCurrencies[0] : "EUR");
+            ?? CompanyMoney.CompanyCurrency(company.Buildings.Select(b => b.City?.CurrencyCode ?? "EUR"));
 
         // Across all accounts, amounts are converted: currencies are never added up one to one.
         var rates = await CompanyMoney.LoadRatesAsync(db);
         if (selectedAccount is null)
         {
-            var inUsd = await CompanyMoney.InUsdAsync(db, allEntries, rates);
-            for (var index = 0; index < allEntries.Count; index++)
+            var currencies = await CompanyMoney.RowCurrenciesAsync(db, allEntries);
+            foreach (var entry in allEntries)
             {
-                allEntries[index].Amount = CompanyMoney.FromUsd(inUsd[index].Amount, primaryCurrencyCode, rates);
+                entry.Amount = CompanyMoney.Convert(entry.Amount, currencies[entry.Id], primaryCurrencyCode, rates);
             }
         }
 

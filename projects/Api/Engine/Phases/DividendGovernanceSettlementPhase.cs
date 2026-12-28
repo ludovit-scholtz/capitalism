@@ -208,6 +208,12 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
     {
         proposal.Status = DividendProposalStatus.Settled;
 
+        var reservedByAccount = await context.Db.LedgerEntries.AnyAsync(entry => entry.CompanyId == proposal.CompanyId
+            && entry.Category == LedgerCategory.Dividend
+            && entry.RecordedAtTick == proposal.ProposedAtTick
+            && entry.BankAccountId != null
+            && entry.Description.StartsWith(Mutation.DividendReserveDescription));
+
         var holdings = allShareholdings
             .Where(holding => holding.CompanyId == proposal.CompanyId && holding.ShareCount > 0m)
             .ToList();
@@ -247,7 +253,13 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             }
             else if (holding.OwnerCompanyId is Guid ownerCompanyId && ownerCompaniesById.TryGetValue(ownerCompanyId, out var ownerCompany))
             {
-                if (CompanyMoney.CreditUsd(ownerCompany.BankAccounts, payout, rates) is not { } credited)
+                // A vote opened before reserves named their account set aside the plain figure, so that is what is paid.
+                var payoutCredit = reservedByAccount
+                    ? CompanyMoney.CreditUsd(ownerCompany.BankAccounts, payout, rates)
+                    : CompanyBankingService.TryCredit(ownerCompany.BankAccounts, payout, null, out var unconverted)
+                        ? (unconverted!, payout)
+                        : null;
+                if (payoutCredit is not { } credited)
                 {
                     continue;
                 }

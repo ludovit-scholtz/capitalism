@@ -80,6 +80,22 @@ public sealed partial class Query
             ? await HistoryAggregateQuery(db.LedgerEntries.AsNoTracking(), companyId).ToListAsync()
             : [];
 
+        // Determine the primary currency and whether multiple currencies are present.
+        var buildingCurrencies = company.Buildings
+            .Select(b => b.City?.CurrencyCode ?? "EUR")
+            .Distinct()
+            .ToList();
+        var primaryCurrencyCode = CompanyMoney.CompanyCurrency(buildingCurrencies);
+
+        // Every total is shown in that currency, converted row by row; the per-building figures keep their own.
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        var recordedAmounts = entries.ToDictionary(e => e.Id, e => e.Amount);
+        var rowCurrencies = await CompanyMoney.RowCurrenciesAsync(db, entries);
+        foreach (var entry in entries)
+        {
+            entry.Amount = CompanyMoney.Convert(entry.Amount, rowCurrencies[entry.Id], primaryCurrencyCode, rates);
+        }
+
         var totalRevenue = LedgerCalculator.GetTotalRevenue(entries);
         var totalGovernmentContractRevenue = entries
             .Where(entry => entry.Category == LedgerCategory.GovernmentContractRevenue && entry.Amount > 0m)
@@ -142,25 +158,16 @@ public sealed partial class Query
                     BuildingName = b?.Name ?? string.Empty,
                     BuildingType = b?.Type ?? string.Empty,
                     CurrencyCode = b?.City?.CurrencyCode ?? "EUR",
-                    Revenue = g.Where(e => e.Amount > 0).Sum(e => e.Amount),
-                    Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(e => e.Amount)),
+                    Revenue = g.Where(e => e.Amount > 0).Sum(e => recordedAmounts[e.Id]),
+                    Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(e => recordedAmounts[e.Id])),
                 };
             })
             .ToList();
 
-        // Determine the primary currency and whether multiple currencies are present.
-        var buildingCurrencies = company.Buildings
-            .Select(b => b.City?.CurrencyCode ?? "EUR")
-            .Distinct()
-            .ToList();
-        var primaryCurrencyCode = buildingCurrencies.Count == 1 ? buildingCurrencies[0] : "EUR";
-
-        // Totalled in USD like the charge itself, then shown in the ledger's currency.
-        var rates = await CompanyMoney.LoadRatesAsync(db);
-        var tax = await ComputeLedgerTaxAsync(db, entries, gameState?.TaxRate ?? 0m, primaryCurrencyCode, rates);
-        totalTaxPaid = tax.Paid;
-        var taxableIncome = tax.TaxableIncome;
-        var estimatedIncomeTax = isCurrentYear ? tax.Estimate : totalTaxPaid;
+        var taxableIncome = LedgerCalculator.ComputeTaxableIncome(entries);
+        var estimatedIncomeTax = isCurrentYear
+            ? GameTime.ComputeEstimatedIncomeTax(taxableIncome, gameState?.TaxRate ?? 0m)
+            : totalTaxPaid;
 
         // Build history from the lightweight projection — no in-memory entity hydration needed.
         var history = historyAggregates
@@ -172,8 +179,7 @@ public sealed partial class Query
                 // A row that names neither an account nor a building is already in the ledger's currency.
                 group.Select(item => item with
                 {
-                    Total = CompanyMoney.FromUsd(
-                        CompanyMoney.ToUsd(item.Total, item.CurrencyCode ?? primaryCurrencyCode, rates), primaryCurrencyCode, rates),
+                    Total = CompanyMoney.Convert(item.Total, item.CurrencyCode ?? primaryCurrencyCode, primaryCurrencyCode, rates),
                 }).ToList()))
             .ToDictionary(item => item.GameYear);
 
