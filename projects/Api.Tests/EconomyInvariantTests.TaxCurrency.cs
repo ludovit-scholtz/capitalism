@@ -141,6 +141,42 @@ public sealed partial class EconomyInvariantTests
         Assert.InRange(released.Sum(row => row.Amount), fromEur, fromEur + fromCzk + 0.01m);
     }
 
+    /// <summary>A vote opened before reserves were converted gives back the plain figure it took.</summary>
+    [Fact]
+    public async Task ARejectedOlderVote_ReturnsThePlainFigure()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 961);
+        var company = world.Players[1].CompanyId;
+        var (eur, czk) = await HoldAsync(factory, company, 100m, 5_000_000m);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tick = (await db.GameStates.SingleAsync()).CurrentTick;
+            db.DividendProposals.Add(new DividendProposal
+            {
+                Id = Guid.NewGuid(), CompanyId = company, StockSymbol = StockSymbolCodec.FromCompanyId(company),
+                DividendPerShare = 1m, TotalPayout = 1_000_000m, Status = DividendProposalStatus.Voting,
+                ProposedAtTick = tick, VotingOpenTick = tick, VotingCloseTick = tick,
+            });
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(), CompanyId = company, BankAccountId = eur, Category = LedgerCategory.Dividend,
+                Description = "Reserved dividend payout proposal (1 per share) for shareholder vote.",
+                Amount = -1_000_000m, RecordedAtTick = tick, RecordedAtUtc = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var released = await verifyScope.ServiceProvider.GetRequiredService<AppDbContext>().LedgerEntries.AsNoTracking()
+            .SingleAsync(e => e.CompanyId == company && e.Category == LedgerCategory.Dividend && e.Amount > 0m);
+        Assert.Equal(1_000_000m, released.Amount); // not converted
+    }
+
     /// <summary>The ledger history converts each year's figures, grouped by the currency of the account.</summary>
     [Fact]
     public async Task LedgerHistory_ConvertsEveryYearByCurrency()

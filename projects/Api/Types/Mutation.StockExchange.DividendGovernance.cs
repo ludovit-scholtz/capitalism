@@ -10,8 +10,11 @@ namespace Api.Types;
 
 public sealed partial class Mutation
 {
-    /// <summary>How the statement rows of a dividend reserve start; a rejected vote releases exactly those.</summary>
-    internal const string DividendReserveDescription = "Reserved dividend payout proposal";
+    /// <summary>
+    /// How the statement rows of a dividend reserve start; a rejected vote releases exactly those. A vote without such rows
+    /// was opened when reserves took the plain figure from whatever currency was there.
+    /// </summary>
+    internal const string DividendReserveDescription = "Reserved USD dividend payout";
 
     [Authorize]
     public async Task<DividendProposalResult> ProposeDividend(

@@ -143,8 +143,8 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             }
         }
 
-        // A vote opened before reserves named their account took the figure as it stood, so it comes back that way.
-        if (reserved.All(row => row.BankAccountId is null))
+        // A vote opened before reserves were converted took the figure as it stood, so it comes back that way.
+        if (reserved.Count == 0)
         {
             CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo);
             releases.Add((releasedTo?.Id, proposal.TotalPayout));
@@ -218,10 +218,9 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
     {
         proposal.Status = DividendProposalStatus.Settled;
 
-        var reservedByAccount = await context.Db.LedgerEntries.AnyAsync(entry => entry.CompanyId == proposal.CompanyId
+        var reservedInUsd = await context.Db.LedgerEntries.AnyAsync(entry => entry.CompanyId == proposal.CompanyId
             && entry.Category == LedgerCategory.Dividend
             && entry.RecordedAtTick == proposal.ProposedAtTick
-            && entry.BankAccountId != null
             && entry.Description.StartsWith(Mutation.DividendReserveDescription));
 
         var holdings = allShareholdings
@@ -263,8 +262,8 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             }
             else if (holding.OwnerCompanyId is Guid ownerCompanyId && ownerCompaniesById.TryGetValue(ownerCompanyId, out var ownerCompany))
             {
-                // A vote opened before reserves named their account set aside the plain figure, so that is what is paid.
-                var payoutCredit = reservedByAccount
+                // A vote opened before reserves were converted set aside the plain figure, so that is what is paid.
+                var payoutCredit = reservedInUsd
                     ? CompanyMoney.CreditUsd(ownerCompany.BankAccounts, payout, rates)
                     : CompanyBankingService.TryCredit(ownerCompany.BankAccounts, payout, null, out var unconverted)
                         ? (unconverted!, payout)
