@@ -86,7 +86,7 @@
   "projects/frontend/e2e/helpers/mock-api-game.ts": 543,
   "projects/frontend/e2e/helpers/mock-api.ts": 12287,
   "projects/frontend/src/components/admin/AdminDashboardContent.vue": 616,
-  "projects/frontend/src/components/bank/BankCustomerView.vue": 665,
+  "projects/frontend/src/components/bank/BankCustomerView.vue": 664,
   "projects/frontend/src/components/buildings/BuildingMarketContent.vue": 505,
   "projects/frontend/src/components/buildings/BuildingPowerPlantPanel.vue": 602,
   "projects/frontend/src/components/buildings/BuildingReadonlySidebar.vue": 1171,

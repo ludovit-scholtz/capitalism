@@ -245,7 +245,6 @@ async function submitBaseDeposit() {
 
 const activeCompany = computed(() => getActiveCompany(auth.player, userCompanies.value))
 const isCompanyAccountActive = computed(() => auth.player?.activeAccountType === 'COMPANY' && !!activeCompany.value)
-const isPersonalAccountActive = computed(() => auth.player?.activeAccountType === 'PERSON')
 
 async function saveDepositRate(newRate: number) {
   if (!bankBuildingId.value) return
@@ -340,7 +339,6 @@ async function saveDepositRate(newRate: number) {
           :is-authenticated="auth.isAuthenticated"
           :active-company="activeCompany"
           :is-company-account-active="isCompanyAccountActive"
-          :is-personal-account-active="isPersonalAccountActive"
           :my-operating-accounts-here="myOperatingAccountsHere"
           :my-loans-here="myLoansHere"
           :my-deposits-here="myDepositsHere"

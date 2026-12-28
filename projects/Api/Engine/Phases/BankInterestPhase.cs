@@ -11,7 +11,7 @@ namespace Api.Engine.Phases;
 /// For each active deposit in each bank building:
 ///   - Applies any pending deposit rate change when its effective tick is reached (uniform across all deposits)
 ///   - Calculates the per-tick interest: amount × (rate / 100) / TicksPerYear
-///   - Transfers interest from the bank company's cash to the depositor company's cash
+///   - Transfers interest from the bank company's cash to the depositor company's ordinary account; the deposit keeps the principal
 ///   - Writes ledger entries for both sides
 ///
 /// If a bank lacks sufficient cash to pay interest (illiquid), the central bank
@@ -129,9 +129,12 @@ public sealed class BankInterestPhase : ITickPhase
                 var paidFrom = CompanyBankingService.DebitByAccount(
                     bankAccounts, actualPaid, interestThisTick, deposit.CurrencyCode,
                     context.GetCompanyFundingAccount(bank.CompanyId, deposit.CurrencyCode)?.Id);
-                deposit.Balance += interestThisTick;
+
+                // Paid out, not added to the deposit: the deposit holds the principal the bank still owes, and the bank
+                // pays each interest once.
+                var receiving = await ReceivingAccountAsync(context, depositor.Id, deposit.CurrencyCode);
+                receiving.Balance += interestThisTick;
                 deposit.TotalInterestPaid += interestThisTick;
-                bank.TotalDeposits += interestThisTick; // interest is owed to the depositor, and withdrawn with the rest
 
                 if (shortfall > 0m)
                 {
@@ -174,7 +177,7 @@ public sealed class BankInterestPhase : ITickPhase
                     Id = Guid.NewGuid(),
                     CompanyId = depositor.Id,
                     BuildingId = bank.Id,
-                    BankAccountId = deposit.Id,
+                    BankAccountId = receiving.Id,
                     Category = LedgerCategory.DepositInterestReceived,
                     Description = $"Deposit interest from {bank.Name}",
                     Amount = interestThisTick,
@@ -272,5 +275,20 @@ public sealed class BankInterestPhase : ITickPhase
                 }
             }
         }
+    }
+
+    /// <summary>The depositor's ordinary account in the deposit's currency, which <see cref="DepositorAccountPhase"/> keeps open.</summary>
+    private static async Task<BankAccount> ReceivingAccountAsync(TickContext context, Guid companyId, string currencyCode)
+    {
+        var ordinary = CompanyBankingService.FindPreferredAccount(
+            context.GetCompanyBankAccounts(companyId).Where(account => !account.IsBankDeposit), currencyCode);
+        if (ordinary is not null)
+        {
+            return ordinary;
+        }
+
+        var opened = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, companyId, currencyCode);
+        context.BankAccountsById.TryAdd(opened.Id, opened);
+        return opened;
     }
 }

@@ -17,7 +17,7 @@
           </div>
         </div>
         <p class="rounded-2xl border border-divider bg-card-raised px-4 py-3 text-sm text-muted">
-          {{ personal ? t('bank.personalDepositHint') : t('bank.zeroBalanceFundingHint') }}
+          {{ t('bank.zeroBalanceFundingHint') }}
         </p>
         <div v-if="success" class="text-sm text-success">{{ t('bank.depositCreated') }}</div>
         <div v-if="error" class="rounded-lg bg-error/10 p-3 text-sm text-error">{{ error }}</div>
@@ -45,8 +45,6 @@ defineProps<{
   loading: boolean
   error: string | null
   success: boolean
-  /** A personal account cannot be funded, unlike a company one. */
-  personal: boolean
 }>()
 
 defineEmits<{
