@@ -27,6 +27,15 @@ public sealed partial class Mutation
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
 
+        if (input.Amount != Math.Round(input.Amount, 2))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The amount can have at most two decimals.")
+                    .SetCode("INVALID_AMOUNT")
+                    .Build());
+        }
+
         if (input.Amount <= 0m)
         {
             throw new GraphQLException(
@@ -58,8 +67,7 @@ public sealed partial class Mutation
             .Select(gs => gs.CurrentTick)
             .FirstOrDefaultDeterministicAsync();
 
-        var bankAccount = building.BankAccount
-            ?? await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
+        var bankAccount = await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
                 db,
                 building,
                 cityCurrencyCode,

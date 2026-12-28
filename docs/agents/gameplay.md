@@ -304,3 +304,12 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 1. **Whenever fill-bucket thresholds change, update all boundary E2E assertions in the same PR** (`75%` must assert `medium`; only values `>90%` assert `high`).
 2. **For boundary tests, assert both positive and negative conditions** (for example `75%` is `medium` and NOT `high`) to prevent silent threshold drift.
 3. **When CI reports a single failing E2E selector after a threshold refactor, treat it as expectation drift first** and compare the selector against the canonical helper (`getFillBucket`) before changing UI logic.
+
+## Bank deposits (decided 2026-12, #751, #752)
+
+- A customer deposit is money lent to the bank. It changes only by a deposit, a withdrawal or interest.
+- Normal payments and income skip customer deposits (`CompanyBankingService` candidate accounts).
+- A charge the company cannot avoid (wages and energy, loan instalments, taxes, merger tax, contract penalties) first makes a real withdrawal (`CustomerDeposits`), in the players' favour: parked money prevents suspension or default but cannot dodge the charge.
+- Media campaigns are a choice, not an unavoidable charge: they pause when the funding account is short and never draw on deposits.
+- A bank's own base capital is not a customer deposit: it stays the owner's last-resort money.
+- Deposits filled by transfers before transfers moved the bank's cash are honoured.

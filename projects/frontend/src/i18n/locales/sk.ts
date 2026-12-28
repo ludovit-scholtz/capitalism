@@ -4036,6 +4036,7 @@ export default {
     forSaleBadge: 'Na predaj',
     viewOnMarket: 'Zobraziť na trhu',
     buyerCompany: 'Spoločnosť kupujúceho',
+    fundsInDeposit: 'Vaše peniaze sú na bankovom vklade. Najprv ich vyberte a potom podajte ponuku.',
     insufficientFunds: 'Nedostatok finančných prostriedkov na túto ponuku.',
     offerTip: 'Predajca musí prijať vašu ponuku. Vlastníctvo sa prevedie automaticky s platbou.',
   },

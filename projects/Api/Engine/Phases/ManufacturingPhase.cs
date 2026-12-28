@@ -13,10 +13,10 @@ public sealed class ManufacturingPhase : ITickPhase
     public string Name => "Manufacturing";
     public int Order => 300;
 
-    public Task ProcessAsync(TickContext context)
+    public async Task ProcessAsync(TickContext context)
     {
         if (!context.BuildingsByType.TryGetValue(BuildingType.Factory, out var factories))
-            return Task.CompletedTask;
+            return;
 
         // One pass over the buildings instead of one scan per company (and per unit) below.
         var assetValues = context.ComputeAllCompanyAssetValues();
@@ -39,14 +39,13 @@ public sealed class ManufacturingPhase : ITickPhase
             {
                 if (unit.UnitType != UnitType.Manufacturing) continue;
                 if (context.UnitsUnderUpgrade.Contains(unit.Id)) continue;
-                ProcessManufacturingUnit(context, building, unit, efficiency, assetValues, maxCompanyAssetValue);
+                await ProcessManufacturingUnitAsync(context, building, unit, efficiency, assetValues, maxCompanyAssetValue);
             }
         }
 
-        return Task.CompletedTask;
     }
 
-    private static void ProcessManufacturingUnit(
+    private static async Task ProcessManufacturingUnitAsync(
         TickContext context,
         Building building,
         BuildingUnit unit,
@@ -230,6 +229,8 @@ public sealed class ManufacturingPhase : ITickPhase
                 2,
                 MidpointRounding.AwayFromZero);
             manufacturingOperatingCost = laborCost + energyCost;
+            await context.CoverChargeAsync(company.Id, manufacturingOperatingCost, city.CurrencyCode, fundingAccount, debitedRegardless: true);
+            fundingAccount = context.GetBuildingFundingAccount(building);
 
             if (laborCost > 0m)
             {

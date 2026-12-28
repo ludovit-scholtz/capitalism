@@ -75,6 +75,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
                     allocateKw * listing.PricePerKwhLocal,
                     2, MidpointRounding.AwayFromZero);
 
+                await context.CoverChargeAsync(buyer.CompanyId, cost, city.CurrencyCode, context.GetBuildingFundingAccount(buyer));
                 var buyerAccount = context.GetBuildingFundingAccount(buyer)
                     ?? context.GetCompanyFundingAccount(buyer.CompanyId, city.CurrencyCode);
                 if (buyerAccount is null || buyerAccount.Balance < cost)

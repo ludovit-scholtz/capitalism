@@ -211,9 +211,13 @@ const submitOffer = async () => {
     await loadMarket()
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
-    actionError.value = msg.includes('INSUFFICIENT_FUNDS')
-      ? t('buildingMarket.insufficientFunds')
-      : msg
+    const code = (err as { code?: string }).code
+    actionError.value =
+      code === 'FUNDS_IN_DEPOSIT'
+        ? t('buildingMarket.fundsInDeposit')
+        : code === 'INSUFFICIENT_FUNDS' || msg.includes('INSUFFICIENT_FUNDS')
+          ? t('buildingMarket.insufficientFunds')
+          : msg
   } finally {
     offerSubmitting.value = false
   }

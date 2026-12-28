@@ -73,6 +73,16 @@ public sealed partial class Mutation
                 fromAccount is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
+        // The whole balance may carry finer figures from ticks, and must be movable so that the account can be closed.
+        if (input.Amount != Math.Round(input.Amount, 2) && input.Amount != fromAccount.Balance)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Transfer amount can have at most two decimals.")
+                    .SetCode("INVALID_AMOUNT")
+                    .Build());
+        }
+
         var toAccount = await db.BankAccounts
             .Include(a => a.Company)
             .Include(a => a.Player)
@@ -207,7 +217,7 @@ public sealed partial class Mutation
         if (IsCustomerDeposit(fromAccount))
         {
             var bank = await LoadDepositBankAsync(db, fromAccount, cancellationToken);
-            await PayCustomerFromBankAsync(db, bank, fromAccount, input.Amount, currentTick, fromName, cancellationToken);
+            await CustomerDeposits.PayFromBankAsync(db, bank, fromAccount, input.Amount, currentTick, fromName, cancellationToken);
         }
 
         if (fromAccount.IsBaseCapitalDeposit)

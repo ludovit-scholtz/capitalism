@@ -96,6 +96,8 @@ public sealed partial class Mutation
             var taxDue = GameTime.ComputeEstimatedIncomeTax(taxableIncome, taxRate);
             // Clamp the merge-time tax to the target's available balance so cash-poor
             // companies cannot merge to escape tax (matching the TaxPhase convention).
+            await CustomerDeposits.CoverShortfallAsync(
+                db, targetCompany.Id, taxDue - CompanyBankingService.GetOrdinaryBalance(targetCompany.BankAccounts), currentTick);
             var availableBalance = CompanyBankingService.GetAvailableBalance(targetCompany.BankAccounts);
             var taxPaid = Math.Min(availableBalance, taxDue);
             if (taxPaid > 0m && CompanyBankingService.TryDebit(targetCompany.BankAccounts, taxPaid))
@@ -393,8 +395,9 @@ public sealed partial class Mutation
                     .Build());
 
         // Check personal USD balance ≥ $200 000.
-        var personalBalance = Math.Max(0m, await PersonalBankAccountService.GetTrackedBalanceAsync(db, userId, "USD", ct)
-            - player.PersonalTaxReserve);
+        // The tracked row that is debited below, so a spend in between fails the save instead of overdrawing the wallet.
+        var wallet = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, userId, "USD", ct);
+        var personalBalance = Math.Max(0m, wallet.Balance - player.PersonalTaxReserve);
         if (personalBalance < StarterFounderContribution)
         {
             throw new GraphQLException(
@@ -468,7 +471,18 @@ public sealed partial class Mutation
             ShareCount = ipoSelection.FounderShareCount,
         });
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Your balance changed while the company was being founded. Try again.")
+                    .SetCode("CONCURRENT_MODIFICATION")
+                    .Build());
+        }
 
         return company;
     }

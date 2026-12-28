@@ -99,8 +99,7 @@ public sealed partial class Mutation
             Engine.GameConstants.UnitUpgradeCost(unit.UnitType, unit.Level) * fxRate,
             2, MidpointRounding.AwayFromZero);
         var company = unit.Building.Company;
-        var fundingAccount = unit.Building.BankAccount
-            ?? await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
+        var fundingAccount = await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
                 db,
                 unit.Building,
                 cityCurrencyCode,

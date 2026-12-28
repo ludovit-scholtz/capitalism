@@ -255,7 +255,8 @@ public sealed partial class Mutation
         var availableCash = company is null
             ? 0m
             // Only cash in the bank city's currency can pay depositors and the central bank.
-            : await CompanyBankingService.GetCurrencyBalanceAsync(db, company.Id, currencyCode);
+            : CompanyBankingService.GetAvailableBalance(
+                await db.BankAccounts.AsNoTracking().Where(account => account.CompanyId == company.Id).ToListAsync(), currencyCode);
         var reserveShortfall = Math.Max(0m, reserveRequirement - availableCash);
         var centralBankRate = ComputeCentralBankRate(db);
 

@@ -98,6 +98,9 @@ public sealed class BankAccount
     /// </summary>
     public bool IsBankDeposit => BankBuildingId.HasValue && (DepositedAtTick.HasValue || IsBaseCapitalDeposit);
 
+    /// <summary>A deposit of a customer's money, as opposed to a bank's own base capital.</summary>
+    public bool IsCustomerDeposit => IsBankDeposit && !IsBaseCapitalDeposit;
+
     /// <summary>
     /// Cumulative interest paid out over the life of this deposit account.
     /// Always zero for non-deposit accounts.

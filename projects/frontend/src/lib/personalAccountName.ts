@@ -58,9 +58,9 @@ const usedPersonalNames = new Set<string>()
 /**
  * Picks a random surname from the curated list.
  */
-function pickSurname(): string {
-  const idx = Math.floor(Math.random() * surnames.length)
-  return surnames[idx] ?? surnames[0]!
+function pickSurname(givenNames: string[]): string {
+  const options = surnames.filter((surname) => !givenNames.includes(surname))
+  return options[Math.floor(Math.random() * options.length)] ?? options[0]!
 }
 
 /**
@@ -76,7 +76,7 @@ function pickGivenName(gender: PlayerGender): string {
 function generateRawName(gender: PlayerGender): string {
   const firstName = pickGivenName(gender)
   const middleName = pickGivenName(gender)
-  const lastName = pickSurname()
+  const lastName = pickSurname([firstName, middleName])
   return `${firstName} ${middleName} ${lastName}`
 }
 

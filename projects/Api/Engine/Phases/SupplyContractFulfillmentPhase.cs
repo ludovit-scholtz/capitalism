@@ -73,7 +73,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         if (!TryResolveSource(context, contract, out var sourceBuilding, out var sourceUnit, out var sourceInventory))
         {
-            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Source B2B unit or inventory unavailable.");
+            await ApplyUnderdeliveryAsync(context, contract, sellerCompany, buyerCompany, contract.QuantityPerTick, "Source B2B unit or inventory unavailable.");
             FinalizeTick(contract, context.CurrentTick);
             return;
         }
@@ -190,7 +190,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         var missed = decimal.Round(Math.Max(0m, contract.QuantityPerTick - deliveredQuantity), 4, MidpointRounding.AwayFromZero);
         if (missed > 0m)
         {
-            ApplyUnderdelivery(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");
+            await ApplyUnderdeliveryAsync(context, contract, sellerCompany, buyerCompany, missed, "Scheduled quantity was only partially delivered.");
         }
 
         FinalizeTick(contract, context.CurrentTick);
@@ -207,7 +207,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         }
     }
 
-    private static void ApplyUnderdelivery(TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany, decimal missedQuantity, string reason)
+    private static async Task ApplyUnderdeliveryAsync(TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany, decimal missedQuantity, string reason)
     {
         contract.TotalUndeliveredQuantity += missedQuantity;
         var penalty = decimal.Round(missedQuantity * contract.PricePerUnit * (contract.PenaltyRatePercent / 100m), 4, MidpointRounding.AwayFromZero);
@@ -218,6 +218,8 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         // Clamp the penalty to the seller's available balance and record only the amount
         // actually paid so an under-funded seller cannot credit the buyer with phantom cash.
+        await context.CoverFromDepositsAsync(
+            sellerCompany.Id, penalty - CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(sellerCompany.Id)), contract.CurrencyCode);
         var availablePenaltyFunds = CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(sellerCompany.Id));
         var penaltyPaid = Math.Min(availablePenaltyFunds, penalty);
         if (penaltyPaid <= 0m)

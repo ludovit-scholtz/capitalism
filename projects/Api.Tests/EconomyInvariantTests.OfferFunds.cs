@@ -37,7 +37,7 @@ public sealed partial class EconomyInvariantTests
             "mutation($input: MakeOfferOnBuildingInput!) { makeOfferOnBuilding(input: $input) { id } }",
             new { input = new { buildingId, buyerCompanyId = buyer.CompanyId, offeredPrice = 500m } }, buyer.Token);
 
-        Assert.Contains("INSUFFICIENT_FUNDS", result.GetRawText());
+        Assert.Contains("FUNDS_IN_DEPOSIT", result.GetRawText());
         await using var check = factory.Services.CreateAsyncScope();
         var after = check.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(1_000m, (await after.BankAccounts.SingleAsync(a => a.Id == depositId)).Balance);

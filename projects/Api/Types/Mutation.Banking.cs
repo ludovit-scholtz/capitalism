@@ -130,6 +130,15 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (input.Amount != Math.Round(input.Amount, 2))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The amount can have at most two decimals.")
+                    .SetCode("INVALID_AMOUNT")
+                    .Build());
+        }
+
         if (input.Amount < 0m)
         {
             throw new GraphQLException(
@@ -365,6 +374,15 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (input.Amount != Math.Round(input.Amount, 2) && input.Amount != deposit.Balance)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The amount can have at most two decimals.")
+                    .SetCode("INVALID_AMOUNT")
+                    .Build());
+        }
+
         // A withdrawal that empties the deposit closes the account.
         if (input.Amount == deposit.Balance && await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, deposit.Id))
         {
@@ -387,7 +405,7 @@ public sealed partial class Mutation
         }
 
         // Transfer cash back to depositor
-        await PayCustomerFromBankAsync(
+        await CustomerDeposits.PayFromBankAsync(
             db, bank, deposit, payout, currentTick, depositorCompany.Name, httpContextAccessor.HttpContext!.RequestAborted);
         if (destinationAccount is not null)
         {

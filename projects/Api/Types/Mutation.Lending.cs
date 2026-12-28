@@ -142,7 +142,7 @@ public sealed partial class Mutation
             bank.CompanyId,
             httpContextAccessor.HttpContext!.RequestAborted);
 
-        if (CompanyBankingService.GetCurrencyBalance(lenderAccounts, bankCurrencyCode) < input.PrincipalAmount)
+        if (CompanyBankingService.GetAvailableBalance(lenderAccounts, bankCurrencyCode) < input.PrincipalAmount)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()

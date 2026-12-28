@@ -198,8 +198,7 @@ public static partial class BuildingConfigurationService
                 .ToList();
 
             var totalActivationCost = costfulDueUnits.Sum(entry => entry.Cost);
-            var fundingAccount = plan.Building.BankAccount
-                ?? await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
+            var fundingAccount = await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
                     db,
                     plan.Building,
                     cityCurrencyCode);

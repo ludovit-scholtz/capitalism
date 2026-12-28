@@ -4047,6 +4047,7 @@ export default {
     forSaleBadge: 'For Sale',
     viewOnMarket: 'View on Market',
     buyerCompany: 'Buyer Company',
+    fundsInDeposit: 'Your money is in a bank deposit. Withdraw it first, then make the offer.',
     insufficientFunds: 'Insufficient funds for this offer.',
     offerTip: 'The seller must accept your offer. Ownership transfers atomically with funds.',
   },
