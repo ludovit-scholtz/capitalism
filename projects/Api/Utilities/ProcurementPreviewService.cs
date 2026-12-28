@@ -61,7 +61,8 @@ public static partial class ProcurementPreviewService
         }
 
         // Check cash before anything else.
-        var availableBalance = building.BankAccount is { IsCustomerDeposit: false } assigned
+        // A sold building can still point at the seller's account, whose balance must not show.
+        var availableBalance = building.BankAccount is { IsCustomerDeposit: false } assigned && assigned.CompanyId == company.Id
             ? assigned.Balance
             : CompanyBankingService.GetAvailableBalance(
                 await db.BankAccounts.AsNoTracking().Where(account => account.CompanyId == company.Id).ToListAsync());
