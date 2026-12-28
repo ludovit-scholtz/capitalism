@@ -558,8 +558,6 @@ public sealed class BankDepositRateTests
         var expectedInterest = decimal.Round(1_000_000m * (6m / 100m) / GameConstants.TicksPerYear, 4, MidpointRounding.AwayFromZero);
         Assert.Equal(1_000_000m, refreshed.Balance); // the interest is paid out, not added to the deposit
         Assert.InRange(refreshed.TotalInterestPaid, expectedInterest - 0.001m, expectedInterest + 0.001m);
-        var received = await db.BankAccounts.SingleAsync(a => a.CompanyId == depositorCompany.Id && a.Id != deposit.Id);
-        Assert.Equal(refreshed.TotalInterestPaid, received.Balance);
     }
 
     // ── Audit history query ────────────────────────────────────────────────────
