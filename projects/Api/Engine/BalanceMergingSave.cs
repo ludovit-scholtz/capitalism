@@ -63,13 +63,6 @@ public static class BalanceMergingSave
             }
 
             var merged = row.Balance + change;
-            // A withdrawal the depositor made meanwhile must not be paid out a second time by the tick.
-            if (row.IsCustomerDeposit && change < 0m
-                && (merged < 0m || (merged != 0m && entry.Property(account => account.ClosedAtUtc).CurrentValue.HasValue)))
-            {
-                return false;
-            }
-
             TakeStored(entry, row);
             balance.CurrentValue = merged;
         }

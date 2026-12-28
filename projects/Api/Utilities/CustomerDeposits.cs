@@ -10,26 +10,6 @@ namespace Api.Utilities;
 /// </summary>
 public static class CustomerDeposits
 {
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-
-    /// <summary>
-    /// Held by whoever is paying money out of deposits: a player's request, or the tick until it is saved. Proceeds without
-    /// it after a while rather than hang; saving still refuses to pay the same money twice.
-    /// </summary>
-    public static async Task<IDisposable?> TryLockAsync(CancellationToken cancellationToken = default)
-        => await Gate.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken) ? new Releaser() : null;
-
-    private sealed class Releaser : IDisposable
-    {
-        private int _released;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _released, 1) == 0)
-                Gate.Release();
-        }
-    }
-
     /// <summary>
     /// Withdraws up to <paramref name="shortfall"/> of the company's deposits so that a charge it cannot avoid can be paid,
     /// cheapest deposits first. The money lands in <paramref name="into"/>, or in the company's ordinary account of the

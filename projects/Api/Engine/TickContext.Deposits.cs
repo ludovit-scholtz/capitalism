@@ -1,27 +1,16 @@
 using Api.Data.Entities;
 using Api.Utilities;
-using Microsoft.EntityFrameworkCore;
 
 namespace Api.Engine;
 
-public sealed partial class TickContext : IDisposable
+public sealed partial class TickContext
 {
     private HashSet<Guid>? _depositors;
-    private IDisposable? _depositLock;
-
-    public void Dispose() => ReleaseDepositLock();
-
-    /// <summary>Lets players move deposit money again, once the tick's withdrawals are saved.</summary>
-    public void ReleaseDepositLock()
-    {
-        _depositLock?.Dispose();
-        _depositLock = null;
-    }
 
     /// <summary>Most companies have no deposit, and a tick asks about every charge.</summary>
     private bool HasDeposits(Guid companyId)
         => (_depositors ??= BankAccountsById.Values
-                .Where(account => account.IsCustomerDeposit && account.CompanyId.HasValue)
+                .Where(account => account.IsCustomerDeposit && account.Balance > 0m && account.ClosedAtUtc is null && account.CompanyId.HasValue)
                 .Select(account => account.CompanyId!.Value)
                 .ToHashSet())
             .Contains(companyId);
@@ -60,17 +49,6 @@ public sealed partial class TickContext : IDisposable
     {
         if (shortfall <= 0m || !HasDeposits(companyId))
             return;
-
-        // Kept until the tick is saved, so that a withdrawal by the player cannot pay the same money out twice.
-        if (_depositLock is null)
-        {
-            _depositLock = await CustomerDeposits.TryLockAsync();
-            foreach (var deposit in BankAccountsById.Values.Where(a => a.IsCustomerDeposit).ToList())
-            {
-                if (Db.Entry(deposit).State == EntityState.Unchanged)
-                    await Db.Entry(deposit).ReloadAsync();
-            }
-        }
 
         foreach (var account in await CustomerDeposits.CoverShortfallAsync(Db, companyId, shortfall, CurrentTick, currencyCode, into))
             BankAccountsById.TryAdd(account.Id, account);

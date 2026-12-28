@@ -27,7 +27,6 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
-        using var depositLock = await CustomerDeposits.TryLockAsync(httpContextAccessor.HttpContext!.RequestAborted);
         // A transfer can change a bank's deposit total, which the tick also writes, so wait for it before reading.
         using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();

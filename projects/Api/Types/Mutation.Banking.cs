@@ -315,7 +315,6 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
-        using var depositLock = await CustomerDeposits.TryLockAsync(httpContextAccessor.HttpContext!.RequestAborted);
         // Before anything is loaded: what is read here must not predate a running tick.
         using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();

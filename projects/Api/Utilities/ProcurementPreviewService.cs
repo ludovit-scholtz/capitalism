@@ -61,8 +61,10 @@ public static partial class ProcurementPreviewService
         }
 
         // Check cash before anything else.
-        var availableBalance = building.BankAccount?.Balance
-            ?? await CompanyBankingService.GetTotalBalanceAsync(db, company.Id);
+        var availableBalance = building.BankAccount is { IsCustomerDeposit: false } assigned
+            ? assigned.Balance
+            : CompanyBankingService.GetAvailableBalance(
+                await db.BankAccounts.AsNoTracking().Where(account => account.CompanyId == company.Id).ToListAsync());
 
         if (availableBalance <= 0m)
         {

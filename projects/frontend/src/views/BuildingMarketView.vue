@@ -215,7 +215,7 @@ const submitOffer = async () => {
     actionError.value =
       code === 'FUNDS_IN_DEPOSIT'
         ? t('buildingMarket.fundsInDeposit')
-        : msg.includes('INSUFFICIENT_FUNDS')
+        : code === 'INSUFFICIENT_FUNDS' || msg.includes('INSUFFICIENT_FUNDS')
           ? t('buildingMarket.insufficientFunds')
           : msg
   } finally {
