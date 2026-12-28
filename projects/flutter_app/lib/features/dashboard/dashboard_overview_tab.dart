@@ -79,7 +79,11 @@ double _totalCosts(CompanyLedger ledger) =>
     ledger.totalEnergyCosts +
     ledger.totalMarketingCosts +
     ledger.totalTaxPaid +
-    ledger.totalOtherCosts;
+    ledger.totalOtherCosts +
+    ledger.totalPropertyMaintenance +
+    ledger.totalDepositInterestPaid +
+    ledger.totalLoanInterestExpense +
+    ledger.totalLoanPenalties;
 
 class _CompanyFinancialCard extends StatelessWidget {
   const _CompanyFinancialCard({

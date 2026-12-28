@@ -15,7 +15,7 @@ const { t } = useI18n()
 const totalCosts = computed(() => {
   if (!props.ledger) return 0
   const l = props.ledger
-  return (l.totalPurchasingCosts ?? 0) + (l.totalLaborCosts ?? 0) + (l.totalEnergyCosts ?? 0) + (l.totalMarketingCosts ?? 0) + (l.totalOtherCosts ?? 0) + (l.totalTaxPaid ?? 0)
+  return (l.totalPurchasingCosts ?? 0) + (l.totalLaborCosts ?? 0) + (l.totalEnergyCosts ?? 0) + (l.totalMarketingCosts ?? 0) + (l.totalOtherCosts ?? 0) + (l.totalTaxPaid ?? 0) + (l.totalShippingCosts ?? 0) + (l.totalPropertyMaintenance ?? 0) + (l.totalDepositInterestPaid ?? 0) + (l.totalLoanInterestExpense ?? 0) + (l.totalLoanPenalties ?? 0)
 })
 
 /** Use the backend-authoritative netIncome (includes taxes) as the single source of truth. */

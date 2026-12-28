@@ -165,9 +165,28 @@ public sealed class ProfitFiguresTests
         Assert.Equal(recoveredPenalty, rows.Where(e => e.CompanyId == lender.Id && e.Category == LedgerCategory.LoanInterestIncome).Sum(e => e.Amount));
         Assert.Equal(penaltyLeft, loan.AccumulatedPenalty);
 
-        // The borrower's rows still add up to the surplus its account received.
+        // Principal set off by the foreclosure is no payment the borrower made; the rows add up to the surplus it received.
+        Assert.DoesNotContain(rows, e => e.CompanyId == borrower.Id && e.Category == LedgerCategory.LoanRepaymentPrincipal);
         var account = await db.BankAccounts.SingleAsync(a => a.CompanyId == borrower.Id);
         Assert.Equal(account.Balance, rows.Where(e => e.CompanyId == borrower.Id && e.BankAccountId == account.Id).Sum(e => e.Amount));
+    }
+
+    [Fact]
+    public async Task PenaltyAccrualRowsFromBefore627_AreZeroedOnStart()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var old = Entry(Guid.NewGuid(), LedgerCategory.LoanPenalty, -1_000m);
+        old.Description = "Missed loan payment penalty (missed payment #1)";
+        var paid = Entry(old.CompanyId, LedgerCategory.LoanPenalty, -200m);
+        paid.Description = "Missed-payment penalty paid with payment 2/10";
+        db.LedgerEntries.AddRange(old, paid);
+        await db.SaveChangesAsync();
+
+        await AppDbInitializer.ZeroAccruedPenaltyRowsAsync(db);
+
+        Assert.Equal(0m, old.Amount);
+        Assert.Equal(-200m, paid.Amount);
     }
 
     private static async Task<Company> AddCompanyAsync(AppDbContext db, string name)

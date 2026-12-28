@@ -546,7 +546,7 @@ public sealed class BuildingDestructionTests
             .Where(e => e.CompanyId == company.Id && e.Category == LedgerCategory.BuildingSale && e.Amount > 0)
             .FirstOrDefaultAsync();
         Assert.NotNull(ledger);
-        Assert.Equal(960_000m, ledger.Amount); // the whole liquidation; the debt repayment is its own row
+        Assert.Equal(460_000m, ledger.Amount);
         Assert.Equal(account.Id, ledger.BankAccountId);
 
         var lenderLedger = await db.LedgerEntries

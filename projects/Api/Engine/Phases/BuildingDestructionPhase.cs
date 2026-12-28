@@ -172,8 +172,16 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 }, recoveredPenalty, debtPayoutInLoanCurrency);
             }
 
-            // The borrower's rows show the whole liquidation and what the lender took from it; only the surplus is credited.
-            if (liquidationProceeds > 0m && borrowerCompany is not null)
+            // The borrower's account receives the surplus. A recovered penalty is its expense all the same, so it shows as
+            // sold for that much more and paid. The principal recovered is set off against the debt and is in neither row.
+            var penaltyInBuildingCurrency = recoveredPenalty <= 0m
+                ? 0m
+                : decimal.Round(
+                    debtPayoutInBuildingCurrency * recoveredPenalty / debtPayoutInLoanCurrency,
+                    2,
+                    MidpointRounding.AwayFromZero);
+            var soldFor = borrowerSurplus + penaltyInBuildingCurrency;
+            if (soldFor > 0m && borrowerCompany is not null)
             {
                 var borrowerAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
                     context.Db,
@@ -190,25 +198,25 @@ public sealed class BuildingDestructionPhase : ITickPhase
                     BuildingId = building.Id,
                     Category = LedgerCategory.BuildingSale,
                     Description = $"Foreclosure liquidation of '{building.Name}' – loan #{loan.Id}",
-                    Amount = liquidationProceeds,
+                    Amount = soldFor,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });
 
-                if (debtPayoutInBuildingCurrency > 0m)
+                if (penaltyInBuildingCurrency > 0m)
                 {
-                    LoanSettlementLedger.Add(context.Db.LedgerEntries, new LedgerEntry
+                    context.Db.LedgerEntries.Add(new LedgerEntry
                     {
                         Id = Guid.NewGuid(),
                         CompanyId = borrowerCompany.Id,
                         BankAccountId = borrowerAccount.Id,
                         BuildingId = building.Id,
-                        Category = LedgerCategory.LoanRepaymentPrincipal,
-                        Description = $"Debt repaid from the liquidation of '{building.Name}' – loan #{loan.Id}",
-                        Amount = -debtPayoutInBuildingCurrency,
+                        Category = LedgerCategory.LoanPenalty,
+                        Description = $"Missed-payment penalty recovered from the liquidation of '{building.Name}' – loan #{loan.Id}",
+                        Amount = -penaltyInBuildingCurrency,
                         RecordedAtTick = context.CurrentTick,
                         RecordedAtUtc = DateTime.UtcNow,
-                    }, recoveredPenalty, debtPayoutInLoanCurrency);
+                    });
                 }
             }
 

@@ -39,6 +39,7 @@ const _companyOverviewLedgerQuery = r'''
       companyName gameYear currentCash primaryCurrencyCode
       totalRevenue totalPurchasingCosts totalShippingCosts totalLaborCosts totalEnergyCosts
       totalMarketingCosts totalTaxPaid totalOtherCosts netIncome totalAssets
+      totalPropertyMaintenance totalDepositInterestPaid totalLoanInterestExpense totalLoanPenalties
     }
   }
 ''';
