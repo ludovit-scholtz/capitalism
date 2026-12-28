@@ -65,6 +65,31 @@ public sealed class StatementRowsTests
     }
 
     [Fact]
+    public async Task PurgingAnIssuer_ShowsTheReservedCashComingBack()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var victim = new Player { Id = Guid.NewGuid(), Email = "gone@test.com", DisplayName = "Gone", PasswordHash = "h" };
+        var issuer = new Company { Id = Guid.NewGuid(), PlayerId = victim.Id, Name = "Issuer" };
+        var buyer = new Company { Id = Guid.NewGuid(), PlayerId = Guid.NewGuid(), Name = "Buyer" };
+        var account = new BankAccount
+        {
+            Id = Guid.NewGuid(), CompanyId = buyer.Id, CurrencyCode = "USD", Balance = 40m, AccountNumber = "1234123412341234",
+        };
+        db.AddRange(victim, issuer, buyer, account, new LimitOrder
+        {
+            Id = Guid.NewGuid(), CompanyId = issuer.Id, StockSymbol = "X", Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Open,
+            LimitPrice = 6m, Quantity = 10, OwnerCompanyId = buyer.Id, SettlementBankAccountId = account.Id, ReservedCashRemaining = 60m,
+        });
+        await db.SaveChangesAsync();
+
+        await new PlayerAccountPurgeService(db).PurgeAsync(victim.Email, CancellationToken.None);
+
+        Assert.Equal(100m, account.Balance);
+        Assert.Equal(60m, Assert.Single(await db.LedgerEntries.ToListAsync()).Amount);
+    }
+
+    [Fact]
     public async Task RestingBuyOrdersFromBeforeReserveRows_GetOneOnStart()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()

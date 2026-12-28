@@ -56,7 +56,7 @@ internal static class EconomyInvariantChecker
     }
 
     /// <summary>
-    /// Cash set aside by open stock buy orders has left its account without a statement row, but still belongs to the
+    /// Cash set aside by open stock buy orders has left its account, but still belongs to the
     /// account's owner until the order fills or is cancelled.
     /// </summary>
     private static async Task<Dictionary<Guid, decimal>> ReservedByAccountAsync(AppDbContext db)
@@ -317,7 +317,8 @@ internal static class EconomyInvariantChecker
     {
         var current = await CompanyBalancesAsync(db);
         var newEntries = await db.LedgerEntries.AsNoTracking()
-            .Where(e => !baseline.KnownLedgerEntryIds.Contains(e.Id))
+            // Reserved cash still counts as the company's (see CompanyBalancesAsync), so its rows move nothing here.
+            .Where(e => !baseline.KnownLedgerEntryIds.Contains(e.Id) && e.Category != LedgerCategory.StockOrderReserve)
             .Select(e => new { e.CompanyId, e.Amount })
             .ToListAsync();
         var ledgerDelta = newEntries.GroupBy(e => e.CompanyId).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));

@@ -82,9 +82,16 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
       _loading = true;
       _error = null;
     });
+    // The statement of a company account is read through that company, not the one in the route. Opened from the
+    // menu there is no company in the route at all, so the first one with an account is shown.
+    final selected = _accounts.where((account) => account.id == _accountId).firstOrNull;
+    final companyId = selected != null
+        ? selected.companyId
+        : widget.companyId ?? _accounts.where((account) => account.companyId != null).firstOrNull?.companyId;
+    if (companyId == null && _accountId == null) _accountId = _accounts.firstOrNull?.id;
     try {
       final statement = await _service.fetchBankStatement(
-        companyId: widget.companyId,
+        companyId: companyId,
         accountId: _accountId,
         limit: _pageSize,
         offset: _offset,
@@ -103,6 +110,12 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
         _loading = false;
       });
     }
+  }
+
+  /// Tells apart several accounts of one company and currency.
+  String _lastDigits(PlayerBankAccount account) {
+    final number = account.accountNumber ?? '';
+    return number.length < 4 ? '' : ' · …${number.substring(number.length - 4)}';
   }
 
   void _applyFilters() {
@@ -147,7 +160,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                 for (final account in [..._accounts.where((a) => !a.isClosed), ..._accounts.where((a) => a.isClosed)])
                   DropdownMenuItem(
                     value: account.id,
-                    child: Text('${account.companyName ?? 'Personal'} · ${account.currencyCode}${account.isClosed ? ' · closed' : ''}'),
+                    child: Text('${account.companyName ?? 'Personal'} · ${account.currencyCode}${_lastDigits(account)}${account.isClosed ? ' · closed' : ''}'),
                   ),
               ],
               onChanged: (value) {

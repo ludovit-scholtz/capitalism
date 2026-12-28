@@ -23,7 +23,7 @@ public sealed partial class AppDbInitializer
             .ToListAsync();
         foreach (var order in orders)
         {
-            StockLimitOrderMatchingService.RecordReserve(db, order, -order.ReservedCashRemaining, order.UpdatedAtTick);
+            StockLimitOrderMatchingService.RecordReserve(db, order, -order.ReservedCashRemaining, order.CreatedAtTick);
         }
 
         await db.SaveChangesAsync();

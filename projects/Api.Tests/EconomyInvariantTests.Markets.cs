@@ -228,7 +228,7 @@ public sealed partial class EconomyInvariantTests
         var order = await secondDb.LimitOrders.SingleAsync(o => o.Side == LimitOrderSide.Buy);
         var account = await secondDb.BankAccounts.SingleAsync(a => a.Id == order.SettlementBankAccountId);
         await StockLimitOrderMatchingService.MatchForCompanyAsync(firstDb, issuer, 1);
-        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+        StockLimitOrderMatchingService.CancelOrderAndRelease(secondDb, order, account, 1);
         var (winner, loser) = cancelSavesFirst ? (secondDb, firstDb) : (firstDb, secondDb);
         await winner.SaveChangesAsync();
 
@@ -268,7 +268,8 @@ public sealed partial class EconomyInvariantTests
         var order = new LimitOrder { Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Open, ReservedCashRemaining = 60m };
         var before = account.ConcurrencyToken;
 
-        StockLimitOrderMatchingService.CancelOrderAndRelease(order, account, 1);
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        StockLimitOrderMatchingService.CancelOrderAndRelease(db, order, account, 1);
 
         Assert.Equal((100m, 0m), (account.Balance, order.ReservedCashRemaining));
         Assert.NotEqual(before, account.ConcurrencyToken);
