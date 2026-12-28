@@ -148,6 +148,8 @@ public sealed partial class Mutation
                 account.BankBuildingId == bank.Id
                 && account.ClosedAtUtc == null
                 && !account.IsBaseCapitalDeposit
+                // An ordinary account hosted at a government bank is not a deposit there.
+                && account.DepositedAtTick != null
                 && account.CompanyId == depositorCompany.Id);
 
         if (hasExistingActiveAccount)
