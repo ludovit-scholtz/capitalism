@@ -72,6 +72,13 @@ class DashboardOverviewTab extends StatelessWidget {
   }
 }
 
+double _totalRevenue(CompanyLedger ledger) =>
+    ledger.totalRevenue +
+    ledger.totalMediaHouseIncome +
+    ledger.totalRentIncome +
+    ledger.totalDepositInterestReceived +
+    ledger.totalLoanInterestIncome;
+
 double _totalCosts(CompanyLedger ledger) =>
     ledger.totalPurchasingCosts +
     ledger.totalShippingCosts +
@@ -136,7 +143,7 @@ class _CompanyFinancialCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: _Metric(label: 'Revenue', value: ledgerValue.totalRevenue, currencyCode: ledgerValue.primaryCurrencyCode),
+                    child: _Metric(label: 'Revenue', value: _totalRevenue(ledgerValue), currencyCode: ledgerValue.primaryCurrencyCode),
                   ),
                   Expanded(
                     child: _Metric(label: 'Costs', value: _totalCosts(ledgerValue), currencyCode: ledgerValue.primaryCurrencyCode),

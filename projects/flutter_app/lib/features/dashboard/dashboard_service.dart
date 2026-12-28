@@ -40,6 +40,7 @@ const _companyOverviewLedgerQuery = r'''
       totalRevenue totalPurchasingCosts totalShippingCosts totalLaborCosts totalEnergyCosts
       totalMarketingCosts totalTaxPaid totalOtherCosts netIncome totalAssets
       totalPropertyMaintenance totalDepositInterestPaid totalLoanInterestExpense totalLoanPenalties
+      totalMediaHouseIncome totalRentIncome totalDepositInterestReceived totalLoanInterestIncome
     }
   }
 ''';
