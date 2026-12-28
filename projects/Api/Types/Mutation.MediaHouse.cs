@@ -161,8 +161,7 @@ public sealed partial class Mutation
             Engine.GameConstants.MediaHouseUpgradeCost(building.Level) * fxRate,
             2, MidpointRounding.AwayFromZero);
 
-        var fundingAccount = building.BankAccount
-            ?? await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
+        var fundingAccount = await BuildingBankAccountProvisioning.EnsureBuildingAssignedAccountAsync(
                 db,
                 building,
                 cityCurrencyCode,

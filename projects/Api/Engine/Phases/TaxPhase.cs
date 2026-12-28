@@ -38,7 +38,7 @@ public sealed class TaxPhase : ITickPhase
             var incomeTaxDue = GameTime.ComputeEstimatedIncomeTax(taxableIncome, gs.TaxRate);
             await context.CoverFromDepositsAsync(
                 company.Id,
-                incomeTaxDue > 0m ? incomeTaxDue - Math.Max(0m, CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(company.Id))) : 0m);
+                incomeTaxDue > 0m ? incomeTaxDue - CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(company.Id)) : 0m);
             var settledTax = Math.Min(CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(company.Id)), incomeTaxDue);
 
             if (settledTax <= 0m)

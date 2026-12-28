@@ -33,7 +33,9 @@ public sealed partial class TickContext
         if (CompanyBankingService.GetOrdinaryBalance(accounts, currencyCode) >= charge)
             return;
 
-        var shortfall = charge - Math.Max(0m, account?.Balance ?? 0m);
+        // A charge refused unless paid in full needs the overdraft made good too.
+        var balance = account?.Balance ?? 0m;
+        var shortfall = charge - (debitedRegardless ? Math.Max(0m, balance) : balance);
         if (!debitedRegardless
             && accounts.Where(a => a.IsCustomerDeposit && a.CurrencyCode == currencyCode).Sum(a => a.Balance) < shortfall)
             return;
