@@ -35,6 +35,8 @@ public sealed class CompanyLedgerSummary
     public decimal TotalDepositInterestPaid { get; set; }
     public decimal TotalLoanInterestIncome { get; set; }
     public decimal TotalLoanInterestExpense { get; set; }
+    /// <summary>Late-payment penalties this company paid as a borrower.</summary>
+    public decimal TotalLoanPenalties { get; set; }
     // Balance Sheet
     public decimal PropertyValue { get; set; }
     public decimal PropertyAppreciation { get; set; }

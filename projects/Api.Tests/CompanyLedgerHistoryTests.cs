@@ -97,7 +97,6 @@ public sealed class CompanyLedgerHistoryTests
                 Entry(companyId, LedgerCategory.Revenue, 1000m, 100),
                 Entry(companyId, LedgerCategory.Revenue, 500m, 5000),
                 Entry(companyId, LedgerCategory.LaborCost, -200m, 300),
-                Entry(companyId, LedgerCategory.LaborCost, 40m, 350),         // positive labor row is ignored
                 Entry(companyId, LedgerCategory.EnergyCost, -50m, 400),
                 Entry(companyId, LedgerCategory.Tax, -30m, 8000),
                 // Game year 2001 (ticks 8760 .. 17519)

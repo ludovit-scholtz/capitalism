@@ -135,6 +135,7 @@ test('ledger shows Income Statement with revenue and expense line items', async 
   state.gameState.currentTick = 100
 
   seedLedgerData(state, COMPANY_ID)
+  state.ledgerData[COMPANY_ID]!.totalLoanPenalties = 750
 
   await page.addInitScript((token) => {
     localStorage.setItem('auth_token', token)
@@ -144,6 +145,7 @@ test('ledger shows Income Statement with revenue and expense line items', async 
   await page.goto(`/ledger/${COMPANY_ID}`)
 
   await expect(page.getByRole('heading', { name: 'Income Statement' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Loan Penalties/ })).toBeVisible()
   await expect(page.locator('.statement-row').first()).toBeVisible()
   await expect(page.locator('.kpi-row')).toBeVisible()
 

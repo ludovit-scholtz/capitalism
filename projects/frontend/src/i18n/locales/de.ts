@@ -2552,6 +2552,7 @@ export default {
     depositInterestPaid: 'Gezahlte Einlagenzinsen',
     loanInterestIncome: 'Kreditzinskeinnahmen',
     loanInterestExpense: 'Kreditzinsaufwand',
+    loanPenalties: 'Kreditstrafen',
     depositsPlaced: 'Gelegte Bankeinlagen',
     cashFromBanking: 'Aus Bankgeschäften',
     mediaHouseIncome: 'Medienhaus-Einnahmen',

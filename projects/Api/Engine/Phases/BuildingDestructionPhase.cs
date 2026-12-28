@@ -146,6 +146,9 @@ public sealed class BuildingDestructionPhase : ITickPhase
             context.CompaniesById.TryGetValue(loan.BorrowerCompanyId, out var borrowerCompany);
             context.CompaniesById.TryGetValue(loan.LenderCompanyId, out var lenderCompany);
 
+            // Late-payment penalties sit inside the remaining principal and are recovered first.
+            var recoveredPenalty = Math.Clamp(loan.AccumulatedPenalty, 0m, debtPayoutInLoanCurrency);
+
             if (debtPayoutInLoanCurrency > 0m && lenderCompany is not null)
             {
                 var lenderAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
@@ -155,22 +158,22 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 lenderAccount.Balance += debtPayoutInLoanCurrency;
                 lenderAccount.ConcurrencyToken = Guid.NewGuid();
 
-                context.Db.LedgerEntries.Add(new LedgerEntry
+                LoanSettlementLedger.Add(context.Db.LedgerEntries, new LedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = lenderCompany.Id,
-                    BankAccountId = lenderAccount?.Id,
+                    BankAccountId = lenderAccount.Id,
                     BuildingId = building.Id,
                     Category = LedgerCategory.LoanRepaymentPrincipal,
                     Description = $"Foreclosure liquidation payout for '{building.Name}' (loan #{loan.Id})",
                     Amount = debtPayoutInLoanCurrency,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
-                });
+                }, recoveredPenalty, debtPayoutInLoanCurrency);
             }
 
-            // Credit any surplus back to the borrower's company bank accounts.
-            if (borrowerSurplus > 0m && borrowerCompany is not null)
+            // The borrower's rows show the whole liquidation and what the lender took from it; only the surplus is credited.
+            if (liquidationProceeds > 0m && borrowerCompany is not null)
             {
                 var borrowerAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
                     context.Db,
@@ -183,14 +186,30 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = borrowerCompany.Id,
-                    BankAccountId = borrowerAccount?.Id,
+                    BankAccountId = borrowerAccount.Id,
                     BuildingId = building.Id,
                     Category = LedgerCategory.BuildingSale,
-                    Description = $"Foreclosure liquidation surplus for '{building.Name}' – loan #{loan.Id}",
-                    Amount = borrowerSurplus,
+                    Description = $"Foreclosure liquidation of '{building.Name}' – loan #{loan.Id}",
+                    Amount = liquidationProceeds,
                     RecordedAtTick = context.CurrentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });
+
+                if (debtPayoutInBuildingCurrency > 0m)
+                {
+                    LoanSettlementLedger.Add(context.Db.LedgerEntries, new LedgerEntry
+                    {
+                        Id = Guid.NewGuid(),
+                        CompanyId = borrowerCompany.Id,
+                        BankAccountId = borrowerAccount.Id,
+                        BuildingId = building.Id,
+                        Category = LedgerCategory.LoanRepaymentPrincipal,
+                        Description = $"Debt repaid from the liquidation of '{building.Name}' – loan #{loan.Id}",
+                        Amount = -debtPayoutInBuildingCurrency,
+                        RecordedAtTick = context.CurrentTick,
+                        RecordedAtUtc = DateTime.UtcNow,
+                    }, recoveredPenalty, debtPayoutInLoanCurrency);
+                }
             }
 
             // Free the building lot.
@@ -213,6 +232,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
 
             // Clear the collateral reference on the loan so we don't reprocess.
             loan.RemainingPrincipal = Math.Max(0m, debtOutstandingLoanCurrency - debtPayoutInLoanCurrency);
+            loan.AccumulatedPenalty -= recoveredPenalty;
             loan.CollateralBuildingId = null;
             loan.ConcurrencyToken = Guid.NewGuid();
             if (loan.RemainingPrincipal <= 0m)

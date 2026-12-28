@@ -120,8 +120,16 @@ public sealed partial class Query
         var totalLoanInterestExpense = LedgerCalculator.GetTotalLoanInterestExpense(entries);
         var totalDepositsMade = LedgerCalculator.GetTotalDepositsMade(entries);
         var totalDepositsWithdrawn = LedgerCalculator.GetTotalDepositsWithdrawn(entries);
-        var totalLoanOriginations = LedgerCalculator.GetTotalLoanOriginations(entries);
-        var totalLoanRepaymentPrincipal = LedgerCalculator.GetTotalLoanRepaymentPrincipal(entries);
+        var totalLoanPenalties = LedgerCalculator.GetTotalLoanPenalties(entries);
+        // Before #754 interest was added to the deposit and these rows name it. No cash moved then: it arrives, once, with
+        // the withdrawal.
+        var depositAccountIds = await db.BankAccounts
+            .AsNoTracking()
+            .Where(a => a.CompanyId == companyId && a.BankBuildingId != null && (a.DepositedAtTick != null || a.IsBaseCapitalDeposit))
+            .Select(a => a.Id)
+            .ToListAsync();
+        var interestKeptInDeposits = LedgerCalculator.GetTotalDepositInterestReceived(
+            entries.Where(e => e.BankAccountId is Guid id && depositAccountIds.Contains(id)));
         var ownedLots = await db.BuildingLots
             .AsNoTracking()
             .Where(lot => lot.OwnerCompanyId == companyId)
@@ -228,10 +236,8 @@ public sealed partial class Query
             TotalDepositInterestPaid = totalDepositInterestPaid,
             TotalLoanInterestIncome = totalLoanInterestIncome,
             TotalLoanInterestExpense = totalLoanInterestExpense,
-            NetIncome = totalRevenue + totalMediaHouseIncome + totalRentIncome + totalDepositInterestReceived + totalLoanInterestIncome
-                - totalPurchasingCosts - totalShippingCosts - totalLaborCosts - totalEnergyCosts
-                - totalMarketingCosts - totalTaxPaid - totalOtherCosts - totalPropertyMaintenance
-                - totalDepositInterestPaid - totalLoanInterestExpense,
+            TotalLoanPenalties = totalLoanPenalties,
+            NetIncome = LedgerCalculator.ComputeNetIncome(entries),
             PropertyValue = propertyValue,
             PropertyAppreciation = propertyValue - totalPropertyPurchases,
             BuildingValue = buildingValue,
@@ -240,11 +246,12 @@ public sealed partial class Query
             TotalAssets = currentCash + propertyValue + buildingValue + inventoryValue,
             CashFromOperations = totalRevenue + totalMediaHouseIncome + totalRentIncome + totalDepositInterestReceived + totalLoanInterestIncome
                 - totalPurchasingCosts - totalShippingCosts - totalLaborCosts - totalEnergyCosts
-                - totalMarketingCosts - totalDepositInterestPaid - totalLoanInterestExpense - totalPropertyMaintenance,
-            CashFromInvestments = totalStockSaleCashIn - totalPropertyPurchases - totalStockPurchaseCashOut,
-            CashFromBanking = totalLoanOriginations + totalDepositsWithdrawn
-                - totalDepositsMade - totalLoanRepaymentPrincipal
-                - LedgerCalculator.GetTotalLoanPenalties(entries)
+                - totalMarketingCosts - totalDepositInterestPaid - totalLoanInterestExpense - totalPropertyMaintenance
+                - totalLoanPenalties - interestKeptInDeposits,
+            CashFromInvestments = totalStockSaleCashIn - totalPropertyPurchases - totalStockPurchaseCashOut
+                + LedgerCalculator.GetBuildingTradeCashFlow(entries),
+            CashFromBanking = LedgerCalculator.GetLoanPrincipalCashFlow(entries)
+                + totalDepositsWithdrawn - totalDepositsMade
                 + LedgerCalculator.GetBankFundingCashFlow(entries),
             FirstRecordedTick = entries.Count > 0 ? entries.Min(e => e.RecordedAtTick) : 0,
             LastRecordedTick = entries.Count > 0 ? entries.Max(e => e.RecordedAtTick) : 0,
