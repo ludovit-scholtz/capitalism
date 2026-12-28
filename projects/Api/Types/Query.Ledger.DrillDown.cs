@@ -34,7 +34,9 @@ public sealed partial class Query
         // Uses the compound (CompanyId, Category, RecordedAtTick) index.
         var entriesQuery = db.LedgerEntries
             .AsNoTracking()
-            .Where(e => e.CompanyId == companyId && e.Category == category);
+            .Where(e => e.CompanyId == companyId && (e.Category == category
+                // The revenue line includes what other companies bought, so its entries list those sales too.
+                || (category == LedgerCategory.Revenue && e.Category == LedgerCategory.GoodsSale)));
 
         if (gameYear.HasValue)
         {

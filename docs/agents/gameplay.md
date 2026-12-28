@@ -334,3 +334,8 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Every movement of a company account has a row on that account when the money moves, including the cash a buy limit order sets aside and gets back (`STOCK_ORDER_RESERVE`, a money movement, never profit).
 - Rows filed on the wrong account before #732 stay as they are: which account really paid was never recorded, and balances were always right. The same goes for the base capital of banks placed before #760.
 - A statement filtered by tick still counts the running balance back from today, over the rows after the filter too.
+
+## Sales between companies (decided 2026-12, #762)
+
+- A `GOODS_SALE` row (bought by another company through its purchasing unit) is the seller's revenue: taxed, operating profit, in building and city figures. The buyer deducts the same money.
+- It keeps its own category, so public-market figures (economic report, admin public sales) stay public sales only.

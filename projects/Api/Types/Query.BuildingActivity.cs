@@ -134,6 +134,7 @@ public sealed partial class Query
     private static readonly HashSet<string> BuildingFinancialRevenueCategories =
     [
         LedgerCategory.Revenue,
+        LedgerCategory.GoodsSale,
         LedgerCategory.MediaHouseIncome,
         LedgerCategory.RentIncome,
         LedgerCategory.GridSurplusIncome,

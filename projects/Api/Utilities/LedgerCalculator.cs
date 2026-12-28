@@ -43,9 +43,9 @@ public static class LedgerCalculator
 
     /// <summary>
     /// Everything left out when judging whether a company earns money: besides <see cref="MoneyMovements"/>, buying
-    /// and selling buildings, upgrades and shares, which turn cash into an asset or back, and goods sales
-    /// through purchasing units, which are not counted as revenue yet. Dividends are left out whole: a payout is not a
-    /// cost of running the company, a released vote reserve is not income, and passing money between companies earns nothing.
+    /// and selling buildings, upgrades and shares, which turn cash into an asset or back. Dividends are left out whole:
+    /// a payout is not a cost of running the company, a released vote reserve is not income, and passing money between
+    /// companies earns nothing.
     /// </summary>
     public static readonly string[] NotOperatingProfit =
     [
@@ -53,14 +53,13 @@ public static class LedgerCalculator
         LedgerCategory.PropertyPurchase, LedgerCategory.ConstructionCost, LedgerCategory.UnitUpgrade,
         LedgerCategory.BuildingAcquisition, LedgerCategory.BuildingSale,
         LedgerCategory.StockPurchase, LedgerCategory.StockSale,
-        LedgerCategory.GoodsSale,
         LedgerCategory.Dividend,
     ];
 
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
     {
         return entries
-            .Where(entry => entry.Category == LedgerCategory.Revenue || entry.Category == LedgerCategory.GovernmentContractRevenue)
+            .Where(entry => entry.Category is LedgerCategory.Revenue or LedgerCategory.GovernmentContractRevenue or LedgerCategory.GoodsSale)
             .Sum(entry => entry.Amount);
     }
 

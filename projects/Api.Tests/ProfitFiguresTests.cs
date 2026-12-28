@@ -121,6 +121,16 @@ public sealed class ProfitFiguresTests
         ]));
     }
 
+    [Fact]
+    public void GoodsBoughtByAnotherCompany_AreTheSellersRevenueAndProfit()
+    {
+        var sale = Entry(Guid.NewGuid(), LedgerCategory.GoodsSale, 80m);
+
+        Assert.DoesNotContain(LedgerCategory.GoodsSale, LedgerCalculator.NotOperatingProfit);
+        Assert.Equal(80m, LedgerCalculator.GetTotalRevenue([sale]));
+        Assert.Equal(80m, LedgerCalculator.ComputeTaxableIncome([sale]));
+    }
+
     [Theory]
     [InlineData(1_200_000, 100_000, 100_000, 0)] // the sale covers the whole debt
     [InlineData(250_000, 300_000, 200_000, 100_000)] // recovers 200,000, all of it penalty
