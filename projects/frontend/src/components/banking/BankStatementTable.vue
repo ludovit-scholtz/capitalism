@@ -67,6 +67,26 @@ function categoryLabel(cat: string): string {
     BANK_ACCOUNT_TRANSFER_IN: t('bankStatement.category.transferIn'),
     BANK_ACCOUNT_TRANSFER_OUT: t('bankStatement.category.transferOut'),
     MERGER_BALANCE: t('bankStatement.category.mergerBalance'),
+    MEDIA_HOUSE_EXPENSE: t('bankStatement.category.mediaHouseExpense'),
+    BRAND_QUALITY_RECORD: t('bankStatement.category.brandQuality'),
+    PROPERTY_MAINTENANCE: t('bankStatement.category.propertyMaintenance'),
+    DISCARDED_RESOURCES: t('bankStatement.category.discardedResources'),
+    STOCK_ORDER_RESERVE: t('bankStatement.category.stockOrderReserve'),
+    GRID_SURPLUS_INCOME: t('bankStatement.category.gridSurplusIncome'),
+    GRID_FINE: t('bankStatement.category.gridFine'),
+    FOREX_SWAP_OUT: t('bankStatement.category.forexSwapOut'),
+    FOREX_SWAP_IN: t('bankStatement.category.forexSwapIn'),
+    FUEL_COST: t('bankStatement.category.fuelCost'),
+    BUILDING_ACQUISITION: t('bankStatement.category.buildingAcquisition'),
+    BUILDING_SALE: t('bankStatement.category.buildingSale'),
+    ENERGY_REVENUE: t('bankStatement.category.energyRevenue'),
+    SPOT_MARKET_ENERGY_COST: t('bankStatement.category.spotEnergyCost'),
+    SPOILAGE_LOSS: t('bankStatement.category.spoilageLoss'),
+    GOVERNMENT_CONTRACT_REVENUE: t('bankStatement.category.governmentContractRevenue'),
+    SUPPLY_CONTRACT_REVENUE: t('bankStatement.category.supplyContractRevenue'),
+    SUPPLY_CONTRACT_PAYMENT: t('bankStatement.category.supplyContractPayment'),
+    SUPPLY_CONTRACT_PENALTY: t('bankStatement.category.supplyContractPenalty'),
+    CAMPAIGN_REWARD: t('bankStatement.category.campaignReward'),
   }
 
   return map[cat] ?? cat
@@ -117,7 +137,7 @@ function categoryIcon(cat: string, amount: number): string {
     return '−'
   }
 
-  return ''
+  return amount >= 0 ? '+' : '−'
 }
 </script>
 

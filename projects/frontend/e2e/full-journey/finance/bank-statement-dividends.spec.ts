@@ -41,6 +41,7 @@ test('dividend rows show whether the money was received or paid', async ({ page 
     row('dividend-in', 'Dividend from Subsidiary', 100),
     row('dividend-out', 'Dividend to shareholders', -40),
     { ...row('goods', 'Sale: raw material', 25), category: 'GOODS_SALE' },
+    { ...row('forex', 'USD bought', 10), category: 'FOREX_SWAP_IN' },
   ]
 
   await loginAs(page, state, player)
@@ -55,4 +56,7 @@ test('dividend rows show whether the money was received or paid', async ({ page 
   const sale = page.getByRole('row', { name: /Sale: raw material/ })
   await expect(sale).toContainText('Goods Sale')
   await expect(sale).toContainText('+')
+  await expect(page.getByRole('row', { name: /USD bought/ })).toContainText(
+    'Currency exchange, received',
+  )
 })

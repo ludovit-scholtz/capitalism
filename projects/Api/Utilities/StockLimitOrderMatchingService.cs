@@ -142,12 +142,14 @@ public static class StockLimitOrderMatchingService
             var tradeCost = decimal.Round(tradePrice * tradeQuantity, 4, MidpointRounding.AwayFromZero);
             if (buy.ReservedCashRemaining < limitReservedForFill)
             {
-                CancelBuyAndRelease(buy, buyerAccount, currentTick);
+                CancelBuyAndRelease(db, buy, buyerAccount, currentTick);
                 buyIndex++;
                 continue;
             }
 
             buy.ReservedCashRemaining -= limitReservedForFill;
+            // The fill spends the reserve: it comes back on the statement, and the purchase row below takes the price.
+            RecordReserve(db, buy, limitReservedForFill, currentTick);
             var rebate = decimal.Round(limitReservedForFill - tradeCost, 4, MidpointRounding.AwayFromZero);
             if (rebate > 0m)
             {
@@ -201,6 +203,7 @@ public static class StockLimitOrderMatchingService
             {
                 buyerAccount.Balance += buy.ReservedCashRemaining;
                 buyerAccount.ConcurrencyToken = Guid.NewGuid();
+                RecordReserve(db, buy, buy.ReservedCashRemaining, currentTick);
                 buy.ReservedCashRemaining = 0m;
             }
 
@@ -274,7 +277,7 @@ public static class StockLimitOrderMatchingService
         var accounts = await db.BankAccounts.Where(account => accountIds.Contains(account.Id)).ToDictionaryAsync(account => account.Id, ct);
         foreach (var order in orders)
         {
-            CancelOrderAndRelease(order, accounts[order.SettlementBankAccountId], currentTick);
+            CancelOrderAndRelease(db, order, accounts[order.SettlementBankAccountId], currentTick);
         }
     }
 
@@ -321,10 +324,37 @@ public static class StockLimitOrderMatchingService
             .SumAsync(order => order.Quantity - order.FilledQuantity, ct);
     }
 
-    public static void CancelOrderAndRelease(LimitOrder order, BankAccount settlementAccount, long currentTick)
+    /// <summary>
+    /// The statement row for cash a company's buy order sets aside (negative) or gets back (positive), so the account's
+    /// rows add up to its balance while the order rests. A person has no ledger.
+    /// </summary>
+    public static void RecordReserve(AppDbContext db, LimitOrder order, decimal amount, long tick)
+    {
+        if (!order.OwnerCompanyId.HasValue || amount == 0m)
+        {
+            return;
+        }
+
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = order.OwnerCompanyId.Value,
+            BankAccountId = order.SettlementBankAccountId,
+            Category = LedgerCategory.StockOrderReserve,
+            Description = amount < 0m
+                ? $"Cash set aside for a {order.StockSymbol} buy order"
+                : $"Cash released from a {order.StockSymbol} buy order",
+            Amount = amount,
+            RecordedAtTick = tick,
+            RecordedAtUtc = DateTime.UtcNow,
+        });
+    }
+
+    public static void CancelOrderAndRelease(AppDbContext db, LimitOrder order, BankAccount settlementAccount, long currentTick)
     {
         if (order.ReservedCashRemaining > 0m)
         {
+            RecordReserve(db, order, order.ReservedCashRemaining, currentTick);
             settlementAccount.Balance += order.ReservedCashRemaining;
             settlementAccount.ConcurrencyToken = Guid.NewGuid();
             order.ReservedCashRemaining = 0m;
@@ -345,10 +375,11 @@ public static class StockLimitOrderMatchingService
         order.ReservedCashRemaining = 0m;
     }
 
-    private static void CancelBuyAndRelease(LimitOrder order, BankAccount settlementAccount, long currentTick)
+    private static void CancelBuyAndRelease(AppDbContext db, LimitOrder order, BankAccount settlementAccount, long currentTick)
     {
         if (order.ReservedCashRemaining > 0m)
         {
+            RecordReserve(db, order, order.ReservedCashRemaining, currentTick);
             settlementAccount.Balance += order.ReservedCashRemaining;
             settlementAccount.ConcurrencyToken = Guid.NewGuid();
         }

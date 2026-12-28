@@ -36,10 +36,10 @@ const _myDepositsQuery = r'''
 ''';
 
 const _myBankAccountsQuery = r'''
-  query MyBankAccounts {
-    myBankAccounts {
+  query MyBankAccounts($includeClosed: Boolean!) {
+    myBankAccounts(includeClosed: $includeClosed) {
       id accountNumber currencyCode currencySymbol balance companyId companyName
-      ownerType ownerDisplayName bankBuildingId cityId isDepositAccount canSettleTrades
+      ownerType ownerDisplayName bankBuildingId cityId isDepositAccount canSettleTrades isClosed
     }
   }
 ''';
@@ -187,8 +187,9 @@ class BankingService {
     return list.map((e) => BankDeposit.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<List<PlayerBankAccount>> fetchMyBankAccounts() async {
-    final result = await _graphQlService.request(_myBankAccountsQuery);
+  /// Closed accounts only matter for reading their history, so pickers that move money leave them out.
+  Future<List<PlayerBankAccount>> fetchMyBankAccounts({bool includeClosed = false}) async {
+    final result = await _graphQlService.request(_myBankAccountsQuery, variables: {'includeClosed': includeClosed});
     final list = result['myBankAccounts'] as List<dynamic>? ?? const [];
     return list.map((e) => PlayerBankAccount.fromJson(e as Map<String, dynamic>)).toList();
   }

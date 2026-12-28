@@ -72,7 +72,7 @@ class FakeBankingService implements BankingService {
   }
 
   @override
-  Future<List<PlayerBankAccount>> fetchMyBankAccounts() async {
+  Future<List<PlayerBankAccount>> fetchMyBankAccounts({bool includeClosed = false}) async {
     calls.add('fetchMyBankAccounts');
     return myBankAccounts;
   }

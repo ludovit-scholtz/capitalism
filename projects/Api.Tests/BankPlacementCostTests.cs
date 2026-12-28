@@ -67,5 +67,10 @@ public sealed class BankPlacementCostTests
         Assert.Equal((required, required), (bank.TotalDeposits, baseDeposit.Balance));
         var left = await after.BankAccounts.AsNoTracking().Where(a => a.Id == accountId).Select(a => a.Balance).SingleAsync();
         Assert.InRange(left, 0m, capital + otherCosts - required);
+
+        // Both sides of the base capital are on the statements.
+        var rows = await after.LedgerEntries.AsNoTracking().Where(e => e.CompanyId == companyId).ToListAsync();
+        Assert.Equal(-required, Assert.Single(rows, e => e.Category == LedgerCategory.DepositMade && e.BankAccountId == accountId).Amount);
+        Assert.Equal(required, Assert.Single(rows, e => e.BankAccountId == baseDeposit.Id).Amount);
     }
 }

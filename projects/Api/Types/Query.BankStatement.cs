@@ -106,9 +106,8 @@ public sealed partial class Query
             entriesQuery = entriesQuery.Where(e => e.BankAccountId == accountId.Value);
         if (fromTick.HasValue)
             entriesQuery = entriesQuery.Where(e => e.RecordedAtTick >= fromTick.Value);
-        if (toTick.HasValue)
-            entriesQuery = entriesQuery.Where(e => e.RecordedAtTick <= toTick.Value);
 
+        // Rows after toTick are loaded too: the running balance is counted back from today's, so it needs all of them.
         var allEntries = await entriesQuery
             .Include(e => e.Building)
             .OrderBy(e => e.RecordedAtTick)
@@ -159,7 +158,8 @@ public sealed partial class Query
         }
 
         // Take the requested page (newest first for display) and map to result rows.
-        var pagedEntries = allEntries
+        var shownEntries = allEntries.Where(e => !toTick.HasValue || e.RecordedAtTick <= toTick.Value).ToList();
+        var pagedEntries = shownEntries
             .OrderByDescending(e => e.RecordedAtTick)
             .ThenByDescending(e => e.RecordedAtUtc)
             .Skip(pageOffset)
@@ -186,7 +186,7 @@ public sealed partial class Query
             CurrencyCode = primaryCurrencyCode,
             CurrencySymbol = Mutation.GetCurrencySymbol(primaryCurrencyCode),
             CurrentBalance = currentBalance,
-            TotalEntries = allEntries.Count,
+            TotalEntries = shownEntries.Count,
             Rows = rows,
         };
     }
@@ -268,9 +268,9 @@ public sealed partial class Query
             movementEntries.Clear();
         }
 
+        // As for a company, rows after toTick stay until the running balance has been counted back past them.
         var filteredEntries = movementEntries
             .Where(entry => !fromTick.HasValue || entry.RecordedAtTick >= fromTick.Value)
-            .Where(entry => !toTick.HasValue || entry.RecordedAtTick <= toTick.Value)
             .OrderBy(entry => entry.RecordedAtTick)
             .ThenBy(entry => entry.RecordedAtUtc)
             .ToList();
@@ -285,7 +285,8 @@ public sealed partial class Query
             entry.RunningBalance = runningBalance;
         }
 
-        var rows = filteredEntries
+        var shownEntries = filteredEntries.Where(entry => !toTick.HasValue || entry.RecordedAtTick <= toTick.Value).ToList();
+        var rows = shownEntries
             .OrderByDescending(entry => entry.RecordedAtTick)
             .ThenByDescending(entry => entry.RecordedAtUtc)
             .Skip(pageOffset)
@@ -299,7 +300,7 @@ public sealed partial class Query
             CurrencyCode = personalAccount.CurrencyCode,
             CurrencySymbol = Mutation.GetCurrencySymbol(personalAccount.CurrencyCode),
             CurrentBalance = personalAccount.Balance,
-            TotalEntries = filteredEntries.Count,
+            TotalEntries = shownEntries.Count,
             Rows = rows,
         };
     }

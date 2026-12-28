@@ -67,7 +67,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
       return;
     }
     try {
-      final accounts = await _service.fetchMyBankAccounts();
+      final accounts = await _service.fetchMyBankAccounts(includeClosed: true);
       if (!mounted) return;
       setState(() => _accounts = accounts);
     } catch (_) {
@@ -144,8 +144,11 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
               decoration: const InputDecoration(labelText: 'Account'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('All accounts')),
-                for (final account in _accounts)
-                  DropdownMenuItem(value: account.id, child: Text('${account.companyName ?? 'Personal'} · ${account.currencyCode}')),
+                for (final account in [..._accounts.where((a) => !a.isClosed), ..._accounts.where((a) => a.isClosed)])
+                  DropdownMenuItem(
+                    value: account.id,
+                    child: Text('${account.companyName ?? 'Personal'} · ${account.currencyCode}${account.isClosed ? ' · closed' : ''}'),
+                  ),
               ],
               onChanged: (value) {
                 setState(() => _accountId = value);

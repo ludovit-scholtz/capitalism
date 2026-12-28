@@ -38,6 +38,7 @@ public static class LedgerCalculator
         LedgerCategory.LoanOrigination, LedgerCategory.LoanRepaymentPrincipal,
         LedgerCategory.FounderContribution, LedgerCategory.IpoRaise, LedgerCategory.MergerBalance,
         LedgerCategory.ForexSwapIn, LedgerCategory.ForexSwapOut, LedgerCategory.CampaignReward,
+        LedgerCategory.StockOrderReserve,
     ];
 
     /// <summary>
