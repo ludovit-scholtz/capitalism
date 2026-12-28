@@ -108,7 +108,7 @@ public sealed class RentPhase : ITickPhase
             var constantCosts = building.PricePerSqm.Value
                                 * building.TotalAreaSqm.Value
                                 * GameConstants.PropertyBreakevenOccupancy;
-            await context.CoverChargeAsync(company.Id, constantCosts, city.CurrencyCode, fundingAccount);
+            await context.CoverChargeAsync(company.Id, constantCosts, city.CurrencyCode, fundingAccount, debitedRegardless: true);
             fundingAccount = context.GetBuildingFundingAccount(building);
 
             if (constantCosts > 0m && fundingAccount is not null)

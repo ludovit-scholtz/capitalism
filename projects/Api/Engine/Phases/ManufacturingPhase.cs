@@ -229,7 +229,7 @@ public sealed class ManufacturingPhase : ITickPhase
                 2,
                 MidpointRounding.AwayFromZero);
             manufacturingOperatingCost = laborCost + energyCost;
-            await context.CoverChargeAsync(company.Id, manufacturingOperatingCost, city.CurrencyCode, fundingAccount);
+            await context.CoverChargeAsync(company.Id, manufacturingOperatingCost, city.CurrencyCode, fundingAccount, debitedRegardless: true);
             fundingAccount = context.GetBuildingFundingAccount(building);
 
             if (laborCost > 0m)

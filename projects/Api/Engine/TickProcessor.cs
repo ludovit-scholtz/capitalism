@@ -70,7 +70,7 @@ public sealed partial class TickProcessor(
         gameState.LastTickAtUtc = DateTime.UtcNow;
 
         var ctxSw = Stopwatch.StartNew();
-        var context = await BuildContextAsync(gameState, ct);
+        using var context = await BuildContextAsync(gameState, ct);
         ctxSw.Stop();
 
         var sw = Stopwatch.StartNew();
@@ -134,6 +134,7 @@ public sealed partial class TickProcessor(
         try
         {
             await BalanceMergingSave.SaveAsync(db, ct);
+            context.ReleaseDepositLock();
         }
         finally
         {

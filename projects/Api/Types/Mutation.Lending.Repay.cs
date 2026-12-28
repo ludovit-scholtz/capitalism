@@ -104,6 +104,7 @@ public sealed partial class Mutation
                 ? loan.BorrowerCompany.BankAccounts.FirstOrDefault(a =>
                     a.Id == loan.BorrowerBankAccountId.Value
                     && a.ClosedAtUtc == null
+                    && !a.IsCustomerDeposit
                     && string.Equals(a.CurrencyCode, loanCurrencyCode, StringComparison.OrdinalIgnoreCase))
                 : null;
         borrowerSettlementAccount ??= CompanyBankingService.FindPreferredAccount(

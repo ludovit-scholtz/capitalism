@@ -97,7 +97,7 @@ public sealed partial class Mutation
             // Clamp the merge-time tax to the target's available balance so cash-poor
             // companies cannot merge to escape tax (matching the TaxPhase convention).
             await CustomerDeposits.CoverShortfallAsync(
-                db, targetCompany.Id, taxDue - CompanyBankingService.GetOrdinaryBalance(targetCompany.BankAccounts), currentTick);
+                db, targetCompany.Id, taxDue - Math.Max(0m, CompanyBankingService.GetOrdinaryBalance(targetCompany.BankAccounts)), currentTick);
             var availableBalance = CompanyBankingService.GetAvailableBalance(targetCompany.BankAccounts);
             var taxPaid = Math.Min(availableBalance, taxDue);
             if (taxPaid > 0m && CompanyBankingService.TryDebit(targetCompany.BankAccounts, taxPaid))

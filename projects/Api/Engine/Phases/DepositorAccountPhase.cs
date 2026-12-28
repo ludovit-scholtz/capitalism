@@ -31,5 +31,27 @@ public sealed class DepositorAccountPhase : ITickPhase
             var account = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, companyId, currencyCode);
             context.BankAccountsById.TryAdd(account.Id, account);
         }
+
+        await MoveBuildingsOffDepositsAsync(context);
+    }
+
+    /// <summary>Buildings assigned a deposit before that was refused move to an ordinary account.</summary>
+    private static async Task MoveBuildingsOffDepositsAsync(TickContext context)
+    {
+        foreach (var building in context.BuildingsById.Values)
+        {
+            if (building.BankAccountId is not { } assigned
+                || !context.BankAccountsById.TryGetValue(assigned, out var account)
+                || !account.IsCustomerDeposit
+                || account.CompanyId != building.CompanyId)
+            {
+                continue;
+            }
+
+            var ordinary = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(
+                context.Db, building.CompanyId, context.CitiesById.GetValueOrDefault(building.CityId)?.CurrencyCode ?? account.CurrencyCode);
+            context.BankAccountsById.TryAdd(ordinary.Id, ordinary);
+            building.BankAccountId = ordinary.Id;
+        }
     }
 }

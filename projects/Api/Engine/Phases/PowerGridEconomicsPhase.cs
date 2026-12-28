@@ -137,7 +137,8 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
             return;
 
         await context.CoverChargeAsync(
-            company.Id, fine, city.CurrencyCode, bankAccount ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode));
+            company.Id, fine, city.CurrencyCode, bankAccount ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode),
+            debitedRegardless: true);
         var account = context.GetBuildingFundingAccount(plant) ?? context.GetCompanyFundingAccount(company.Id, city.CurrencyCode);
         if (account is not null)
             account.Balance -= fine;
