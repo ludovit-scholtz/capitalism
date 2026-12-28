@@ -25,7 +25,7 @@ public sealed partial class AppDbInitializer(
     public async Task InitializeAsync()
     {
         await SafelyApplyMigrationsAsync();
-        await EnsureWalletsForPersonalDepositsAsync(dbContext);
+        await RetirePersonalDepositsAsync(dbContext);
         await ClearForeignBuildingAccountsAsync(dbContext);
 
         if (!await dbContext.Players.AnyAsync(p => p.Email == seedOptions.Value.AdminEmail))

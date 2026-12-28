@@ -85,7 +85,7 @@ public sealed class BankInterestVisibilityTests
         var depositorPlayerId = await GetPlayerIdAsync(client, depositorToken);
 
         Guid depositorCompanyId;
-        Guid depositAccountId;
+        Guid fundingAccountId;
         string bankName;
 
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -129,6 +129,7 @@ public sealed class BankInterestVisibilityTests
                 CompanyId = depositorCompany.Id,
                 BankBuildingId = bankBuilding.Id,
                 DepositInterestRatePercent = 12m,
+                DepositedAtTick = 0,
                 IsGovernmentAccount = false,
                 CreatedAtUtc = DateTime.UtcNow,
             };
@@ -140,7 +141,7 @@ public sealed class BankInterestVisibilityTests
             await db.SaveChangesAsync();
 
             depositorCompanyId = depositorCompany.Id;
-            depositAccountId = depositAccount.Id;
+            fundingAccountId = depositorFunding.Id;
         }
 
         var statementResult = await ExecuteGraphQlAsync(
@@ -158,7 +159,7 @@ public sealed class BankInterestVisibilityTests
               }
             }
             """,
-            new { companyId = depositorCompanyId, accountId = depositAccountId, limit = 50 },
+            new { companyId = depositorCompanyId, accountId = fundingAccountId, limit = 50 },
             depositorToken);
 
         var rows = statementResult.GetProperty("data").GetProperty("bankStatement").GetProperty("rows")

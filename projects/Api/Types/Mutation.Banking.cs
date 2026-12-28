@@ -61,35 +61,30 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] ObjectAuthorizationService objectAuthorization)
     {
-        // The tick adds interest to the bank's deposit total, so wait for it before reading that total.
+        // The tick can withdraw from deposits to cover charges, so wait for it before reading the bank's totals.
         using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
-        var depositorCompany = default(Company);
-        var depositorPlayer = default(Player);
-        var isCompanyDepositor = input.DepositorCompanyId.HasValue;
 
-        if (isCompanyDepositor)
+        // Personal money stays in wallets. A bank deposit is a company's money lent to a bank.
+        if (!input.DepositorCompanyId.HasValue)
         {
-            depositorCompany = await db.Companies
-                .FirstOrDefaultAsync(c => c.Id == input.DepositorCompanyId!.Value);
-
-            if (depositorCompany is null || depositorCompany.PlayerId != userId)
-            {
-                throw objectAuthorization.Deny(
-                    userId,
-                    "company",
-                    input.DepositorCompanyId!.Value,
-                    depositorCompany is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
-            }
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Bank deposits are for companies. Personal money stays in your wallet.")
+                    .SetCode("PERSONAL_DEPOSIT_NOT_SUPPORTED")
+                    .Build());
         }
-        else
+
+        var depositorCompany = await db.Companies
+            .FirstOrDefaultAsync(c => c.Id == input.DepositorCompanyId.Value);
+
+        if (depositorCompany is null || depositorCompany.PlayerId != userId)
         {
-            depositorPlayer = await db.Players.FirstOrDefaultAsync(p => p.Id == userId)
-                ?? throw new GraphQLException(
-                    ErrorBuilder.New()
-                        .SetMessage("Authenticated player not found.")
-                        .SetCode("PLAYER_NOT_FOUND")
-                        .Build());
+            throw objectAuthorization.Deny(
+                userId,
+                "company",
+                input.DepositorCompanyId.Value,
+                depositorCompany is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
         var bank = await db.Buildings
@@ -108,7 +103,7 @@ public sealed partial class Mutation
         }
 
         // Bank's own company cannot deposit into its own bank (no self-interest)
-        if (depositorCompany is not null && depositorCompany.Id == bank.CompanyId)
+        if (depositorCompany.Id == bank.CompanyId)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
@@ -149,23 +144,19 @@ public sealed partial class Mutation
         }
 
         var hasExistingActiveAccount = await db.BankAccounts
-            .Include(account => account.Company)
-            .Include(account => account.Player)
             .AnyAsync(account =>
                 account.BankBuildingId == bank.Id
                 && account.ClosedAtUtc == null
                 && !account.IsBaseCapitalDeposit
-                && (isCompanyDepositor
-                    ? account.CompanyId == depositorCompany!.Id
-                    : account.PlayerId == userId));
+                // An ordinary account hosted at a government bank is not a deposit there.
+                && account.DepositedAtTick != null
+                && account.CompanyId == depositorCompany.Id);
 
         if (hasExistingActiveAccount)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage(isCompanyDepositor
-                        ? "You already have an active bank account in this bank. Top up that account instead."
-                        : "You already have an active bank account in this bank.")
+                    .SetMessage("You already have an active bank account in this bank. Top up that account instead.")
                     .SetCode("ACCOUNT_ALREADY_EXISTS")
                     .Build());
         }
@@ -176,15 +167,6 @@ public sealed partial class Mutation
 
         if (input.Amount > 0m)
         {
-            if (depositorCompany is null)
-            {
-                throw new GraphQLException(
-                    ErrorBuilder.New()
-                        .SetMessage("Personal account opening supports zero-balance account creation only.")
-                        .SetCode("PERSONAL_OPENING_TOPUP_NOT_SUPPORTED")
-                        .Build());
-            }
-
             sourceAccount = await ResolveCompanyTransferAccountAsync(
                 db,
                 depositorCompany.Id,
@@ -250,8 +232,7 @@ public sealed partial class Mutation
             Id = Guid.NewGuid(),
             AccountNumber = GenerateRandomAccountNumber(),
             CurrencyCode = cityCurrencyCode,
-            CompanyId = depositorCompany?.Id,
-            PlayerId = depositorPlayer?.Id,
+            CompanyId = depositorCompany.Id,
             BankBuildingId = bank.Id,
             Balance = input.Amount,
             DepositInterestRatePercent = depositRate,
@@ -264,13 +245,7 @@ public sealed partial class Mutation
 
         db.BankAccounts.Add(deposit);
 
-        // Money only moves out of a personal deposit, so the player also gets a wallet that can receive this currency.
-        if (depositorPlayer is not null)
-        {
-            await PersonalBankAccountService.EnsureTrackedAccountAsync(db, depositorPlayer.Id, cityCurrencyCode);
-        }
-
-        if (input.Amount > 0m && depositorCompany is not null)
+        if (input.Amount > 0m)
         {
             // Ledger: depositor makes deposit
             db.LedgerEntries.Add(new LedgerEntry
@@ -308,7 +283,7 @@ public sealed partial class Mutation
 
         await db.SaveChangesAsync();
 
-    return MapToDepositSummary(deposit, bank, depositorCompany, depositorPlayer);
+        return MapToDepositSummary(deposit, bank, depositorCompany, null);
     }
 
     /// <summary>

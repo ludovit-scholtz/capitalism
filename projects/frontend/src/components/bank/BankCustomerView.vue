@@ -14,7 +14,6 @@ const props = defineProps<{
   isAuthenticated: boolean
   activeCompany: Company | null
   isCompanyAccountActive: boolean
-  isPersonalAccountActive: boolean
   myOperatingAccountsHere: PlayerBankAccountSummary[]
   myLoansHere: LoanSummary[]
   myDepositsHere: BankDepositSummary[]
@@ -70,7 +69,7 @@ const directBorrowingOption = computed<LoanOfferSummary | null>(() => {
 
 const myActiveDepositsHere = computed(() => props.myDepositsHere.filter((d) => d.isActive && !d.isBaseCapital))
 const hasCustomerAccount = computed(() => myActiveDepositsHere.value.length > 0)
-const isEligibleDepositContext = computed(() => props.isCompanyAccountActive || props.isPersonalAccountActive)
+const isEligibleDepositContext = computed(() => props.isCompanyAccountActive)
 const myAccountBalance = computed(() => myActiveDepositsHere.value.reduce((sum, d) => sum + d.amount, 0))
 const myAccountInterestEarned = computed(() => myActiveDepositsHere.value.reduce((sum, d) => sum + d.totalInterestPaid, 0))
 const myestDeposit = computed<BankDepositSummary | null>(() => {
@@ -299,7 +298,7 @@ function navigateToForexTransfer() {
         <div class="account-header-info flex flex-row gap-2">
           <h2 class="section-title text-2xl font-bold text-body grow">{{ t('bank.myAccount') }}</h2>
           <span class="account-company-tag inline-flex w-fit items-center rounded-full border border-divider bg-card-raised px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-            {{ isCompanyAccountActive ? activeCompany?.name : t('accountSwitcher.personalAccountHint') }}
+            {{ activeCompany?.name }}
           </span>
         </div>
         <div v-if="hasCustomerAccount && myAccountBalance > 0" class="account-actions flex flex-wrap gap-3">
@@ -380,9 +379,9 @@ function navigateToForexTransfer() {
       <!-- First deposit (no account yet) -->
       <div v-if="!hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
         <p class="account-empty-hint text-sm text-muted sm:text-base">
-          {{ isPersonalAccountActive ? t('bank.personalDepositHint') : t('bank.openAccountHint', { rate: formatPercent(bankInfo?.depositInterestRatePercent ?? 0) }) }}
+          {{ t('bank.openAccountHint', { rate: formatPercent(bankInfo?.depositInterestRatePercent ?? 0) }) }}
         </p>
-        <p v-if="!isPersonalAccountActive" class="rounded-2xl border border-divider bg-card px-4 py-3 text-sm text-muted">{{ t('bank.zeroBalanceFundingHint') }}</p>
+        <p class="rounded-2xl border border-divider bg-card px-4 py-3 text-sm text-muted">{{ t('bank.zeroBalanceFundingHint') }}</p>
         <div v-if="bankInfo" class="repayment-preview rounded-2xl border border-divider bg-card px-4 py-4">
           <div class="preview-row flex items-center justify-between gap-4 text-sm">
             <span>{{ t('bank.depositInterestRate') }}</span>
@@ -404,7 +403,7 @@ function navigateToForexTransfer() {
         <router-link to="/login" class="btn btn-primary">{{ t('auth.login') }}</router-link>
       </div>
       <div v-else class="auth-prompt mt-4">
-        <p>{{ t('bank.companyAccountRequired') }}</p>
+        <p>{{ t('bank.depositCompanyOnly') }}</p>
       </div>
     </section>
 

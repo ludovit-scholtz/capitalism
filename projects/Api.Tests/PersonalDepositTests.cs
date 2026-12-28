@@ -26,101 +26,71 @@ public sealed class PersonalDepositTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task OpeningADeposit_AlsoCreatesAWallet_AndOnlyTheWalletIsListed()
+    public async Task APerson_CannotOpenADeposit()
     {
-        var (token, playerId, depositId) = await OpenDepositAsync();
-        var walletId = await WalletIdAsync(playerId);
-        await SetBalanceAsync(depositId, 500m);
-        await SetBalanceAsync(walletId, 20m);
+        var (token, _, bankId) = await SeedAsync();
 
-        var list = await ExecuteAsync(token, "{ playerCurrencyBalances { currencyCode balance } }", new { });
+        var opened = await OpenAsync(token, bankId);
 
-        var rows = list.GetProperty("data").GetProperty("playerCurrencyBalances").EnumerateArray().ToList();
-        Assert.Equal(["USD", "EUR"], rows.Select(r => r.GetProperty("currencyCode").GetString()));
-        Assert.Equal(20m, rows[1].GetProperty("balance").GetDecimal());
+        Assert.Equal("PERSONAL_DEPOSIT_NOT_SUPPORTED", ErrorCode(opened));
     }
 
     [Fact]
-    public async Task Money_MovesOutOfADeposit_NeverIntoIt()
+    public async Task AnOldPersonalDeposit_IsMovedToTheWalletAndClosedAtStartup()
     {
-        var (token, playerId, depositId) = await OpenDepositAsync();
-        var walletId = await WalletIdAsync(playerId);
-        await SetBalanceAsync(depositId, 500m);
-
-        var outOf = await TransferAsync(token, depositId, walletId, 200m);
-        var into = await TransferAsync(token, walletId, depositId, 50m);
-        var swapped = await ExecuteAsync(token,
-            "mutation($input: ExecuteForexSwapInput!) { executeForexSwap(input: $input) { toAmount } }",
-            new { input = new { fromCurrencyCode = "USD", toCurrencyCode = "EUR", amount = 10m, toBankAccountId = depositId } });
-
-        Assert.False(outOf.TryGetProperty("errors", out var errors), $"Unexpected: {errors}");
-        Assert.Equal("DEPOSIT_TRANSFER_NOT_SUPPORTED", ErrorCode(into));
-        Assert.Equal("DEPOSIT_TRANSFER_NOT_SUPPORTED", ErrorCode(swapped));
-    }
-
-    [Fact]
-    public async Task ADepositOpenedWithoutAWallet_GetsOneHoldingItsMoneyAtStartup()
-    {
-        var (_, playerId, depositId) = await OpenDepositAsync();
-        await SetBalanceAsync(depositId, 500m);
+        var (token, playerId, bankId) = await SeedAsync();
+        var depositId = await AddOldDepositAsync(playerId, bankId, 500m);
+        var orderId = Guid.NewGuid();
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.BankAccounts.Remove(await db.BankAccounts.SingleAsync(a => a.PlayerId == playerId && a.CurrencyCode == "EUR" && a.BankBuildingId == null));
+        db.LimitOrders.Add(new LimitOrder
+        {
+            Id = orderId, CompanyId = (await db.Companies.SingleAsync(c => c.Name == "Saver Bank Co")).Id, Side = LimitOrderSide.Buy,
+            OwnerPlayerId = playerId, SettlementBankAccountId = depositId, Quantity = 1, LimitPrice = 1m,
+        });
         await db.SaveChangesAsync();
 
-        await AppDbInitializer.EnsureWalletsForPersonalDepositsAsync(db);
-        await AppDbInitializer.EnsureWalletsForPersonalDepositsAsync(db);
+        await AppDbInitializer.RetirePersonalDepositsAsync(db);
+        await AppDbInitializer.RetirePersonalDepositsAsync(db);
 
         var accounts = await db.BankAccounts.AsNoTracking().Where(a => a.PlayerId == playerId && a.CurrencyCode == "EUR").ToListAsync();
-        Assert.Equal(500m, accounts.Single(a => a.BankBuildingId == null).Balance);
-        Assert.Equal(0m, accounts.Single(a => a.Id == depositId).Balance);
+        var wallet = accounts.Single(a => a.BankBuildingId == null);
+        var deposit = accounts.Single(a => a.Id == depositId);
+        Assert.Equal(500m, wallet.Balance);
+        Assert.Equal(0m, deposit.Balance);
+        Assert.NotNull(deposit.ClosedAtUtc);
+        Assert.Equal(wallet.Id, (await db.LimitOrders.AsNoTracking().SingleAsync(o => o.Id == orderId)).SettlementBankAccountId);
+
+        var list = await ExecuteAsync(token, "{ playerCurrencyBalances { currencyCode balance } }", new { });
+        var rows = list.GetProperty("data").GetProperty("playerCurrencyBalances").EnumerateArray().ToList();
+        Assert.Equal(500m, rows.Single(r => r.GetProperty("currencyCode").GetString() == "EUR").GetProperty("balance").GetDecimal());
     }
 
     private static string? ErrorCode(JsonElement result)
         => result.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString();
 
-    private async Task<Guid> WalletIdAsync(Guid playerId)
+    private Task<JsonElement> OpenAsync(string token, Guid bankId)
+        => ExecuteAsync(token,
+            "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
+            new { input = new { bankBuildingId = bankId, amount = 0m, depositorCompanyId = (Guid?)null } });
+
+    /// <summary>A personal deposit as earlier versions opened them.</summary>
+    private async Task<Guid> AddOldDepositAsync(Guid playerId, Guid bankId, decimal balance)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return (await db.BankAccounts.SingleAsync(a => a.PlayerId == playerId && a.CurrencyCode == "EUR" && a.BankBuildingId == null)).Id;
-    }
-
-    [Fact]
-    public async Task ADeposit_CannotSettleStockTrades_AndItsStatementHasNoWalletHistory()
-    {
-        var (token, _, depositId) = await OpenDepositAsync();
-        Guid issuerId;
-        await using (var scope = _factory.Services.CreateAsyncScope())
+        var deposit = new BankAccount
         {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var deposit = await db.BankAccounts.SingleAsync(a => a.Id == depositId);
-            deposit.CurrencyCode = "USD";
-            deposit.Balance = 500m;
-            issuerId = (await db.Companies.SingleAsync(c => c.Name == "Saver Bank Co")).Id;
-            await db.SaveChangesAsync();
-        }
-
-        var trade = await ExecuteAsync(token,
-            "mutation($input: BuySharesInput!) { buyShares(input: $input) { companyId } }",
-            new { input = new { companyId = issuerId, shareCount = 1m, tradeAccountType = "PERSON", bankAccountId = depositId } });
-        var statement = await ExecuteAsync(token,
-            "query($accountId: UUID) { bankStatement(accountId: $accountId) { currentBalance rows { amount } } }",
-            new { accountId = depositId });
-
-        Assert.Equal("INVALID_SETTLEMENT_ACCOUNT", trade.GetProperty("errors")[0].GetProperty("extensions").GetProperty("code").GetString());
-        var result = statement.GetProperty("data").GetProperty("bankStatement");
-        Assert.Equal(500m, result.GetProperty("currentBalance").GetDecimal());
-        Assert.Equal(0, result.GetProperty("rows").GetArrayLength());
+            Id = Guid.NewGuid(), PlayerId = playerId, BankBuildingId = bankId, CurrencyCode = "EUR", Balance = balance,
+            AccountNumber = "6666666666666666", DepositedAtTick = 1, CreatedAtUtc = DateTime.UtcNow,
+        };
+        db.BankAccounts.Add(deposit);
+        await db.SaveChangesAsync();
+        return deposit.Id;
     }
 
-    private Task<JsonElement> TransferAsync(string token, Guid from, Guid to, decimal amount)
-        => ExecuteAsync(token,
-            "mutation($input: TransferFundsInput!) { transferFunds(input: $input) { amount } }",
-            new { input = new { fromBankAccountId = from, toBankAccountId = to, amount } });
-
-    /// <summary>A new player with a zero-balance EUR deposit at an open bank in Bratislava.</summary>
-    private async Task<(string Token, Guid PlayerId, Guid DepositId)> OpenDepositAsync()
+    /// <summary>A new player and an open bank in Bratislava.</summary>
+    private async Task<(string Token, Guid PlayerId, Guid BankId)> SeedAsync()
     {
         var register = await TestHelpers.ExecuteGraphQlAsync(
             _client,
@@ -148,18 +118,7 @@ public sealed class PersonalDepositTests : IAsyncLifetime
             bankId = bank.Id;
         }
 
-        var opened = await ExecuteAsync(token,
-            "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }",
-            new { input = new { bankBuildingId = bankId, amount = 0m, depositorCompanyId = (Guid?)null } });
-        return (token, playerId, opened.GetProperty("data").GetProperty("openBankAccount").GetProperty("id").GetGuid());
-    }
-
-    private async Task SetBalanceAsync(Guid accountId, decimal balance)
-    {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        (await db.BankAccounts.SingleAsync(a => a.Id == accountId)).Balance = balance;
-        await db.SaveChangesAsync();
+        return (token, playerId, bankId);
     }
 
     private Task<JsonElement> ExecuteAsync(string token, string query, object variables)

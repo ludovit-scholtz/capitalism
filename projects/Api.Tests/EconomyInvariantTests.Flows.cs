@@ -140,8 +140,6 @@ public sealed partial class EconomyInvariantTests
         var baseline = await SnapshotAsync(factory);
         const string open = "mutation($input: OpenBankAccountInput!) { openBankAccount(input: $input) { id } }";
         const string close = "mutation($input: CloseBankAccountInput!) { closeBankAccount(input: $input) { id } }";
-        var personalId = (await RunAsync(client, depositor.Token, open,
-            new { input = new { bankBuildingId = bankId, amount = 0m } })).GetProperty("openBankAccount").GetProperty("id").GetGuid();
         var depositId = (await RunAsync(client, depositor.Token, open,
             new { input = new { bankBuildingId = bankId, depositorCompanyId = depositor.CompanyId, amount = 50_000m } }))
             .GetProperty("openBankAccount").GetProperty("id").GetGuid();
@@ -154,17 +152,17 @@ public sealed partial class EconomyInvariantTests
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            balance = (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance;
-            Assert.True(balance > 50_000m, "No interest was paid.");
+            var deposit = await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId);
+            Assert.True(deposit.TotalInterestPaid > 0m, "No interest was paid.");
+            balance = deposit.Balance;
+            Assert.Equal(50_000m, balance);
         }
 
         await AssertNoViolationsAsync(factory, baseline);
         await RunAsync(client, depositor.Token, close, new { input = new { depositId, amount = balance } });
-        // Nothing can fund a personal account, and this mutation closes only company deposits, so it stays empty.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.Equal(0m, (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == personalId)).Balance);
             Assert.NotNull((await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).ClosedAtUtc);
         }
 

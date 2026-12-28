@@ -307,7 +307,9 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 ## Bank deposits (decided 2026-12, #751, #752)
 
-- A customer deposit is money lent to the bank. It changes only by a deposit, a withdrawal or interest.
+- A customer deposit is money a company lends to a bank. Money enters and leaves it only by a transfer or withdrawal that also moves the bank's cash and deposit total (#754).
+- Interest is paid each tick into the depositor's ordinary account, never added to the deposit, so the bank pays it once.
+- People have wallets, not deposits. Personal deposits from earlier versions are moved to the wallet and closed at startup.
 - Normal payments and income skip customer deposits (`CompanyBankingService` candidate accounts).
 - A charge the company cannot avoid (wages and energy, loan instalments, taxes, merger tax, contract penalties) first makes a real withdrawal (`CustomerDeposits`), in the players' favour: parked money prevents suspension or default but cannot dodge the charge.
 - Media campaigns are a choice, not an unavoidable charge: they pause when the funding account is short and never draw on deposits.

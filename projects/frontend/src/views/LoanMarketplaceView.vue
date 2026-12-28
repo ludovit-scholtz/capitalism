@@ -106,6 +106,7 @@
                   </button>
                 </div>
               </div>
+              <p v-if="auth.isAuthenticated && !isCompanyAccountActive" class="text-sm text-muted">{{ t('bank.depositCompanyOnly') }}</p>
               <UiStateEmpty v-if="filteredAndSortedBanks.length === 0">{{ t('bank.noBanksAvailable') }}</UiStateEmpty>
               <div v-else class="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
                 <BankCard
@@ -113,6 +114,7 @@
                   :key="bank.bankBuildingId"
                   :bank="bank"
                   :is-authenticated="auth.isAuthenticated"
+                  :can-deposit="auth.isAuthenticated && isCompanyAccountActive"
                   @navigate-to-bank="navigateToBank"
                   @open-deposit-modal="openDepositModal"
                 />
@@ -128,7 +130,6 @@
         :loading="depositLoading"
         :error="depositError"
         :success="depositSuccess"
-        :personal="!isCompanyAccountActive"
         @close="closeDepositModal"
         @confirm="submitDeposit"
       />
@@ -383,7 +384,7 @@ async function submitDeposit() {
   depositLoading.value = true
   depositError.value = null
   depositSuccess.value = false
-  const contextCompanyId = isCompanyAccountActive.value ? (activeCompany.value?.id ?? null) : null
+  const contextCompanyId = activeCompany.value?.id ?? null
   try {
     await gqlRequest(CREATE_DEPOSIT_MUTATION, {
       input: { bankBuildingId: selectedBank.value.bankBuildingId, depositorCompanyId: contextCompanyId, amount: 0 },

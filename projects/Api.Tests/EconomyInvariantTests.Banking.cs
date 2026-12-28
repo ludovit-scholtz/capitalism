@@ -87,8 +87,18 @@ public sealed partial class EconomyInvariantTests
             await AssertInvariantsAsync(factory, baseline, 909, tick);
         }
 
-        // Interest lands in the deposit account. Rows of other tick phases are not all filed under an account.
-        await AssertEachAccountMatchesItsRowsAsync(factory, books, depositId);
+        // Interest lands in the depositor's ordinary account. Rows of other tick phases are not all filed under an account.
+        Guid receivingId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            receivingId = (await db.LedgerEntries.AsNoTracking()
+                .FirstAsync(e => e.CompanyId == depositor.CompanyId && e.Category == LedgerCategory.DepositInterestReceived))
+                .BankAccountId!.Value;
+            Assert.NotEqual(depositId, receivingId);
+        }
+
+        await AssertEachAccountMatchesItsRowsAsync(factory, books, receivingId);
         books = await ReadBooksAsync(factory);
 
         decimal deposit;
@@ -96,7 +106,8 @@ public sealed partial class EconomyInvariantTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             deposit = (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance;
-            Assert.True(deposit > 50_000m, "No interest was paid.");
+            // The deposit keeps the principal: interest was paid out once, not added for the bank to pay again.
+            Assert.Equal(50_000m, deposit);
         }
 
         Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
@@ -106,7 +117,7 @@ public sealed partial class EconomyInvariantTests
             depositor.Token)));
         await AssertInvariantsAsync(factory, baseline, 909, 4);
         await AssertEachAccountMatchesItsRowsAsync(factory, books);
-        // What was deposited and earned has all left again.
+        // What was deposited has all left again.
         Assert.Equal(totalBefore, await TotalDepositsAsync(factory, world.BankBuildingId));
 
         await using var verify = factory.Services.CreateAsyncScope();

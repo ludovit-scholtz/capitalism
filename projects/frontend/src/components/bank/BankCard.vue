@@ -26,10 +26,10 @@
       <button class="btn btn-secondary btn-sm" @click="$emit('navigate-to-bank', bank.bankBuildingId)">
         {{ t('bank.viewBankDetail') }}
       </button>
-      <button v-if="isAuthenticated" class="btn btn-primary btn-sm bank-deposit-btn w-full" @click="$emit('open-deposit-modal', bank)">
+      <button v-if="canDeposit" class="btn btn-primary btn-sm bank-deposit-btn w-full" @click="$emit('open-deposit-modal', bank)">
         {{ t('bank.makeDeposit') }}
       </button>
-      <router-link v-else to="/login" class="btn btn-primary btn-sm">{{ t('auth.login') }}</router-link>
+      <router-link v-else-if="!isAuthenticated" to="/login" class="btn btn-primary btn-sm">{{ t('auth.login') }}</router-link>
     </div>
   </div>
 </template>
@@ -44,6 +44,7 @@ const { t } = useI18n()
 defineProps<{
   bank: BankInfoSummary
   isAuthenticated: boolean
+  canDeposit: boolean
 }>()
 
 defineEmits<{

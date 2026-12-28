@@ -556,8 +556,8 @@ public sealed class BankDepositRateTests
 
         // Per-tick interest = 1,000,000 × (6/100) / 8760 ≈ 6.8493
         var expectedInterest = decimal.Round(1_000_000m * (6m / 100m) / GameConstants.TicksPerYear, 4, MidpointRounding.AwayFromZero);
-        Assert.True(refreshed.Balance > 1_000_000m, "Balance should have increased from interest.");
-        Assert.InRange(refreshed.Balance - 1_000_000m, expectedInterest - 0.001m, expectedInterest + 0.001m);
+        Assert.Equal(1_000_000m, refreshed.Balance); // the interest is paid out, not added to the deposit
+        Assert.InRange(refreshed.TotalInterestPaid, expectedInterest - 0.001m, expectedInterest + 0.001m);
     }
 
     // ── Audit history query ────────────────────────────────────────────────────

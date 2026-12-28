@@ -6,30 +6,39 @@ namespace Api.Data;
 public sealed partial class AppDbInitializer
 {
     /// <summary>
-    /// A personal deposit used to stand in for the wallet in its currency. Wallet lookups now skip deposits, so one opened
-    /// without a wallet gets it here, along with the balance. Personal deposits earn nothing and are not counted in the
-    /// bank's total deposits, so moving the money changes nothing for the bank. New deposits are opened with a wallet.
+    /// Personal deposits earned nothing, could not be paid into and were not counted by their bank, so they are retired:
+    /// what one holds moves to the player's wallet, orders settling on it move with it, and it is closed. The bank paid
+    /// in none of that money, so nothing changes for it. Runs on every start and finds nothing the second time.
     /// </summary>
-    internal static async Task EnsureWalletsForPersonalDepositsAsync(AppDbContext db)
+    internal static async Task RetirePersonalDepositsAsync(AppDbContext db)
     {
         var deposits = await db.BankAccounts
             .Where(deposit => deposit.PlayerId != null && deposit.CompanyId == null && deposit.BankBuildingId != null
-                && deposit.ClosedAtUtc == null
-                && !db.BankAccounts.Any(wallet => wallet.PlayerId == deposit.PlayerId && wallet.BankBuildingId == null
-                    && wallet.CurrencyCode == deposit.CurrencyCode))
+                && deposit.ClosedAtUtc == null)
             .ToListAsync();
+        if (deposits.Count == 0)
+        {
+            return;
+        }
 
+        var tick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultAsync();
         foreach (var deposit in deposits)
         {
             var wallet = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, deposit.PlayerId!.Value, deposit.CurrencyCode);
             wallet.Balance += deposit.Balance;
-            deposit.Balance = 0m;
-            // The alert follows the money: the emptied deposit cannot be refilled.
             wallet.AlertMinBalanceThreshold ??= deposit.AlertMinBalanceThreshold;
-            deposit.AlertMinBalanceThreshold = null;
-            deposit.ConcurrencyToken = Guid.NewGuid();
-        }
+            wallet.ConcurrencyToken = Guid.NewGuid();
 
-        await db.SaveChangesAsync();
+            var orders = await db.LimitOrders.Where(order => order.SettlementBankAccountId == deposit.Id).ToListAsync();
+            orders.ForEach(order => order.SettlementBankAccountId = wallet.Id);
+
+            deposit.Balance = 0m;
+            deposit.AlertMinBalanceThreshold = null;
+            deposit.ClosedAtTick = tick;
+            deposit.ClosedAtUtc = DateTime.UtcNow;
+            deposit.ConcurrencyToken = Guid.NewGuid();
+            // One at a time, so a second deposit of the same currency finds the wallet just created.
+            await db.SaveChangesAsync();
+        }
     }
 }
