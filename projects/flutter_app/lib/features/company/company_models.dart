@@ -35,6 +35,7 @@ class CompanyLedger {
     this.totalDepositInterestPaid = 0,
     this.totalLoanInterestIncome = 0,
     this.totalLoanInterestExpense = 0,
+    this.totalLoanPenalties = 0,
     this.propertyValue = 0,
     this.propertyAppreciation = 0,
     this.buildingValue = 0,
@@ -83,6 +84,7 @@ class CompanyLedger {
   final double totalDepositInterestPaid;
   final double totalLoanInterestIncome;
   final double totalLoanInterestExpense;
+  final double totalLoanPenalties;
   final double propertyValue;
   final double propertyAppreciation;
   final double buildingValue;
@@ -131,6 +133,7 @@ class CompanyLedger {
     totalDepositInterestPaid: (json['totalDepositInterestPaid'] as num?)?.toDouble() ?? 0,
     totalLoanInterestIncome: (json['totalLoanInterestIncome'] as num?)?.toDouble() ?? 0,
     totalLoanInterestExpense: (json['totalLoanInterestExpense'] as num?)?.toDouble() ?? 0,
+    totalLoanPenalties: (json['totalLoanPenalties'] as num?)?.toDouble() ?? 0,
     propertyValue: (json['propertyValue'] as num?)?.toDouble() ?? 0,
     propertyAppreciation: (json['propertyAppreciation'] as num?)?.toDouble() ?? 0,
     buildingValue: (json['buildingValue'] as num?)?.toDouble() ?? 0,

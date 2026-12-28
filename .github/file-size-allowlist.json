@@ -97,7 +97,7 @@
   "projects/frontend/src/components/dashboard/DashboardMainContent.vue": 635,
   "projects/frontend/src/components/forex/GoldAmmSection.vue": 623,
   "projects/frontend/src/components/layout/AppHeader.vue": 1181,
-  "projects/frontend/src/components/ledger/LedgerMainContent.vue": 1002,
+  "projects/frontend/src/components/ledger/LedgerMainContent.vue": 994,
   "projects/frontend/src/components/marketing/MarketingAnalyticsContent.vue": 572,
   "projects/frontend/src/components/onboarding/OnboardingLotSelector.vue": 580,
   "projects/frontend/src/components/profile/RankHistoryChart.vue": 585,

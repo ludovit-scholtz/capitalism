@@ -2545,6 +2545,7 @@ export default {
     depositInterestPaid: 'Vyplatené úroky z vkladov',
     loanInterestIncome: 'Príjem z úrokov z pôžičiek',
     loanInterestExpense: 'Náklady na úroky z pôžičiek',
+    loanPenalties: 'Penále za pôžičky',
     depositsPlaced: 'Bankové vklady',
     cashFromBanking: 'Z bankových operácií',
     mediaHouseIncome: 'Príjem mediálneho domu',

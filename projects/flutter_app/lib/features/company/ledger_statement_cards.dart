@@ -112,6 +112,8 @@ class LedgerStatementsGrid extends StatelessWidget {
             LedgerStatementRow(label: 'Deposit interest paid', amount: -ledger.totalDepositInterestPaid, currencyCode: code, category: 'DEPOSIT_INTEREST_PAID', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalLoanInterestExpense > 0)
             LedgerStatementRow(label: 'Loan interest expense', amount: -ledger.totalLoanInterestExpense, currencyCode: code, category: 'LOAN_INTEREST_EXPENSE', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
+          if (ledger.totalLoanPenalties > 0)
+            LedgerStatementRow(label: 'Loan penalties', amount: -ledger.totalLoanPenalties, currencyCode: code, category: 'LOAN_PENALTY', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalTaxPaid > 0)
             LedgerStatementRow(label: 'Tax paid', amount: -ledger.totalTaxPaid, currencyCode: code, category: 'TAX', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           const Divider(),

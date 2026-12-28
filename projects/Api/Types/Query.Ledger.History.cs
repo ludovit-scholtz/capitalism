@@ -45,19 +45,10 @@ public sealed partial class Query
         decimal taxRate,
         IReadOnlyCollection<LedgerYearAggregateRow> aggregates)
     {
-        var totalRevenue = aggregates.Where(e => (e.Category == LedgerCategory.Revenue || e.Category == LedgerCategory.GovernmentContractRevenue) && e.Total > 0).Sum(e => e.Total);
-        var totalMediaHouseIncome = aggregates.Where(e => e.Category == LedgerCategory.MediaHouseIncome && e.Total > 0).Sum(e => e.Total);
-        var totalRentIncome = aggregates.Where(e => e.Category == LedgerCategory.RentIncome && e.Total > 0).Sum(e => e.Total);
-        var totalPropertyMaintenance = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.PropertyMaintenance && e.Total < 0).Sum(e => e.Total));
-        var totalPurchasingCosts = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.PurchasingCost && e.Total < 0).Sum(e => e.Total));
-        var totalShippingCosts = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.ShippingCost && e.Total < 0).Sum(e => e.Total));
-        var totalLaborCosts = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.LaborCost && e.Total < 0).Sum(e => e.Total));
-        var totalEnergyCosts = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.EnergyCost && e.Total < 0).Sum(e => e.Total));
-        var totalMarketingCosts = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.Marketing && e.Total < 0).Sum(e => e.Total));
-        var totalTaxPaid = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.Tax && e.Total < 0).Sum(e => e.Total));
-        var totalOtherCosts = Math.Abs(aggregates.Where(e => e.Category == LedgerCategory.Other && e.Total < 0).Sum(e => e.Total));
-        // Taxable income = revenue + media house income + rent income minus all deductible operating costs (excluding tax itself).
-        var taxableIncome = Math.Max(totalRevenue + totalMediaHouseIncome + totalRentIncome - totalPurchasingCosts - totalShippingCosts - totalLaborCosts - totalEnergyCosts - totalMarketingCosts - totalPropertyMaintenance, 0m);
+        // The aggregates are split by sign, so they stand for the rows in every sum the yearly statement makes.
+        var rows = aggregates.Select(e => new LedgerEntry { Category = e.Category, Amount = e.Total }).ToList();
+        var taxableIncome = LedgerCalculator.ComputeTaxableIncome(rows);
+        var totalTaxPaid = LedgerCalculator.GetTotalTaxPaid(rows);
         var estimatedIncomeTax = gameYear == currentGameYear
             ? GameTime.ComputeEstimatedIncomeTax(taxableIncome, taxRate)
             : totalTaxPaid;
@@ -66,10 +57,10 @@ public sealed partial class Query
         {
             GameYear = gameYear,
             IsCurrentGameYear = gameYear == currentGameYear,
-            TotalRevenue = totalRevenue,
-            TotalLaborCosts = totalLaborCosts,
-            TotalEnergyCosts = totalEnergyCosts,
-            NetIncome = totalRevenue + totalMediaHouseIncome + totalRentIncome - totalPurchasingCosts - totalShippingCosts - totalLaborCosts - totalEnergyCosts - totalMarketingCosts - totalPropertyMaintenance - totalTaxPaid - totalOtherCosts,
+            TotalRevenue = LedgerCalculator.GetTotalRevenue(rows),
+            TotalLaborCosts = LedgerCalculator.GetTotalLaborCosts(rows),
+            TotalEnergyCosts = LedgerCalculator.GetTotalEnergyCosts(rows),
+            NetIncome = LedgerCalculator.ComputeNetIncome(rows),
             TotalTaxPaid = totalTaxPaid,
             TaxableIncome = taxableIncome,
             EstimatedIncomeTax = estimatedIncomeTax,

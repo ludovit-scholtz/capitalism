@@ -321,3 +321,10 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Currencies are never added up one to one (`CompanyMoney`). Income, income tax and dividends are totalled in USD at the exchange rate, without a fee; each account pays or receives in its own currency and gets its own statement row.
 - Dividend amounts are USD, the currency personal money is kept in. A rejected vote returns to each account exactly what it reserved.
 - A merger taxes only the running game year; earlier years were settled when they ended.
+
+## Profit figures (decided 2026-12, #758)
+
+- Statement, yearly history and tax use the same functions in `LedgerCalculator` (`ComputeNetIncome`, `ComputeTaxableIncome`). Add a new income or cost category there, never in one view only.
+- Loan penalties are a cost when paid (not when added to the debt) and are tax-deductible. A foreclosure splits what it recovers into principal and penalty, penalty first.
+- `Dividend` rows are not operating profit in either direction (additional company, city unlocks, rankings): payouts are no cost, released vote reserves and passing money between companies are no income.
+- Deposit interest rows that name a deposit account (before #754) are income but moved no cash; the cash flow counts that money when it is withdrawn.

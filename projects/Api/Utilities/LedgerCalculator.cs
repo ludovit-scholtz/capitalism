@@ -22,6 +22,8 @@ public static class LedgerCalculator
         LedgerCategory.LoanInterestExpense,
         // Property maintenance on Apartment/Commercial buildings is a deductible operating cost
         LedgerCategory.PropertyMaintenance,
+        // Late-payment penalties on loans, deductible when they are paid
+        LedgerCategory.LoanPenalty,
     ];
 
     /// <summary>
@@ -41,7 +43,8 @@ public static class LedgerCalculator
     /// <summary>
     /// Everything left out when judging whether a company earns money: besides <see cref="MoneyMovements"/>, buying
     /// and selling buildings, upgrades and shares, which turn cash into an asset or back, and goods sales
-    /// through purchasing units, which are not counted as revenue yet.
+    /// through purchasing units, which are not counted as revenue yet. Dividends are left out whole: a payout is not a
+    /// cost of running the company, a released vote reserve is not income, and passing money between companies earns nothing.
     /// </summary>
     public static readonly string[] NotOperatingProfit =
     [
@@ -50,6 +53,7 @@ public static class LedgerCalculator
         LedgerCategory.BuildingAcquisition, LedgerCategory.BuildingSale,
         LedgerCategory.StockPurchase, LedgerCategory.StockSale,
         LedgerCategory.GoodsSale,
+        LedgerCategory.Dividend,
     ];
 
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
@@ -227,21 +231,29 @@ public static class LedgerCalculator
             .Sum(entry => entry.Amount);
     }
 
-    /// <summary>Total loan originations: principal received by borrower (positive = cash in).</summary>
-    public static decimal GetTotalLoanOriginations(IEnumerable<LedgerEntry> entries)
-    {
-        return entries
-            .Where(entry => entry.Category == LedgerCategory.LoanOrigination && entry.Amount > 0m)
-            .Sum(entry => entry.Amount);
-    }
+    /// <summary>What the statement and each year of its history show as earned after every cost it lists.</summary>
+    public static decimal ComputeNetIncome(IReadOnlyCollection<LedgerEntry> entries)
+        => GetTotalRevenue(entries) + GetTotalMediaHouseIncome(entries) + GetTotalRentIncome(entries)
+            + GetTotalDepositInterestReceived(entries) + GetTotalLoanInterestIncome(entries)
+            - GetTotalPurchasingCosts(entries) - GetTotalShippingCosts(entries) - GetTotalLaborCosts(entries)
+            - GetTotalEnergyCosts(entries) - GetTotalMarketingCosts(entries) - GetTotalTaxPaid(entries)
+            - GetTotalOtherCosts(entries) - GetTotalPropertyMaintenance(entries)
+            - GetTotalDepositInterestPaid(entries) - GetTotalLoanInterestExpense(entries) - GetTotalLoanPenalties(entries);
 
-    /// <summary>Total loan repayment principal paid out by borrower (positive value of outflow).</summary>
-    public static decimal GetTotalLoanRepaymentPrincipal(IEnumerable<LedgerEntry> entries)
-    {
-        return Math.Abs(entries
-            .Where(entry => entry.Category == LedgerCategory.LoanRepaymentPrincipal && entry.Amount < 0m)
-            .Sum(entry => entry.Amount));
-    }
+    /// <summary>
+    /// Loans taken minus lent and repayments received minus made: positive rows are money the company got, negative rows
+    /// money it gave, on both sides of a loan.
+    /// </summary>
+    public static decimal GetLoanPrincipalCashFlow(IEnumerable<LedgerEntry> entries)
+        => entries
+            .Where(entry => entry.Category is LedgerCategory.LoanOrigination or LedgerCategory.LoanRepaymentPrincipal)
+            .Sum(entry => entry.Amount);
+
+    /// <summary>Buildings sold minus buildings bought from other players.</summary>
+    public static decimal GetBuildingTradeCashFlow(IEnumerable<LedgerEntry> entries)
+        => entries
+            .Where(entry => entry.Category is LedgerCategory.BuildingSale or LedgerCategory.BuildingAcquisition)
+            .Sum(entry => entry.Amount);
 
     public static decimal ComputeTaxableIncome(IEnumerable<LedgerEntry> entries)
     {

@@ -4,6 +4,7 @@ import { formatInGameTime, formatGameTickTime } from '@/lib/gameTime'
 import { formatMoney } from '@/lib/currencyFormat'
 import CurrencyAmount from '@/components/numbers/CurrencyAmount.vue'
 import CityExpansionPanel from '@/components/ledger/CityExpansionPanel.vue'
+import LedgerCostRow from '@/components/ledger/LedgerCostRow.vue'
 import { computed } from 'vue'
 import type { CityUnlockStatus, CompanyCityFinancialSummary, CompanyLedgerSummary, LedgerEntryResult, TradeRouteResult } from '@/types'
 
@@ -256,30 +257,21 @@ function sparklineHeight(summary: CompanyCityFinancialSummary, revenue: number):
               {{ drillCategory === 'LOAN_INTEREST_INCOME' ? '▲' : '▼' }}
             </button>
           </div>
-          <div class="statement-row cost-row">
-            <span class="row-label">{{ $t('ledger.purchasingCosts') }}</span>
-            <span class="amount-negative">{{ formatAmount(-ledger.totalPurchasingCosts) }}</span>
-            <button
-              class="drill-btn"
-              :class="{ active: drillCategory === 'PURCHASING_COST' }"
-              :aria-label="$t('ledger.drillDown') + ': ' + $t('ledger.purchasingCosts')"
-              @click="emit('drill-toggle', 'PURCHASING_COST')"
-            >
-              {{ drillCategory === 'PURCHASING_COST' ? '▲' : '▼' }}
-            </button>
-          </div>
-          <div v-if="ledger.totalShippingCosts > 0" class="statement-row cost-row">
-            <span class="row-label">{{ $t('ledger.shippingCosts') }}</span>
-            <span class="amount-negative">{{ formatAmount(-ledger.totalShippingCosts) }}</span>
-            <button
-              class="drill-btn"
-              :class="{ active: drillCategory === 'SHIPPING_COST' }"
-              :aria-label="$t('ledger.drillDown') + ': ' + $t('ledger.shippingCosts')"
-              @click="emit('drill-toggle', 'SHIPPING_COST')"
-            >
-              {{ drillCategory === 'SHIPPING_COST' ? '▲' : '▼' }}
-            </button>
-          </div>
+          <LedgerCostRow
+            label-key="purchasingCosts"
+            :amount="formatAmount(-ledger.totalPurchasingCosts)"
+            category="PURCHASING_COST"
+            :drill-category="drillCategory"
+            @toggle="emit('drill-toggle', $event)"
+          />
+          <LedgerCostRow
+            v-if="ledger.totalShippingCosts > 0"
+            label-key="shippingCosts"
+            :amount="formatAmount(-ledger.totalShippingCosts)"
+            category="SHIPPING_COST"
+            :drill-category="drillCategory"
+            @toggle="emit('drill-toggle', $event)"
+          />
           <div v-if="ledger.totalLaborCosts > 0" class="statement-row cost-row">
             <span class="row-label">{{ $t('ledger.laborCosts') }}</span>
             <span class="amount-negative">{{ formatAmount(-ledger.totalLaborCosts) }}</span>
@@ -313,30 +305,30 @@ function sparklineHeight(summary: CompanyCityFinancialSummary, revenue: number):
               {{ drillCategory === 'PROPERTY_MAINTENANCE' ? '▲' : '▼' }}
             </button>
           </div>
-          <div v-if="(ledger.totalDepositInterestPaid ?? 0) > 0" class="statement-row cost-row">
-            <span class="row-label">{{ $t('ledger.depositInterestPaid') }}</span>
-            <span class="amount-negative">{{ formatAmount(-(ledger.totalDepositInterestPaid ?? 0)) }}</span>
-            <button
-              class="drill-btn"
-              :class="{ active: drillCategory === 'DEPOSIT_INTEREST_PAID' }"
-              :aria-label="$t('ledger.drillDown') + ': ' + $t('ledger.depositInterestPaid')"
-              @click="emit('drill-toggle', 'DEPOSIT_INTEREST_PAID')"
-            >
-              {{ drillCategory === 'DEPOSIT_INTEREST_PAID' ? '▲' : '▼' }}
-            </button>
-          </div>
-          <div v-if="(ledger.totalLoanInterestExpense ?? 0) > 0" class="statement-row cost-row">
-            <span class="row-label">{{ $t('ledger.loanInterestExpense') }}</span>
-            <span class="amount-negative">{{ formatAmount(-(ledger.totalLoanInterestExpense ?? 0)) }}</span>
-            <button
-              class="drill-btn"
-              :class="{ active: drillCategory === 'LOAN_INTEREST_EXPENSE' }"
-              :aria-label="$t('ledger.drillDown') + ': ' + $t('ledger.loanInterestExpense')"
-              @click="emit('drill-toggle', 'LOAN_INTEREST_EXPENSE')"
-            >
-              {{ drillCategory === 'LOAN_INTEREST_EXPENSE' ? '▲' : '▼' }}
-            </button>
-          </div>
+          <LedgerCostRow
+            v-if="(ledger.totalDepositInterestPaid ?? 0) > 0"
+            label-key="depositInterestPaid"
+            :amount="formatAmount(-(ledger.totalDepositInterestPaid ?? 0))"
+            category="DEPOSIT_INTEREST_PAID"
+            :drill-category="drillCategory"
+            @toggle="emit('drill-toggle', $event)"
+          />
+          <LedgerCostRow
+            v-if="(ledger.totalLoanInterestExpense ?? 0) > 0"
+            label-key="loanInterestExpense"
+            :amount="formatAmount(-(ledger.totalLoanInterestExpense ?? 0))"
+            category="LOAN_INTEREST_EXPENSE"
+            :drill-category="drillCategory"
+            @toggle="emit('drill-toggle', $event)"
+          />
+          <LedgerCostRow
+            v-if="(ledger.totalLoanPenalties ?? 0) > 0"
+            label-key="loanPenalties"
+            :amount="formatAmount(-(ledger.totalLoanPenalties ?? 0))"
+            category="LOAN_PENALTY"
+            :drill-category="drillCategory"
+            @toggle="emit('drill-toggle', $event)"
+          />
           <div v-if="ledger.totalTaxPaid > 0" class="statement-row cost-row">
             <span class="row-label">{{ $t('ledger.taxPaid') }}</span>
             <span class="amount-negative">{{ formatAmount(-ledger.totalTaxPaid) }}</span>

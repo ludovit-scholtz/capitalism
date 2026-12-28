@@ -2550,6 +2550,7 @@ export default {
     depositInterestPaid: 'Deposit Interest Paid',
     loanInterestIncome: 'Loan Interest Income',
     loanInterestExpense: 'Loan Interest Expense',
+    loanPenalties: 'Loan Penalties',
     depositsPlaced: 'Bank Deposits Placed',
     cashFromBanking: 'From Banking',
     mediaHouseIncome: 'Media House Income',

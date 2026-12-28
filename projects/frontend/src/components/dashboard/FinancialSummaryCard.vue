@@ -12,10 +12,17 @@ interface Props {
 const props = defineProps<Props>()
 const { t } = useI18n()
 
+// Every income and cost that net profit counts, so the three figures on the card belong together.
+const totalRevenue = computed(() => {
+  const l = props.ledger
+  if (!l) return 0
+  return (l.totalRevenue ?? 0) + (l.totalMediaHouseIncome ?? 0) + (l.totalRentIncome ?? 0) + (l.totalDepositInterestReceived ?? 0) + (l.totalLoanInterestIncome ?? 0)
+})
+
 const totalCosts = computed(() => {
   if (!props.ledger) return 0
   const l = props.ledger
-  return (l.totalPurchasingCosts ?? 0) + (l.totalLaborCosts ?? 0) + (l.totalEnergyCosts ?? 0) + (l.totalMarketingCosts ?? 0) + (l.totalOtherCosts ?? 0) + (l.totalTaxPaid ?? 0)
+  return (l.totalPurchasingCosts ?? 0) + (l.totalLaborCosts ?? 0) + (l.totalEnergyCosts ?? 0) + (l.totalMarketingCosts ?? 0) + (l.totalOtherCosts ?? 0) + (l.totalTaxPaid ?? 0) + (l.totalShippingCosts ?? 0) + (l.totalPropertyMaintenance ?? 0) + (l.totalDepositInterestPaid ?? 0) + (l.totalLoanInterestExpense ?? 0) + (l.totalLoanPenalties ?? 0)
 })
 
 /** Use the backend-authoritative netIncome (includes taxes) as the single source of truth. */
@@ -59,7 +66,7 @@ function profitClass(value: number): string {
       <div class="metric flex min-w-24 flex-col gap-1">
         <span class="metric-label text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">{{ t('financialSummary.revenue') }}</span>
         <span class="metric-value text-[1.0625rem] font-bold tabular-nums text-secondary">
-          <CurrencyAmount :amount="ledger.totalRevenue" :currency="currencyCode" :max-chars="12" />
+          <CurrencyAmount :amount="totalRevenue" :currency="currencyCode" :max-chars="12" />
         </span>
       </div>
       <div class="metric flex min-w-24 flex-col gap-1">

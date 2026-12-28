@@ -33,6 +33,7 @@ export interface CompanyLedgerSummary {
   totalDepositInterestPaid: number
   totalLoanInterestIncome: number
   totalLoanInterestExpense: number
+  totalLoanPenalties: number
   propertyValue: number
   propertyAppreciation: number
   buildingValue: number
