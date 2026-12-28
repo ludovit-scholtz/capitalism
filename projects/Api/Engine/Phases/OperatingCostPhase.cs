@@ -21,7 +21,7 @@ public sealed class OperatingCostPhase : ITickPhase
     public string Name => "OperatingCosts";
     public int Order => 50;
 
-    public Task ProcessAsync(TickContext context)
+    public async Task ProcessAsync(TickContext context)
     {
         // Snapshot of every company's asset value, computed in one pass. Recomputing it per building scans all buildings each
         // time (quadratic in the number of buildings) and made the overhead of a building depend on which buildings were
@@ -105,6 +105,9 @@ public sealed class OperatingCostPhase : ITickPhase
 
             // ── Bank account check ──
             var bankAccount = context.GetBuildingFundingAccount(building);
+            await context.CoverFromDepositsAsync(company.Id, totalBuildingCost - (bankAccount?.Balance ?? 0m), city.CurrencyCode,
+                bankAccount?.CurrencyCode == city.CurrencyCode ? bankAccount : null);
+            bankAccount = context.GetBuildingFundingAccount(building);
             var hasAssignedAccount = bankAccount is not null && bankAccount.Id == building.BankAccountId;
 
             if (bankAccount is not null)
@@ -178,7 +181,6 @@ public sealed class OperatingCostPhase : ITickPhase
             }
         }
 
-        return Task.CompletedTask;
     }
 
     private static void AddLedgerEntry(

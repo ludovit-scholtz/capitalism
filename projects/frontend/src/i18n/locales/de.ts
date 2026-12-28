@@ -4052,6 +4052,7 @@ export default {
     forSaleBadge: 'Zum Verkauf',
     viewOnMarket: 'Im Markt anzeigen',
     buyerCompany: 'Käuferunternehmen',
+    fundsInDeposit: 'Ihr Geld liegt in einer Bankeinlage. Heben Sie es zuerst ab und geben Sie dann das Angebot ab.',
     insufficientFunds: 'Unzureichende Mittel für dieses Angebot.',
     offerTip: 'Der Verkäufer muss Ihr Angebot annehmen. Eigentum und Zahlung werden gleichzeitig übertragen.',
   },

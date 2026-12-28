@@ -48,6 +48,15 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (input.Amount != Math.Round(input.Amount, 2))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Transfer amount can have at most two decimals.")
+                    .SetCode("INVALID_AMOUNT")
+                    .Build());
+        }
+
         if (input.Amount <= 0m)
         {
             throw new GraphQLException(
@@ -207,7 +216,7 @@ public sealed partial class Mutation
         if (IsCustomerDeposit(fromAccount))
         {
             var bank = await LoadDepositBankAsync(db, fromAccount, cancellationToken);
-            await PayCustomerFromBankAsync(db, bank, fromAccount, input.Amount, currentTick, fromName, cancellationToken);
+            await CustomerDeposits.PayFromBankAsync(db, bank, fromAccount, input.Amount, currentTick, fromName, cancellationToken);
         }
 
         if (fromAccount.IsBaseCapitalDeposit)

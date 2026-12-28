@@ -26,7 +26,7 @@ public static class BuildingBankAccountProvisioning
             var trackedAssignedAccount = db.BankAccounts.Local
                 .FirstOrDefault(account => account.Id == building.BankAccountId.Value);
 
-            if (trackedAssignedAccount is not null)
+            if (trackedAssignedAccount is { IsCustomerDeposit: false })
             {
                 building.BankAccount = trackedAssignedAccount;
                 return trackedAssignedAccount;
@@ -36,7 +36,7 @@ public static class BuildingBankAccountProvisioning
             var persistedAssignedAccount = await db.BankAccounts
                 .FirstOrDefaultAsync(account => account.Id == building.BankAccountId.Value, cancellationToken);
 
-            if (persistedAssignedAccount is not null)
+            if (persistedAssignedAccount is { IsCustomerDeposit: false })
             {
                 building.BankAccount = persistedAssignedAccount;
                 return persistedAssignedAccount;

@@ -64,6 +64,43 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(9_000_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == deposit.Id)).Balance);
     }
 
+    /// <summary>
+    /// Wages a company cannot pay from its accounts are withdrawn from its deposit, with the bank paying the cash; a payment
+    /// it chooses to make never is.
+    /// </summary>
+    [Fact]
+    public async Task AnUnavoidableCharge_IsWithdrawnFromADeposit_RatherThanSuspendingTheBuilding()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 955);
+        var owner = world.Players[1];
+        var deposit = NewAccount(owner.CompanyId, world.CityCurrency, 1_000_000m);
+        (deposit.BankBuildingId, deposit.DepositedAtTick) = (world.BankBuildingId, 0);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.BankAccounts.Add(deposit);
+            foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == owner.CompanyId).ToListAsync())
+                account.Balance = 0m;
+            (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).TotalDeposits = 1_000_000m;
+            await db.SaveChangesAsync();
+        }
+
+        var books = await ReadBooksAsync(factory);
+        await TickAsync(factory);
+        await AssertEachAccountMatchesItsRowsAsync(factory, books);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var withdrawn = -await after.LedgerEntries.AsNoTracking()
+            .Where(e => e.BankAccountId == deposit.Id && e.Category == LedgerCategory.BankAccountTransferOut)
+            .SumAsync(e => e.Amount);
+        Assert.True(withdrawn > 0m, "the wages should have come out of the deposit");
+        Assert.Equal(1_000_000m - withdrawn, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == deposit.Id)).Balance);
+        Assert.False(await after.Buildings.AnyAsync(b => b.CompanyId == owner.CompanyId && b.IsSuspendedForFunds));
+    }
+
     /// <summary>The largest balance is the deposit, but purchases are charged to the ordinary account.</summary>
     [Fact]
     public async Task TheAccountPickedForAPurchase_IsNeverADeposit()

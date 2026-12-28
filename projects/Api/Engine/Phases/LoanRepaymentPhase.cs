@@ -28,7 +28,7 @@ public sealed class LoanRepaymentPhase : ITickPhase
     private const int DefaultedMissedPaymentThreshold = 3;
     private const long ForeclosureWindowTicks = GameConstants.ForeclosureWindowTicks;
 
-    public Task ProcessAsync(TickContext context)
+    public async Task ProcessAsync(TickContext context)
     {
         // Load loans with NextPaymentTick <= currentTick that are not yet fully repaid.
         var dueLoans = context.Db.Loans
@@ -56,6 +56,7 @@ public sealed class LoanRepaymentPhase : ITickPhase
                 var principalPayment = ComputePrincipalForPayment(loan, isLastPayment);
                 var totalPayment = principalPayment + interestPerPayment;
 
+                await CoverInstalmentAsync(context, loan, borrower.Id, totalPayment);
                 ProcessSinglePayment(context, loan, borrower, lender, totalPayment, principalPayment, interestPerPayment, paymentTick, isLastPayment);
 
                 // Stop processing further payments if the loan was closed or defaulted.
@@ -63,8 +64,28 @@ public sealed class LoanRepaymentPhase : ITickPhase
                     break;
             }
         }
+    }
 
-        return Task.CompletedTask;
+    private static string LoanCurrencyOf(TickContext context, Loan loan)
+        => context.BuildingsById.TryGetValue(loan.BankBuildingId, out var bank)
+            && context.CitiesById.TryGetValue(bank.CityId, out var city)
+            ? city.CurrencyCode
+            : "EUR";
+
+    private static BankAccount? SettlementAccountOf(TickContext context, Loan loan, Guid borrowerId, string currencyCode)
+        => loan.BorrowerBankAccountId.HasValue
+            && context.BankAccountsById.TryGetValue(loan.BorrowerBankAccountId.Value, out var configured)
+            && !configured.IsCustomerDeposit
+            && string.Equals(configured.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase)
+            ? configured
+            : CompanyBankingService.FindPreferredAccount(context.GetCompanyBankAccounts(borrowerId), currencyCode);
+
+    /// <summary>A borrower is not put into default while its money merely sits in a deposit.</summary>
+    private static async Task CoverInstalmentAsync(TickContext context, Loan loan, Guid borrowerId, decimal payment)
+    {
+        var currency = LoanCurrencyOf(context, loan);
+        var account = SettlementAccountOf(context, loan, borrowerId, currency);
+        await context.CoverFromDepositsAsync(borrowerId, payment - (account?.Balance ?? 0m), currency, account);
     }
 
     private static int ComputePaymentsDue(Loan loan, long currentTick)
@@ -134,16 +155,8 @@ public sealed class LoanRepaymentPhase : ITickPhase
             ticksPerPayment = 1;
         }
 
-        var loanCurrencyCode = context.BuildingsById.TryGetValue(loan.BankBuildingId, out var loanBankBuilding)
-            && context.CitiesById.TryGetValue(loanBankBuilding.CityId, out var loanBankCity)
-            ? loanBankCity.CurrencyCode
-            : "EUR";
-
-        var borrowerSettlementAccount = loan.BorrowerBankAccountId.HasValue
-            && context.BankAccountsById.TryGetValue(loan.BorrowerBankAccountId.Value, out var configuredAccount)
-            && string.Equals(configuredAccount.CurrencyCode, loanCurrencyCode, StringComparison.OrdinalIgnoreCase)
-            ? configuredAccount
-            : CompanyBankingService.FindPreferredAccount(context.GetCompanyBankAccounts(borrower.Id), loanCurrencyCode);
+        var loanCurrencyCode = LoanCurrencyOf(context, loan);
+        var borrowerSettlementAccount = SettlementAccountOf(context, loan, borrower.Id, loanCurrencyCode);
         var availableBorrowerBalance = borrowerSettlementAccount?.Balance ?? 0m;
 
         if (availableBorrowerBalance >= totalPayment)

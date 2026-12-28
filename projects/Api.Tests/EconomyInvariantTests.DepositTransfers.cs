@@ -251,9 +251,9 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(5m, (await after.Inventories.AsNoTracking().SingleAsync(i => i.BuildingUnitId == unitId)).Quantity);
     }
 
-    /// <summary>A charge takes ordinary money first, also from a government bank, then customer deposits, base capital last.</summary>
+    /// <summary>A charge takes ordinary money first, also from a government bank, base capital last, and never a customer deposit.</summary>
     [Fact]
-    public void ACharge_DrainsOrdinaryAccountsBeforeDeposits()
+    public void ACharge_SkipsCustomerDeposits()
     {
         var companyId = Guid.NewGuid();
         var governmentBank = NewAccount(companyId, "EUR", 10m);
@@ -265,6 +265,6 @@ public sealed partial class EconomyInvariantTests
 
         var order = Api.Utilities.CompanyBankingService.GetCandidateAccountsForPayment([baseCapital, deposit, governmentBank], "EUR");
 
-        Assert.Equal([governmentBank.Id, deposit.Id, baseCapital.Id], order.Select(account => account.Id));
+        Assert.Equal([governmentBank.Id, baseCapital.Id], order.Select(account => account.Id));
     }
 }

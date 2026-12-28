@@ -212,7 +212,9 @@ public static class CompanyBankingService
         string? currencyCode,
         Guid? excludeAccountId)
     {
+        // Customer deposits are never spent or paid into: see CustomerDeposits.
         var activeAccounts = GetActiveAccounts(accounts)
+            .Where(account => !account.IsCustomerDeposit)
             .Where(account => !excludeAccountId.HasValue || account.Id != excludeAccountId.Value);
 
         if (!string.IsNullOrWhiteSpace(currencyCode))

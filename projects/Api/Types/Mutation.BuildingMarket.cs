@@ -79,6 +79,16 @@ public sealed partial class Mutation
         var availableBalance = CompanyBankingService.GetCurrencyBalance(spendableAccounts, currencyCode);
         if (availableBalance < input.OfferedPrice)
         {
+            // Say so when the money is there but lent to a bank.
+            if (CompanyBankingService.GetCurrencyBalance(buyerCompany.BankAccounts, currencyCode) >= input.OfferedPrice)
+            {
+                throw new GraphQLException(
+                    ErrorBuilder.New()
+                        .SetMessage("Your money is in a bank deposit. Withdraw it first, then make the offer.")
+                        .SetCode("FUNDS_IN_DEPOSIT")
+                        .Build());
+            }
+
             throw new GraphQLException(
                 ErrorBuilder.New()
                     .SetMessage("Insufficient funds.")

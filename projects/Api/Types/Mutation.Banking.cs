@@ -387,7 +387,7 @@ public sealed partial class Mutation
         }
 
         // Transfer cash back to depositor
-        await PayCustomerFromBankAsync(
+        await CustomerDeposits.PayFromBankAsync(
             db, bank, deposit, payout, currentTick, depositorCompany.Name, httpContextAccessor.HttpContext!.RequestAborted);
         if (destinationAccount is not null)
         {
