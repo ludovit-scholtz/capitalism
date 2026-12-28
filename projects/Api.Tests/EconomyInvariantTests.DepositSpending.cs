@@ -101,6 +101,32 @@ public sealed partial class EconomyInvariantTests
         Assert.False(await after.Buildings.AnyAsync(b => b.CompanyId == owner.CompanyId && b.IsSuspendedForFunds));
     }
 
+    /// <summary>A deposit at the company's own bank covers a charge too, although the bank's cash is the company's.</summary>
+    [Fact]
+    public async Task ADepositAtTheCompanysOwnBank_StillCoversACharge()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 956);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
+        var deposit = NewAccount(bank.CompanyId, world.CityCurrency, 1_000m);
+        (deposit.BankBuildingId, deposit.DepositedAtTick) = (bank.Id, 0);
+        var ordinary = NewAccount(bank.CompanyId, world.CityCurrency, 50m);
+        db.BankAccounts.Add(deposit);
+        foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == bank.CompanyId).ToListAsync())
+            account.Balance = 0m;
+        db.BankAccounts.Add(ordinary);
+        await db.SaveChangesAsync();
+        var debtBefore = bank.CentralBankDebt;
+
+        await Api.Utilities.CustomerDeposits.CoverShortfallAsync(db, bank.CompanyId, 50m, 1, into: ordinary);
+        await db.SaveChangesAsync();
+
+        Assert.Equal((100m, 950m, debtBefore + 50m), (ordinary.Balance, deposit.Balance, bank.CentralBankDebt));
+    }
+
     /// <summary>The largest balance is the deposit, but purchases are charged to the ordinary account.</summary>
     [Fact]
     public async Task TheAccountPickedForAPurchase_IsNeverADeposit()

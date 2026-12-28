@@ -38,6 +38,15 @@ public static class CompanyBankingService
         return GetCandidateAccounts(accounts, null, excludeAccountId).FirstOrDefault();
     }
 
+    /// <summary>
+    /// What the company's everyday accounts hold: without customer deposits, and without the capital a bank of its own
+    /// rests on, which is the last resort.
+    /// </summary>
+    public static decimal GetOrdinaryBalance(IEnumerable<BankAccount> accounts, string? currencyCode = null)
+        => GetCandidateAccounts(accounts, currencyCode, null)
+            .Where(account => !account.IsBaseCapitalDeposit)
+            .Sum(account => account.Balance);
+
     /// <summary>Accounts that can pay in the given currency, in the order <see cref="TryDebit"/> drains them.</summary>
     public static IReadOnlyList<BankAccount> GetCandidateAccountsForPayment(
         IEnumerable<BankAccount> accounts,

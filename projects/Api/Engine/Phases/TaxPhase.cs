@@ -37,7 +37,7 @@ public sealed class TaxPhase : ITickPhase
             var taxableIncome = LedgerCalculator.ComputeTaxableIncome(yearlyEntries);
             var incomeTaxDue = GameTime.ComputeEstimatedIncomeTax(taxableIncome, gs.TaxRate);
             await context.CoverFromDepositsAsync(
-                company.Id, incomeTaxDue - CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(company.Id)));
+                company.Id, incomeTaxDue - CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(company.Id)));
             var settledTax = Math.Min(CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(company.Id)), incomeTaxDue);
 
             if (settledTax <= 0m)

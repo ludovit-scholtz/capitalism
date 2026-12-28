@@ -219,7 +219,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         // Clamp the penalty to the seller's available balance and record only the amount
         // actually paid so an under-funded seller cannot credit the buyer with phantom cash.
         await context.CoverFromDepositsAsync(
-            sellerCompany.Id, penalty - CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(sellerCompany.Id)));
+            sellerCompany.Id, penalty - CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(sellerCompany.Id)));
         var availablePenaltyFunds = CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(sellerCompany.Id));
         var penaltyPaid = Math.Min(availablePenaltyFunds, penalty);
         if (penaltyPaid <= 0m)
@@ -229,6 +229,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
 
         var paidFrom = CompanyBankingService.DebitByAccount(
             context.GetCompanyBankAccounts(sellerCompany.Id), penaltyPaid, penaltyPaid, null, null);
+        await context.EnsureSpendableAccountAsync(buyerCompany.Id, contract.CurrencyCode);
         CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(buyerCompany.Id), penaltyPaid, null, out var buyerAccount);
         contract.TotalPenaltyAmount += penaltyPaid;
         contract.PenaltyCount++;

@@ -105,8 +105,11 @@ public sealed class OperatingCostPhase : ITickPhase
 
             // ── Bank account check ──
             var bankAccount = context.GetBuildingFundingAccount(building);
-            await context.CoverFromDepositsAsync(company.Id, totalBuildingCost - (bankAccount?.Balance ?? 0m), city.CurrencyCode,
-                bankAccount?.CurrencyCode == city.CurrencyCode ? bankAccount : null);
+            if ((bankAccount?.Balance ?? 0m) < totalBuildingCost)
+            {
+                await context.CoverChargeAsync(company.Id, totalBuildingCost, city.CurrencyCode,
+                    bankAccount?.CurrencyCode == city.CurrencyCode ? bankAccount : null);
+            }
             bankAccount = context.GetBuildingFundingAccount(building);
             var hasAssignedAccount = bankAccount is not null && bankAccount.Id == building.BankAccountId;
 

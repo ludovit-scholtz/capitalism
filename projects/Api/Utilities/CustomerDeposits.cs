@@ -50,16 +50,19 @@ public static class CustomerDeposits
 
             // Whole cents, as deposits are kept.
             var amount = Math.Min(deposit.Balance, Math.Ceiling(shortfall * 100m) / 100m);
+            var bank = await db.Buildings.SingleAsync(building => building.Id == deposit.BankBuildingId, cancellationToken);
             var target = into ?? CompanyBankingService.FindPreferredAccount(accounts.Concat(paidInto).Distinct(), deposit.CurrencyCode)
                 ?? await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(db, companyId, deposit.CurrencyCode, cancellationToken);
-            var bank = await db.Buildings.SingleAsync(building => building.Id == deposit.BankBuildingId, cancellationToken);
             var depositorName = await db.Companies.Where(company => company.Id == companyId)
                 .Select(company => company.Name).SingleAsync(cancellationToken);
 
-            await PayFromBankAsync(db, bank, deposit, amount, tick, depositorName, cancellationToken);
+            // The cash of the company's own bank is already among its accounts and did not cover the charge, so paying from
+            // it would add nothing: the central bank lends the whole amount.
+            await PayFromBankAsync(db, bank, deposit, amount, tick, depositorName, cancellationToken, useBankCash: bank.CompanyId != companyId);
             deposit.Balance -= amount;
             deposit.ConcurrencyToken = Guid.NewGuid();
-            if (deposit.Balance <= 0m)
+            // An emptied deposit that orders still settle on stays open for what they return.
+            if (deposit.Balance <= 0m && !await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, deposit.Id))
             {
                 deposit.ClosedAtTick = tick;
                 deposit.ClosedAtUtc = DateTime.UtcNow;
@@ -103,7 +106,8 @@ public static class CustomerDeposits
         decimal amount,
         long tick,
         string customerName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool useBankCash = true)
     {
         if (amount <= 0m)
         {
@@ -120,7 +124,9 @@ public static class CustomerDeposits
             .Where(account => !account.IsCustomerDeposit && (!account.IsBaseCapitalDeposit || (account.BankBuildingId == bank.Id && !ownDeposit)))
             .ToList();
         // Only cash in the deposit's currency can be paid out; the central bank covers the rest.
-        var actualBankPay = Math.Min(amount, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)));
+        var actualBankPay = useBankCash
+            ? Math.Min(amount, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)))
+            : 0m;
         var centralBankCoverage = amount - actualBankPay;
 
         // A deposit at the company's own bank is not cash the bank can pay itself from.

@@ -48,15 +48,6 @@ public sealed partial class Mutation
                     .Build());
         }
 
-        if (input.Amount != Math.Round(input.Amount, 2))
-        {
-            throw new GraphQLException(
-                ErrorBuilder.New()
-                    .SetMessage("Transfer amount can have at most two decimals.")
-                    .SetCode("INVALID_AMOUNT")
-                    .Build());
-        }
-
         if (input.Amount <= 0m)
         {
             throw new GraphQLException(
@@ -80,6 +71,16 @@ public sealed partial class Mutation
                 "bank_account",
                 input.FromBankAccountId,
                 fromAccount is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
+        }
+
+        // The whole balance may carry finer figures from ticks, and must be movable so that the account can be closed.
+        if (input.Amount != Math.Round(input.Amount, 2) && input.Amount != fromAccount.Balance)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Transfer amount can have at most two decimals.")
+                    .SetCode("INVALID_AMOUNT")
+                    .Build());
         }
 
         var toAccount = await db.BankAccounts

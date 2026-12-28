@@ -57,6 +57,7 @@ public sealed class LoanRepaymentPhase : ITickPhase
                 var totalPayment = principalPayment + interestPerPayment;
 
                 await CoverInstalmentAsync(context, loan, borrower.Id, totalPayment);
+                await context.EnsureSpendableAccountAsync(lender.Id, LoanCurrencyOf(context, loan));
                 ProcessSinglePayment(context, loan, borrower, lender, totalPayment, principalPayment, interestPerPayment, paymentTick, isLastPayment);
 
                 // Stop processing further payments if the loan was closed or defaulted.
@@ -85,7 +86,7 @@ public sealed class LoanRepaymentPhase : ITickPhase
     {
         var currency = LoanCurrencyOf(context, loan);
         var account = SettlementAccountOf(context, loan, borrowerId, currency);
-        await context.CoverFromDepositsAsync(borrowerId, payment - (account?.Balance ?? 0m), currency, account);
+        await context.CoverChargeAsync(borrowerId, payment, currency, account);
     }
 
     private static int ComputePaymentsDue(Loan loan, long currentTick)
