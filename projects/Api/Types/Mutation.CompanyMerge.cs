@@ -83,37 +83,7 @@ public sealed partial class Mutation
         // Likewise its pending building offers, and any that would leave the player buying from themselves.
         await CancelBuildingOffersAsync(db, targetCompany.Id, userId);
 
-        // Settle taxes for the target company at merge time
-        var taxableEntries = await db.LedgerEntries
-            .Where(e => e.CompanyId == targetCompany.Id)
-            .ToListAsync();
-        var taxableIncome = LedgerCalculator.ComputeTaxableIncome(taxableEntries);
-        var taxRate = gameState?.TaxRate ?? 0m;
-        if (taxableIncome > 0m && taxRate > 0m)
-        {
-            // TaxRate is stored as a percentage (e.g. 15 for 15%); use the shared helper so the
-            // merge-time tax matches the annual TaxPhase calculation instead of over-charging.
-            var taxDue = GameTime.ComputeEstimatedIncomeTax(taxableIncome, taxRate);
-            // Clamp the merge-time tax to the target's available balance so cash-poor
-            // companies cannot merge to escape tax (matching the TaxPhase convention).
-            await CustomerDeposits.CoverShortfallAsync(
-                db, targetCompany.Id, taxDue - CompanyBankingService.GetOrdinaryBalance(targetCompany.BankAccounts), currentTick);
-            var availableBalance = CompanyBankingService.GetAvailableBalance(targetCompany.BankAccounts);
-            var taxPaid = Math.Min(availableBalance, taxDue);
-            if (taxPaid > 0m && CompanyBankingService.TryDebit(targetCompany.BankAccounts, taxPaid))
-            {
-                db.LedgerEntries.Add(new LedgerEntry
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = targetCompany.Id,
-                    Category = LedgerCategory.Tax,
-                    Description = $"Merger settlement tax",
-                    Amount = -taxPaid,
-                    RecordedAtTick = currentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
-            }
-        }
+        await SettleMergerTaxAsync(db, targetCompany, gameState?.TaxRate ?? 0m, currentTick);
 
         await CompanyMergeReferences.TellOthersAboutLocksAsync(db, targetCompany, userId, currentTick);
         await RepointVendorLocksAsync(

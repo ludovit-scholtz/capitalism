@@ -315,3 +315,9 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Media campaigns are a choice, not an unavoidable charge: they pause when the funding account is short and never draw on deposits.
 - A bank's own base capital is not a customer deposit: it stays the owner's last-resort money.
 - Deposits filled by transfers before transfers moved the bank's cash are honoured.
+
+## Companies with several currencies (decided 2026-12)
+
+- Currencies are never added up one to one (`CompanyMoney`). Income, income tax and dividends are totalled in USD at the exchange rate, without a fee; each account pays or receives in its own currency and gets its own statement row.
+- Dividend amounts are USD, the currency personal money is kept in. A rejected vote returns to each account exactly what it reserved.
+- A merger taxes only the running game year; earlier years were settled when they ended.

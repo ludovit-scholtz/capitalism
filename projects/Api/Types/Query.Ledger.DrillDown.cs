@@ -66,6 +66,8 @@ public sealed partial class Query
             .OrderByDescending(c => c.PhaseStartedTick)
             .FirstOrDefaultAsync();
 
+        var currencies = await CompanyMoney.RowCurrenciesAsync(db, entries);
+
         return entries.Select(e => new LedgerEntryResult
         {
             Id = e.Id,
@@ -82,7 +84,7 @@ public sealed partial class Query
             ProductName = e.ProductType?.Name,
             ResourceTypeId = e.ResourceTypeId,
             ResourceName = e.ResourceType?.Name,
-            CurrencyCode = e.Building?.City?.CurrencyCode ?? "EUR",
+            CurrencyCode = currencies[e.Id],
             EventTag = ResolveLedgerEventTag(e, relevantEvents, cycle),
             EventDescription = ResolveLedgerEventDescription(e, relevantEvents, cycle),
         }).ToList();

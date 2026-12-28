@@ -24,17 +24,18 @@ public sealed class DividendPhase : ITickPhase
         var startTick = GameTime.GetStartTickForGameYear(settledGameYear);
         var endTick = GameTime.GetEndTickForGameYear(settledGameYear);
 
-        var yearlyEntriesByCompany = context.Db.LedgerEntries
+        var yearlyEntries = context.Db.LedgerEntries
             .Where(entry => entry.RecordedAtTick >= startTick
                 && entry.RecordedAtTick <= endTick
                 && entry.Category != LedgerCategory.Dividend)
-            .ToList()
-            .GroupBy(entry => entry.CompanyId)
-            .ToDictionary(group => group.Key, group => group.ToList());
+            .ToList();
 
         var shareholdings = context.Db.Shareholdings.ToList();
         var playersById = context.Db.Players.ToDictionary(player => player.Id);
         var companiesById = context.CompaniesById;
+        var rates = await CompanyMoney.LoadRatesAsync(context.Db);
+        var yearlyUsdByCompany = (await CompanyMoney.InUsdAsync(context.Db, yearlyEntries, rates))
+            .ToLookup(entry => entry.CompanyId);
 
         foreach (var company in companiesById.Values)
         {
@@ -43,8 +44,8 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            var yearlyEntries = yearlyEntriesByCompany.GetValueOrDefault(company.Id, []);
-            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(yearlyEntries);
+            // Dividends are declared and reach people in USD; company accounts pay and receive in their own currency.
+            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(yearlyUsdByCompany[company.Id]);
             if (taxableIncome <= 0m)
             {
                 continue;
@@ -60,7 +61,7 @@ public sealed class DividendPhase : ITickPhase
             var targetPool = decimal.Round(postTaxIncome * company.DividendPayoutRatio, 4, MidpointRounding.AwayFromZero);
             // Money in a bank deposit is not paid out: it would leave the bank's deposit total standing.
             var payerAccounts = context.GetCompanyBankAccounts(company.Id).Where(account => !account.IsBankDeposit).ToList();
-            var dividendPool = Math.Min(CompanyBankingService.GetTotalBalance(payerAccounts), targetPool);
+            var dividendPool = Math.Min(CompanyMoney.BalanceUsd(payerAccounts, rates), targetPool);
             if (dividendPool <= 0m)
             {
                 continue;
@@ -97,7 +98,7 @@ public sealed class DividendPhase : ITickPhase
                 }
                 else if (holding.OwnerCompanyId is Guid ownerCompanyId && companiesById.TryGetValue(ownerCompanyId, out var ownerCompany))
                 {
-                    if (!CompanyBankingService.TryCredit(context.GetCompanyBankAccounts(ownerCompanyId), payout, null, out var creditedAccount))
+                    if (CompanyMoney.CreditUsd(context.GetCompanyBankAccounts(ownerCompanyId), payout, rates) is not { } credited)
                     {
                         continue;
                     }
@@ -106,10 +107,10 @@ public sealed class DividendPhase : ITickPhase
                     {
                         Id = Guid.NewGuid(),
                         CompanyId = ownerCompanyId,
-                        BankAccountId = creditedAccount?.Id,
+                        BankAccountId = credited.Account.Id,
                         Category = LedgerCategory.Dividend,
                         Description = $"Dividend received from {company.Name} for game year {settledGameYear}",
-                        Amount = payout,
+                        Amount = credited.Amount,
                         RecordedAtTick = endTick,
                         RecordedAtUtc = DateTime.UtcNow,
                     });
@@ -148,13 +149,9 @@ public sealed class DividendPhase : ITickPhase
                 continue;
             }
 
-            var balancesBefore = payerAccounts.Select(account => (Account: account, account.Balance)).ToList();
-            CompanyBankingService.TryDebit(payerAccounts, totalPaid);
-
             // One row per debited account: the statement view filters by account.
-            var debits = balancesBefore
-                .Where(before => before.Balance != before.Account.Balance)
-                .Select(before => (AccountId: (Guid?)before.Account.Id, Amount: before.Balance - before.Account.Balance))
+            var debits = CompanyMoney.DebitUsd(payerAccounts, totalPaid, rates)
+                .Select(share => (AccountId: (Guid?)share.Account.Id, share.Amount))
                 .ToList();
             if (debits.Count == 0)
             {

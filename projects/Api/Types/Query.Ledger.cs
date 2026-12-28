@@ -80,6 +80,22 @@ public sealed partial class Query
             ? await HistoryAggregateQuery(db.LedgerEntries.AsNoTracking(), companyId).ToListAsync()
             : [];
 
+        // Determine the primary currency and whether multiple currencies are present.
+        var buildingCurrencies = company.Buildings
+            .Select(b => b.City?.CurrencyCode ?? "EUR")
+            .Distinct()
+            .ToList();
+        var primaryCurrencyCode = CompanyMoney.CompanyCurrency(buildingCurrencies);
+
+        // Every total is shown in that currency, converted row by row; the per-building figures keep their own.
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        var recordedAmounts = entries.ToDictionary(e => e.Id, e => e.Amount);
+        var rowCurrencies = await CompanyMoney.RowCurrenciesAsync(db, entries);
+        foreach (var entry in entries)
+        {
+            entry.Amount = CompanyMoney.Convert(entry.Amount, rowCurrencies[entry.Id], primaryCurrencyCode, rates);
+        }
+
         var totalRevenue = LedgerCalculator.GetTotalRevenue(entries);
         var totalGovernmentContractRevenue = entries
             .Where(entry => entry.Category == LedgerCategory.GovernmentContractRevenue && entry.Amount > 0m)
@@ -106,11 +122,6 @@ public sealed partial class Query
         var totalDepositsWithdrawn = LedgerCalculator.GetTotalDepositsWithdrawn(entries);
         var totalLoanOriginations = LedgerCalculator.GetTotalLoanOriginations(entries);
         var totalLoanRepaymentPrincipal = LedgerCalculator.GetTotalLoanRepaymentPrincipal(entries);
-        var taxableIncome = LedgerCalculator.ComputeTaxableIncome(entries);
-        var estimatedIncomeTax = isCurrentYear
-            ? GameTime.ComputeEstimatedIncomeTax(taxableIncome, gameState?.TaxRate ?? 0m)
-            : totalTaxPaid;
-
         var ownedLots = await db.BuildingLots
             .AsNoTracking()
             .Where(lot => lot.OwnerCompanyId == companyId)
@@ -147,18 +158,16 @@ public sealed partial class Query
                     BuildingName = b?.Name ?? string.Empty,
                     BuildingType = b?.Type ?? string.Empty,
                     CurrencyCode = b?.City?.CurrencyCode ?? "EUR",
-                    Revenue = g.Where(e => e.Amount > 0).Sum(e => e.Amount),
-                    Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(e => e.Amount)),
+                    Revenue = g.Where(e => e.Amount > 0).Sum(e => recordedAmounts[e.Id]),
+                    Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(e => recordedAmounts[e.Id])),
                 };
             })
             .ToList();
 
-        // Determine the primary currency and whether multiple currencies are present.
-        var buildingCurrencies = company.Buildings
-            .Select(b => b.City?.CurrencyCode ?? "EUR")
-            .Distinct()
-            .ToList();
-        var primaryCurrencyCode = buildingCurrencies.Count == 1 ? buildingCurrencies[0] : "EUR";
+        var taxableIncome = LedgerCalculator.ComputeTaxableIncome(entries);
+        var estimatedIncomeTax = isCurrentYear
+            ? GameTime.ComputeEstimatedIncomeTax(taxableIncome, gameState?.TaxRate ?? 0m)
+            : totalTaxPaid;
 
         // Build history from the lightweight projection — no in-memory entity hydration needed.
         var history = historyAggregates
@@ -167,12 +176,23 @@ public sealed partial class Query
                 group.Key,
                 currentGameYear,
                 gameState?.TaxRate ?? 0m,
-                group.ToList()))
+                // A row that names neither an account nor a building is already in the ledger's currency.
+                group.Select(item => item with
+                {
+                    Total = CompanyMoney.Convert(item.Total, item.CurrencyCode ?? primaryCurrencyCode, primaryCurrencyCode, rates),
+                }).ToList()))
             .ToDictionary(item => item.GameYear);
 
         if (includeHistory && !history.ContainsKey(currentGameYear))
         {
             history[currentGameYear] = BuildCompanyLedgerHistoryYear(currentGameYear, currentGameYear, gameState?.TaxRate ?? 0m, []);
+        }
+
+        // The running year's row in the history shows the same figures.
+        if (isCurrentYear && history.TryGetValue(currentGameYear, out var runningYear))
+        {
+            runningYear.TaxableIncome = taxableIncome;
+            runningYear.EstimatedIncomeTax = estimatedIncomeTax;
         }
 
         var incomeTaxDueAtTick = GameTime.GetIncomeTaxDueTickForGameYear(selectedGameYear);

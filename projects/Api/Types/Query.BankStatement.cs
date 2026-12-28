@@ -1,6 +1,7 @@
 using Api.Data;
 using Api.Data.Entities;
 using Api.Security;
+using Api.Utilities;
 using HotChocolate.Authorization;
 using Microsoft.EntityFrameworkCore;
 
@@ -114,6 +115,21 @@ public sealed partial class Query
             .ThenBy(e => e.RecordedAtUtc)
             .ToListAsync();
 
+        // Primary currency: prefer the filtered account's currency, then first building city, then EUR.
+        var primaryCurrencyCode = filterCurrencyCode
+            ?? CompanyMoney.CompanyCurrency(company.Buildings.Select(b => b.City?.CurrencyCode ?? "EUR"));
+
+        // Across all accounts, amounts are converted: currencies are never added up one to one.
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        if (selectedAccount is null)
+        {
+            var currencies = await CompanyMoney.RowCurrenciesAsync(db, allEntries);
+            foreach (var entry in allEntries)
+            {
+                entry.Amount = CompanyMoney.Convert(entry.Amount, currencies[entry.Id], primaryCurrencyCode, rates);
+            }
+        }
+
         var ledgerNetBalance = allEntries.Sum(e => e.Amount);
 
         // The accounts are authoritative. Data without company bank accounts falls back to the ledger sum.
@@ -121,14 +137,15 @@ public sealed partial class Query
             ? await db.BankAccounts
                 .AsNoTracking()
                 .Where(a => a.CompanyId == companyId.Value && a.ClosedAtUtc == null)
-                .Select(a => a.Balance)
+                .Select(a => new { a.Balance, a.CurrencyCode })
                 .ToListAsync()
             : null;
 
         var currentBalance = selectedAccount is not null
             ? selectedAccount.Balance
             : activeCompanyAccounts!.Count > 0
-                ? activeCompanyAccounts.Sum()
+                ? activeCompanyAccounts.Sum(a => CompanyMoney.FromUsd(
+                    CompanyMoney.ToUsd(a.Balance, a.CurrencyCode, rates), primaryCurrencyCode, rates))
                 : ledgerNetBalance;
 
         // Compute running balances in chronological order, anchored to current balance.
@@ -161,13 +178,6 @@ public sealed partial class Query
             BuildingId = e.BuildingId,
             BuildingName = e.Building?.Name,
         }).ToList();
-
-        // Primary currency: prefer the filtered account's currency, then first building city, then EUR.
-        var primaryCurrencyCode = filterCurrencyCode
-            ?? company.Buildings
-                .Select(b => b.City?.CurrencyCode)
-                .FirstOrDefault(c => !string.IsNullOrEmpty(c))
-            ?? "EUR";
 
         return new BankStatementResult
         {

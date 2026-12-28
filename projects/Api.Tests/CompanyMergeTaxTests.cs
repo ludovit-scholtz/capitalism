@@ -117,7 +117,8 @@ public sealed class CompanyMergeTaxTests
             };
             db.Companies.AddRange(destination, target);
             db.BankAccounts.Add(NewBankAccount(destination.Id, 0m));
-            db.BankAccounts.Add(NewBankAccount(target.Id, targetBalance));
+            var targetAccount = NewBankAccount(target.Id, targetBalance);
+            db.BankAccounts.Add(targetAccount);
             if (targetCrownBalance > 0m)
                 db.BankAccounts.Add(NewBankAccount(target.Id, targetCrownBalance, "CZK"));
 
@@ -134,6 +135,7 @@ public sealed class CompanyMergeTaxTests
             {
                 Id = Guid.NewGuid(),
                 CompanyId = target.Id,
+                BankAccountId = targetAccount.Id,
                 Category = LedgerCategory.Revenue,
                 Description = "Taxable revenue",
                 Amount = taxableRevenue,
