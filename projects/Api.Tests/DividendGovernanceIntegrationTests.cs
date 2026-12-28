@@ -182,12 +182,12 @@ public sealed class DividendGovernanceIntegrationTests
                 .FirstOrDefaultDeterministicAsync();
             Assert.Equal(201_400m, majorityPersonalBalance);
             Assert.Equal(200_600m, minorityPersonalBalance);
-
             var updatedCompanyBalance = await db.BankAccounts
                 .Where(account => account.CompanyId == listedCompanyId)
                 .Select(account => account.Balance)
                 .FirstOrDefaultDeterministicAsync();
-            Assert.Equal(startingCompanyBalance - 2_000m, updatedCompanyBalance);
+            var paidInEur = CompanyMoney.FromUsd(2_000m, "EUR", await CompanyMoney.LoadRatesAsync(db)); // 2,000 is in USD
+            Assert.Equal(startingCompanyBalance - paidInEur, updatedCompanyBalance);
 
             var settlementNotifications = await db.PlayerNotifications
                 .AsNoTracking()

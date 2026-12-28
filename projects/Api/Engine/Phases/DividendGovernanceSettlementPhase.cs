@@ -48,6 +48,8 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
         var playersById = await context.Db.Players
             .ToDictionaryAsync(player => player.Id);
 
+        var rates = await CompanyMoney.LoadRatesAsync(context.Db);
+
         foreach (var proposal in proposals)
         {
             var proposalVotes = votes.Where(vote => vote.ProposalId == proposal.Id).ToList();
@@ -70,23 +72,12 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
 
             if (passed)
             {
-                await SettleApprovedProposalAsync(context, proposal, shareholdings, ownerCompaniesById, playersById, currentTick);
+                await SettleApprovedProposalAsync(context, proposal, shareholdings, ownerCompaniesById, playersById, rates, currentTick);
             }
             else
             {
                 proposal.Status = DividendProposalStatus.Rejected;
-                CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo);
-                context.Db.LedgerEntries.Add(new LedgerEntry
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = proposal.CompanyId,
-                    BankAccountId = releasedTo?.Id,
-                    Category = LedgerCategory.Dividend,
-                    Description = $"Released dividend reserve for rejected vote ({proposal.DividendPerShare:0.####} per share).",
-                    Amount = proposal.TotalPayout,
-                    RecordedAtTick = currentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
-                });
+                await ReleaseReserveAsync(context, proposal, rates, currentTick);
                 await NotifyShareholdersAsync(
                     context,
                     proposal.CompanyId,
@@ -95,6 +86,55 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                     $"{proposal.Company.Name} dividend proposal was rejected by shareholder vote.",
                     PlayerNotificationType.DividendProposalSettled);
             }
+        }
+    }
+
+    /// <summary>A rejected proposal returns to each account what was reserved from it.</summary>
+    private static async Task ReleaseReserveAsync(
+        TickContext context,
+        DividendProposal proposal,
+        IReadOnlyDictionary<string, decimal> rates,
+        long currentTick)
+    {
+        var reserved = await context.Db.LedgerEntries
+            .AsNoTracking()
+            .Where(entry => entry.CompanyId == proposal.CompanyId
+                && entry.Category == LedgerCategory.Dividend
+                && entry.RecordedAtTick == proposal.ProposedAtTick
+                && entry.Amount < 0m
+                && entry.BankAccountId != null)
+            .ToListAsync();
+        var open = proposal.Company.BankAccounts.Where(account => account.ClosedAtUtc is null).ToDictionary(account => account.Id);
+
+        var releases = new List<(Guid? AccountId, decimal Amount)>();
+        foreach (var row in reserved.Where(row => open.ContainsKey(row.BankAccountId!.Value)))
+        {
+            var account = open[row.BankAccountId!.Value];
+            account.Balance -= row.Amount;
+            account.ConcurrencyToken = Guid.NewGuid();
+            releases.Add((account.Id, -row.Amount));
+        }
+
+        // A reserve that cannot be traced to an open account goes to the main one.
+        if (releases.Count == 0)
+        {
+            var credited = CompanyMoney.CreditUsd(proposal.Company.BankAccounts, proposal.TotalPayout, rates);
+            releases.Add((credited?.Account.Id, credited?.Amount ?? proposal.TotalPayout));
+        }
+
+        foreach (var (accountId, amount) in releases)
+        {
+            context.Db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = proposal.CompanyId,
+                BankAccountId = accountId,
+                Category = LedgerCategory.Dividend,
+                Description = $"Released dividend reserve for rejected vote ({proposal.DividendPerShare:0.####} per share).",
+                Amount = amount,
+                RecordedAtTick = currentTick,
+                RecordedAtUtc = DateTime.UtcNow,
+            });
         }
     }
 
@@ -145,6 +185,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
         IReadOnlyCollection<Shareholding> allShareholdings,
         IReadOnlyDictionary<Guid, Company> ownerCompaniesById,
         IReadOnlyDictionary<Guid, Player> playersById,
+        IReadOnlyDictionary<string, decimal> rates,
         long currentTick)
     {
         proposal.Status = DividendProposalStatus.Settled;
@@ -188,7 +229,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             }
             else if (holding.OwnerCompanyId is Guid ownerCompanyId && ownerCompaniesById.TryGetValue(ownerCompanyId, out var ownerCompany))
             {
-                if (!CompanyBankingService.TryCredit(ownerCompany.BankAccounts, payout, null, out var creditedAccount))
+                if (CompanyMoney.CreditUsd(ownerCompany.BankAccounts, payout, rates) is not { } credited)
                 {
                     continue;
                 }
@@ -211,10 +252,10 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                 {
                     Id = Guid.NewGuid(),
                     CompanyId = ownerCompanyId,
-                    BankAccountId = creditedAccount?.Id,
+                    BankAccountId = credited.Account.Id,
                     Category = LedgerCategory.Dividend,
                     Description = $"Dividend income from {proposal.Company.Name} ({proposal.DividendPerShare:0.####} per share).",
-                    Amount = payout,
+                    Amount = credited.Amount,
                     RecordedAtTick = currentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });

@@ -106,11 +106,6 @@ public sealed partial class Query
         var totalDepositsWithdrawn = LedgerCalculator.GetTotalDepositsWithdrawn(entries);
         var totalLoanOriginations = LedgerCalculator.GetTotalLoanOriginations(entries);
         var totalLoanRepaymentPrincipal = LedgerCalculator.GetTotalLoanRepaymentPrincipal(entries);
-        var taxableIncome = LedgerCalculator.ComputeTaxableIncome(entries);
-        var estimatedIncomeTax = isCurrentYear
-            ? GameTime.ComputeEstimatedIncomeTax(taxableIncome, gameState?.TaxRate ?? 0m)
-            : totalTaxPaid;
-
         var ownedLots = await db.BuildingLots
             .AsNoTracking()
             .Where(lot => lot.OwnerCompanyId == companyId)
@@ -160,6 +155,15 @@ public sealed partial class Query
             .ToList();
         var primaryCurrencyCode = buildingCurrencies.Count == 1 ? buildingCurrencies[0] : "EUR";
 
+        // Totalled in USD like the charge itself, then shown in the ledger's currency.
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        var taxableIncomeUsd = LedgerCalculator.ComputeTaxableIncome(await CompanyMoney.InUsdAsync(db, entries, rates));
+        var taxableIncome = CompanyMoney.FromUsd(taxableIncomeUsd, primaryCurrencyCode, rates);
+        var estimatedIncomeTax = isCurrentYear
+            ? CompanyMoney.FromUsd(
+                GameTime.ComputeEstimatedIncomeTax(taxableIncomeUsd, gameState?.TaxRate ?? 0m), primaryCurrencyCode, rates)
+            : totalTaxPaid;
+
         // Build history from the lightweight projection — no in-memory entity hydration needed.
         var history = historyAggregates
             .GroupBy(item => GameTime.GetGameYear(item.YearIndex * GameConstants.TicksPerYear))
@@ -173,6 +177,13 @@ public sealed partial class Query
         if (includeHistory && !history.ContainsKey(currentGameYear))
         {
             history[currentGameYear] = BuildCompanyLedgerHistoryYear(currentGameYear, currentGameYear, gameState?.TaxRate ?? 0m, []);
+        }
+
+        // The running year's row in the history shows the same figures.
+        if (isCurrentYear && history.TryGetValue(currentGameYear, out var runningYear))
+        {
+            runningYear.TaxableIncome = taxableIncome;
+            runningYear.EstimatedIncomeTax = estimatedIncomeTax;
         }
 
         var incomeTaxDueAtTick = GameTime.GetIncomeTaxDueTickForGameYear(selectedGameYear);

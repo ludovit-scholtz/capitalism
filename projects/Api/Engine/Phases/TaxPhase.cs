@@ -31,37 +31,42 @@ public sealed class TaxPhase : ITickPhase
             .GroupBy(entry => entry.CompanyId)
             .ToDictionary(group => group.Key, group => group.ToList());
 
+        var rates = await CompanyMoney.LoadRatesAsync(context.Db);
+
         foreach (var company in context.CompaniesById.Values)
         {
             var yearlyEntries = yearlyEntriesByCompany.GetValueOrDefault(company.Id, []);
-            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(yearlyEntries);
+            // Income and the tax on it are in USD; each account pays its part in its own currency.
+            var taxableIncome = LedgerCalculator.ComputeTaxableIncome(
+                await CompanyMoney.InUsdAsync(context.Db, yearlyEntries, rates));
             var incomeTaxDue = GameTime.ComputeEstimatedIncomeTax(taxableIncome, gs.TaxRate);
-            await context.CoverFromDepositsAsync(
-                company.Id,
-                incomeTaxDue > 0m ? incomeTaxDue - CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(company.Id)) : 0m);
-            var settledTax = Math.Min(CompanyBankingService.GetAvailableBalance(context.GetCompanyBankAccounts(company.Id)), incomeTaxDue);
-
-            if (settledTax <= 0m)
+            if (incomeTaxDue <= 0m)
             {
                 continue;
             }
 
-            CompanyBankingService.TryDebit(context.GetCompanyBankAccounts(company.Id), settledTax);
-
-            // Get the company's preferred bank account for the ledger entry.
-            var fundingAccount = context.GetCompanyFundingAccount(company.Id);
-
-            context.Db.LedgerEntries.Add(new LedgerEntry
+            var everyday = context.GetCompanyBankAccounts(company.Id).Where(account => !account.IsBaseCapitalDeposit);
+            foreach (var account in await CompanyMoney.CoverFromDepositsAsync(
+                context.Db, company.Id, incomeTaxDue - CompanyMoney.BalanceUsd(everyday, rates), context.CurrentTick, rates))
             {
-                Id = Guid.NewGuid(),
-                CompanyId = company.Id,
-                BankAccountId = fundingAccount?.Id,
-                Category = LedgerCategory.Tax,
-                Description = $"Income tax for game year {settledGameYear} ({gs.TaxRate}% rate)",
-                Amount = -settledTax,
-                RecordedAtTick = endTick,
-                RecordedAtUtc = DateTime.UtcNow,
-            });
+                context.BankAccountsById.TryAdd(account.Id, account);
+            }
+
+            // One row per debited account: a statement shows one account, in its currency.
+            foreach (var (account, amount) in CompanyMoney.DebitUsd(context.GetCompanyBankAccounts(company.Id), incomeTaxDue, rates))
+            {
+                context.Db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = company.Id,
+                    BankAccountId = account.Id,
+                    Category = LedgerCategory.Tax,
+                    Description = $"Income tax for game year {settledGameYear} ({gs.TaxRate}% rate)",
+                    Amount = -amount,
+                    RecordedAtTick = endTick,
+                    RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
         }
 
         // Settle personal stock-sale tax reserves at year-end.

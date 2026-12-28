@@ -1,0 +1,121 @@
+using Api.Data;
+using Api.Data.Entities;
+using Api.Engine;
+using Api.Tests.Infrastructure;
+using Api.Utilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+public sealed partial class EconomyInvariantTests
+{
+    /// <summary>
+    /// A company earning in one currency and holding two pays income tax at the exchange rate, each account its part in its
+    /// own currency with its own statement row.
+    /// </summary>
+    [Fact]
+    public async Task IncomeTax_IsConvertedAndFiledPerAccount()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 957);
+        var company = world.Players[1].CompanyId;
+        var boundary = (long)GameConstants.TicksPerYear;
+        var (eur, czk) = await HoldAsync(factory, company, 5_000m, 300_000m);
+        decimal taxUsd;
+        Dictionary<string, decimal> rates;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var state = await db.GameStates.SingleAsync();
+            state.CurrentTick = boundary - 1;
+            db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(), CompanyId = company, BankAccountId = czk, Category = LedgerCategory.Revenue,
+                Description = "Sales", Amount = 2_520_000m, RecordedAtTick = boundary - 1, RecordedAtUtc = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+            rates = await CompanyMoney.LoadRatesAsync(db);
+            taxUsd = GameTime.ComputeEstimatedIncomeTax(CompanyMoney.ToUsd(2_520_000m, "CZK", rates), state.TaxRate);
+        }
+
+        await TickAsync(factory);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var verify = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var rows = await verify.LedgerEntries.AsNoTracking()
+            .Where(e => e.CompanyId == company && e.Category == LedgerCategory.Tax).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        var fromCzk = -rows.Single(e => e.BankAccountId == czk).Amount;
+        Assert.Equal(0m, (await verify.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == czk)).Balance); // drained first, as the larger
+        var fromEur = -rows.Single(e => e.BankAccountId == eur).Amount;
+        var paidUsd = CompanyMoney.ToUsd(fromCzk, "CZK", rates) + CompanyMoney.ToUsd(fromEur, "EUR", rates);
+        Assert.InRange(paidUsd, taxUsd - 0.01m, taxUsd + 0.01m);
+        Assert.Equal(5_000m - fromEur, (await verify.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == eur)).Balance);
+    }
+
+    /// <summary>A voted dividend reserves at the exchange rate and, rejected, returns to every account what it gave.</summary>
+    [Fact]
+    public async Task ARejectedDividend_ReturnsEachAccountItsOwnCurrency()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 958);
+        var player = world.Players[1];
+        var (eur, czk) = await HoldAsync(factory, player.CompanyId, 900_000m, 3_000_000m);
+        decimal shares;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            shares = (await db.Companies.SingleAsync(c => c.Id == player.CompanyId)).TotalSharesIssued;
+        }
+
+        await RunAsync(client, player.Token,
+            "mutation($input: ProposeDividendInput!) { proposeDividend(input: $input) { id } }",
+            new { input = new { stockSymbol = StockSymbolCodec.FromCompanyId(player.CompanyId), dividendPerShare = 1_000_000m / shares } });
+
+        var reserved = await BalancesAsync(factory, eur, czk);
+        Assert.Equal(0m, reserved.Eur); // 900,000 EUR is not yet 1,000,000 USD, so the koruna account makes up the rest
+        Assert.InRange(reserved.Czk, 1m, 2_999_999m);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var proposal = await db.DividendProposals.SingleAsync(p => p.CompanyId == player.CompanyId);
+            (await db.GameStates.SingleAsync()).CurrentTick = proposal.VotingCloseTick;
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var rows = await verifyScope.ServiceProvider.GetRequiredService<AppDbContext>().LedgerEntries.AsNoTracking()
+            .Where(e => e.CompanyId == player.CompanyId && e.Category == LedgerCategory.Dividend).ToListAsync();
+        Assert.Equal(4, rows.Count);
+        Assert.All(new[] { eur, czk }, account => Assert.Equal(0m, rows.Where(e => e.BankAccountId == account).Sum(e => e.Amount)));
+        Assert.Equal(900_000m, (await BalancesAsync(factory, eur, czk)).Eur);
+    }
+
+    /// <summary>Leaves the company with just a EUR and a CZK account.</summary>
+    private static async Task<(Guid Eur, Guid Czk)> HoldAsync(
+        ApiWebApplicationFactory factory, Guid companyId, decimal eurBalance, decimal czkBalance)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.BankAccounts.RemoveRange(await db.BankAccounts.Where(a => a.CompanyId == companyId).ToListAsync());
+        var eur = NewAccount(companyId, "EUR", eurBalance);
+        var czk = NewAccount(companyId, "CZK", czkBalance);
+        db.BankAccounts.AddRange(eur, czk);
+        await db.SaveChangesAsync();
+        return (eur.Id, czk.Id);
+    }
+
+    private static async Task<(decimal Eur, decimal Czk)> BalancesAsync(ApiWebApplicationFactory factory, Guid eur, Guid czk)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return ((await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == eur)).Balance,
+            (await db.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == czk)).Balance);
+    }
+}

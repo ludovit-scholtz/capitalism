@@ -122,7 +122,8 @@ public sealed partial class Mutation
 
         // Money in a bank deposit has to be withdrawn before it can be paid out.
         var spendableAccounts = company.BankAccounts.Where(account => !account.IsBankDeposit).ToList();
-        if (CompanyBankingService.GetTotalBalance(spendableAccounts) < totalPayout)
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        if (CompanyMoney.BalanceUsd(spendableAccounts, rates) < totalPayout)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
@@ -131,14 +132,8 @@ public sealed partial class Mutation
                     .Build());
         }
 
-        if (!CompanyBankingService.TryDebit(spendableAccounts, totalPayout))
-        {
-            throw new GraphQLException(
-                ErrorBuilder.New()
-                    .SetMessage("Company does not have enough cash to reserve this dividend payout.")
-                    .SetCode("INSUFFICIENT_COMPANY_FUNDS")
-                    .Build());
-        }
+        // The payout is in USD; each account reserves its part in its own currency.
+        var reserved = CompanyMoney.DebitUsd(spendableAccounts, totalPayout, rates);
 
         var proposal = new DividendProposal
         {
@@ -156,13 +151,17 @@ public sealed partial class Mutation
         };
 
         db.DividendProposals.Add(proposal);
-        AddCompanyLedgerEntry(
-            db,
-            company,
-            LedgerCategory.Dividend,
-            $"Reserved dividend payout proposal ({dividendPerShare:0.####} per share) for shareholder vote.",
-            -totalPayout,
-            currentTick);
+        foreach (var (reservedFrom, amount) in reserved)
+        {
+            AddCompanyLedgerEntry(
+                db,
+                company,
+                LedgerCategory.Dividend,
+                $"Reserved dividend payout proposal ({dividendPerShare:0.####} per share) for shareholder vote.",
+                -amount,
+                currentTick,
+                reservedFrom.Id);
+        }
 
         await NotifyShareholdersAboutDividendProposalAsync(
             db,
