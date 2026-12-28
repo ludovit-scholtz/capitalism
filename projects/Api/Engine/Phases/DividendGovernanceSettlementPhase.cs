@@ -128,13 +128,23 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             releases.Add((account.Id, -row.Amount));
         }
 
-        if (closedUsd > 0m && CompanyMoney.CreditUsd(proposal.Company.BankAccounts, closedUsd, rates) is { } moved)
+        if (closedUsd > 0m)
         {
-            releases.Add((moved.Account.Id, moved.Amount));
+            // With no account left to pay into, one is opened: a reserve is always released.
+            if (!proposal.Company.BankAccounts.Any(account => account.ClosedAtUtc is null && !account.IsCustomerDeposit))
+            {
+                await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(
+                    context.Db, proposal.CompanyId, CompanyMoney.Usd);
+            }
+
+            if (CompanyMoney.CreditUsd(proposal.Company.BankAccounts, closedUsd, rates) is { } moved)
+            {
+                releases.Add((moved.Account.Id, moved.Amount));
+            }
         }
 
         // A vote opened before reserves named their account took the figure as it stood, so it comes back that way.
-        if (releases.Count == 0)
+        if (reserved.All(row => row.BankAccountId is null))
         {
             CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo);
             releases.Add((releasedTo?.Id, proposal.TotalPayout));

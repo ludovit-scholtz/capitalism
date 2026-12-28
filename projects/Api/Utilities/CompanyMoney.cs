@@ -43,8 +43,11 @@ public static class CompanyMoney
             .Where(account => accountIds.Contains(account.Id))
             .ToDictionaryAsync(account => account.Id, account => account.CurrencyCode);
         var companyIds = entries.Select(e => e.CompanyId).Distinct().ToList();
+        // Also buildings a row names that have since been sold.
+        var namedBuildingIds = entries.Where(e => e.BankAccountId is null && e.BuildingId.HasValue)
+            .Select(e => e.BuildingId!.Value).Distinct().ToList();
         var buildings = await db.Buildings.AsNoTracking()
-            .Where(building => companyIds.Contains(building.CompanyId))
+            .Where(building => companyIds.Contains(building.CompanyId) || namedBuildingIds.Contains(building.Id))
             .Select(building => new { building.Id, building.CompanyId, building.City.CurrencyCode })
             .ToListAsync();
         var buildingCurrencies = buildings.ToDictionary(building => building.Id, building => building.CurrencyCode);
@@ -167,10 +170,11 @@ public static class CompanyMoney
         var deposits = await db.BankAccounts
             .Where(account => account.CompanyId == companyId && account.ClosedAtUtc == null && account.BankBuildingId != null)
             .ToListAsync(cancellationToken);
+        // Cheapest first across all currencies, so the player keeps the deposits that earn the most.
         var held = deposits.Where(account => account.IsCustomerDeposit && account.Balance > 0m)
-            .GroupBy(account => account.CurrencyCode)
-            .Select(group => (CurrencyCode: group.Key, Balance: group.Sum(account => account.Balance)))
-            .OrderByDescending(group => ToUsd(group.Balance, group.CurrencyCode, rates))
+            .OrderBy(account => account.DepositInterestRatePercent ?? 0m)
+            .ThenByDescending(account => ToUsd(account.Balance, account.CurrencyCode, rates))
+            .Select(account => (account.CurrencyCode, account.Balance))
             .ToList();
 
         foreach (var (currencyCode, balance) in held)
