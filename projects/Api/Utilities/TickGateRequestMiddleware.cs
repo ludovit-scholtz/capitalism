@@ -24,7 +24,11 @@ public static class TickGateRequestMiddleware
         var db = context.RequestServices.GetRequiredService<AppDbContext>();
 
         // Authentication read the player and wallet before the wait; read them again as the tick left them.
-        db.ChangeTracker.Clear();
+        // Not on a WebSocket, whose operations may run side by side in one scope.
+        if (context.RequestServices.GetService<IHttpContextAccessor>()?.HttpContext?.WebSockets.IsWebSocketRequest != true)
+        {
+            db.ChangeTracker.Clear();
+        }
 
         // The tick that was waited for may have ended the game, after GameEndedMutationGuardMiddleware let the request in.
         var ended = await db.GameStates.AsNoTracking()

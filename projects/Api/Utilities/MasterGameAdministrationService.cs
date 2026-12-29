@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -52,13 +53,32 @@ public sealed partial class MasterGameAdministrationService(
 
     // Master calls are made by actions that hold off the tick, so a hung master must not be waited on for long.
     private static readonly TimeSpan MasterCallLimit = TimeSpan.FromSeconds(10);
-    private readonly ConcurrentDictionary<string, Task<MasterGameAdministrationAccessSnapshot>> _accessLookups = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan PublishLimit = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan AccessReuse = TimeSpan.FromSeconds(5);
+    private readonly ConcurrentDictionary<string, AccessLookup> _accessLookups = new(StringComparer.OrdinalIgnoreCase);
 
-    // An admin action holds off the tick while it asks, so one request asks once, however many fields repeat it.
+    private sealed record AccessLookup(Task<MasterGameAdministrationAccessSnapshot> Task)
+    {
+        public long? FinishedAt { get; set; }
+    }
+
+    // An admin action holds off the tick while it asks, so fields that repeat it share one answer, a failure included.
+    // Only briefly: a long-lived connection must notice a revoked role and a master server that is back.
     public Task<MasterGameAdministrationAccessSnapshot> GetGameAdministrationAccessAsync(
         string email,
-        CancellationToken cancellationToken = default) =>
-        _accessLookups.GetOrAdd(email, key => LookUpAccessAsync(key, cancellationToken));
+        CancellationToken cancellationToken = default)
+    {
+        if (_accessLookups.TryGetValue(email, out var known)
+            && (known.FinishedAt is not { } finished || Stopwatch.GetElapsedTime(finished) < AccessReuse))
+        {
+            return known.Task;
+        }
+
+        var lookup = new AccessLookup(LookUpAccessAsync(email, cancellationToken));
+        _accessLookups[email] = lookup;
+        _ = lookup.Task.ContinueWith(_ => lookup.FinishedAt = Stopwatch.GetTimestamp(), TaskContinuationOptions.ExecuteSynchronously);
+        return lookup.Task;
+    }
 
     private async Task<MasterGameAdministrationAccessSnapshot> LookUpAccessAsync(string email, CancellationToken cancellationToken)
     {
@@ -329,7 +349,11 @@ public sealed partial class MasterGameAdministrationService(
                     localizations,
                 })
             },
-            cancellationToken);
+            cancellationToken,
+            // Publishing is not idempotent, so it gets time to finish; only the news of a closing shard is sent under the gate.
+            string.Equals(requesterEmail, GameConstants.SystemRequesterEmail, StringComparison.OrdinalIgnoreCase) && entryType == "CHANGELOG"
+                ? MasterCallLimit
+                : PublishLimit);
 
         return payload.UpsertGameNewsEntry;
     }
@@ -394,11 +418,12 @@ public sealed partial class MasterGameAdministrationService(
     private async Task<TData> SendGraphQlAsync<TData>(
         string query,
         object variables,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? timeLimit = null)
     {
         var client = httpClientFactory.CreateClient("master-server");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(MasterCallLimit);
+        limit.CancelAfter(timeLimit ?? MasterCallLimit);
         GraphQlResponse<TData> graphQlResponse;
         try
         {
