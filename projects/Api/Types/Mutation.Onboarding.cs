@@ -32,6 +32,16 @@ public sealed partial class Mutation
                     .Build());
         var hasActiveProSubscription = ProductAccessService.HasActiveProSubscription(player, nowUtc);
 
+        if (player.OnboardingCompletedAtUtc is not null || player.OnboardingCompanyId is not null
+            || await db.Companies.AnyAsync(company => company.PlayerId == userId))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("You already have a company.")
+                    .SetCode("ONBOARDING_ALREADY_COMPLETED")
+                    .Build());
+        }
+
         // Validate company name
         var trimmedCompanyName = input.CompanyName?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(trimmedCompanyName))

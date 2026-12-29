@@ -10463,10 +10463,10 @@ export function setupMockApi(page: Page, initial?: Partial<MockState>): MockStat
       !q.includes('assignBuildingBankAccount') &&
       // transferFunds mutation response includes companyName/currencySymbol/accountNumber which contain 'me' as substring
       !q.includes('transferFunds') &&
+      // getMineDepletionForecast ('me' via 'Game') and endgameStatus (endga**me**Status) contain 'me' too
       !q.includes('getMineDepletionForecast') &&
       !q.includes('getMineExtractionIntelligence') &&
       !q.includes('endgameStatus') &&
-      // getMineDepletionForecast ('me' via 'Game') and endgameStatus (endga**me**Status) contain 'me' too
       // market queries include cityName/productName fields which contain 'me' as substring
       !q.includes('marketOverview') &&
       !q.includes('marketPrice') &&

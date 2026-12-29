@@ -92,6 +92,12 @@ public sealed class MoneyLooseEndTests
             token)));
 
         Assert.Single(results, result => !result.TryGetProperty("errors", out _));
+        var repeated = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: OnboardingInput!) { completeOnboarding(input: $input) { company { id } } }",
+            new { input = new { industry = "FURNITURE", cityId, productTypeId = Guid.NewGuid(), companyName = "Again" } },
+            token);
+        Assert.Contains("ONBOARDING_ALREADY_COMPLETED", repeated.GetRawText());
         await using var verify = factory.Services.CreateAsyncScope();
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(1, await after.Companies.CountAsync(c => c.PlayerId == playerId));

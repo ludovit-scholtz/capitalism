@@ -13,10 +13,12 @@ public static partial class StockLimitOrderMatchingService
     public static async Task CancelAndRefundAsync(
         AppDbContext db, LimitOrder order, BankAccount? account, long currentTick, CancellationToken ct = default)
     {
-        if (account is { ClosedAtUtc: null } || order.ReservedCashRemaining <= 0m)
+        // An order whose owner was deleted has nobody to return the reserve to.
+        var ownerless = order.OwnerCompanyId is null && order.OwnerPlayerId is null;
+        if (account is { ClosedAtUtc: null } || order.ReservedCashRemaining <= 0m || ownerless)
         {
             // Nothing is added to the account when there is no reserve, so which one it is does not matter.
-            if (account is null)
+            if (account is null or { ClosedAtUtc: not null })
             {
                 CancelOrderWithoutRelease(order, currentTick);
             }
