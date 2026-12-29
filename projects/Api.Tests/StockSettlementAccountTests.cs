@@ -39,7 +39,8 @@ public sealed class StockSettlementAccountTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.Companies.AddRange(buyer, target);
-            db.BankAccounts.Add(euros);
+            // Equity, so that the shares have a price.
+            db.BankAccounts.AddRange(euros, Account(target.Id, "USD", 1_000_000m));
             if (holdsUsd)
             {
                 db.BankAccounts.Add(dollars);
@@ -62,6 +63,7 @@ public sealed class StockSettlementAccountTests
         if (holdsUsd)
         {
             var paid = bought.GetProperty("data").GetProperty("buyShares").GetProperty("totalValue").GetDecimal();
+            Assert.True(paid > 0m);
             Assert.Equal(1_000_000m - paid, (await after.BankAccounts.SingleAsync(a => a.Id == dollars.Id)).Balance);
         }
         else

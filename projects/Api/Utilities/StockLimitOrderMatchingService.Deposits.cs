@@ -25,6 +25,7 @@ public static partial class StockLimitOrderMatchingService
                 continue;
             }
 
+            var returned = order.ReservedCashRemaining > 0m ? " and its cash returned" : string.Empty;
             CancelOrderAndRelease(db, order, held, currentTick);
             _ = order.Side == LimitOrderSide.Buy ? buyOrders.Remove(order) : sellOrders.Remove(order);
 
@@ -39,7 +40,7 @@ public static partial class StockLimitOrderMatchingService
                     playerId,
                     PlayerNotificationType.Generic,
                     "Stock order cancelled",
-                    $"Your {order.StockSymbol} order settled on a bank deposit, which cannot trade. It was cancelled and its cash returned.",
+                    $"Your {order.StockSymbol} order settled on a bank deposit, which cannot trade. It was cancelled{returned}.",
                     currentTick,
                     companyId: order.OwnerCompanyId);
             }
