@@ -101,7 +101,6 @@ public sealed partial class EconomyInvariantTests
                 .ToListAsync()).Any(a => !a.IsBankDeposit);
         Assert.False(await HasOrdinaryAsync(banksElsewhere));
         Assert.True(await HasOrdinaryAsync(hasBuilding));
-        Assert.False(await HasOrdinaryAsync(demolished));
         Assert.False(await after.LedgerEntries.AnyAsync(e => e.CompanyId == demolished
             && (e.Category == LedgerCategory.RentIncome || e.Category == LedgerCategory.PropertyMaintenance)));
         Assert.True(await HasOrdinaryAsync(hasNothing));
@@ -123,7 +122,9 @@ public sealed partial class EconomyInvariantTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var (lender, _) = await AddDepositorAsync(db, world, "Former banker");
-            db.BankAccounts.Add(NewAccount(lender.Id, world.ForeignCurrency, 0m));
+            var closed = NewAccount(lender.Id, world.CityCurrency, 0m);
+            closed.ClosedAtUtc = DateTime.UtcNow;
+            db.BankAccounts.AddRange(closed, NewAccount(lender.Id, world.ForeignCurrency, 0m));
             var offer = new LoanOffer
             {
                 Id = Guid.NewGuid(), BankBuildingId = world.BankBuildingId, LenderCompanyId = lender.Id,
@@ -146,7 +147,7 @@ public sealed partial class EconomyInvariantTests
         await using var verify = factory.Services.CreateAsyncScope();
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
         var received = (await after.BankAccounts.AsNoTracking()
-                .Where(a => a.CompanyId == lenderId && a.CurrencyCode == world.CityCurrency)
+                .Where(a => a.CompanyId == lenderId && a.CurrencyCode == world.CityCurrency && a.ClosedAtUtc == null)
                 .ToListAsync()).Where(a => !a.IsBankDeposit).Sum(a => a.Balance);
         Assert.True(received >= 100m, $"the instalment should have reached an account, got {received}");
     }

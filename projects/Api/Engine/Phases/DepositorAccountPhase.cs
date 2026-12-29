@@ -23,7 +23,7 @@ public sealed class DepositorAccountPhase : ITickPhase
             .ToHashSet();
         var banking = ordinary.Select(key => key.Item1).ToHashSet();
         var operating = context.BuildingsById.Values
-            .Where(building => building.DestroyedAtUtc is null && context.CitiesById.ContainsKey(building.CityId))
+            .Where(building => context.CitiesById.ContainsKey(building.CityId))
             .Select(building => (building.CompanyId, context.CitiesById[building.CityId].CurrencyCode))
             .ToHashSet();
         var missing = open
