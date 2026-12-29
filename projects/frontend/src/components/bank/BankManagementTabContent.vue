@@ -169,7 +169,7 @@ function updateLendingRate(value: number) {
 
   <!-- Dynamic Deposit Rate Panel (owner only, bank activated) -->
   <BankDepositRatePanel
-    v-if="bankInfo.baseCapitalDeposited"
+    v-if="bankInfo.baseCapitalDeposited || bankInfo.totalDeposits > 0"
     :current-rate-percent="bankInfo.depositInterestRatePercent"
     :pending-rate-percent="bankInfo.pendingDepositInterestRatePercent ?? null"
     :pending-rate-effective-tick="bankInfo.pendingDepositRateEffectiveTick ?? null"

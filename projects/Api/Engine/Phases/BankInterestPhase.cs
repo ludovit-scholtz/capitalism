@@ -40,7 +40,9 @@ public sealed class BankInterestPhase : ITickPhase
 
         // Load bank buildings with outstanding central-bank debt for interest charging
         var bankBuildings = await context.Db.Buildings
-            .Where(b => b.Type == BuildingType.Bank && b.BaseCapitalDeposited)
+            // A bank closed for new business still owes the central bank and applies the rate its owner set.
+            .Where(b => b.Type == BuildingType.Bank
+                && (b.BaseCapitalDeposited || b.CentralBankDebt > 0m || b.PendingDepositInterestRatePercent != null))
             .ToListAsync();
 
         if (deposits.Count == 0 && bankBuildings.Count == 0)

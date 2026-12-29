@@ -56,7 +56,10 @@ public sealed partial class Mutation
             bank => bank.Company?.PlayerId == userId,
             httpContextAccessor.HttpContext.RequestAborted);
 
-        if (!bank.BaseCapitalDeposited)
+        // A closed bank that still pays customers may change what it pays them.
+        if (!bank.BaseCapitalDeposited && !await db.BankAccounts.AnyAsync(account => account.BankBuildingId == bank.Id
+                && account.DepositedAtTick != null && !account.IsBaseCapitalDeposit
+                && account.CompanyId != bank.CompanyId && account.ClosedAtUtc == null))
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
