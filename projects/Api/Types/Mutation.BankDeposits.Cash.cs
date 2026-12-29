@@ -39,6 +39,18 @@ public sealed partial class Mutation
         bank.TotalDeposits = Math.Max(0m, bank.TotalDeposits - released);
     }
 
+    /// <summary>The rate of a deposit after money is added to it, weighted by amount.</summary>
+    internal static decimal? BlendedRate(decimal held, decimal? heldRate, decimal added, decimal? bankRate)
+    {
+        if (bankRate is not decimal current || added <= 0m)
+        {
+            return heldRate;
+        }
+
+        var kept = Math.Max(0m, held);
+        return decimal.Round((kept * (heldRate ?? current) + added * current) / (kept + added), 4, MidpointRounding.AwayFromZero);
+    }
+
     /// <summary>The bank takes the cash for money added to a deposit. The caller moves the two account balances.</summary>
     private static async Task ReceiveCustomerCashAsync(
         AppDbContext db,
@@ -54,6 +66,10 @@ public sealed partial class Mutation
 
         cashAccount.Balance += amount;
         bank.TotalDeposits += amount;
+        // Money added to an old deposit earns what the bank pays now; what was there keeps its rate until the bank's
+        // scheduled change reaches it. The balance already holds the new money.
+        deposit.DepositInterestRatePercent = BlendedRate(
+            deposit.Balance - amount, deposit.DepositInterestRatePercent, amount, bank.DepositInterestRatePercent);
         db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),

@@ -20,6 +20,9 @@ describe('useForexData queries', () => {
       expect(query).toContain('isDepositAccount')
       // Without it the swap form cannot tell a company deposit from a government bank account.
       expect(query).toContain('canSettleTrades')
+      // Without these the transfer form offers what the server refuses.
+      expect(query).toContain('canReceiveTransfer')
+      expect(query).toContain('canSendTransfer')
     }
   })
 })

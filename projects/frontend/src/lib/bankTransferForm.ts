@@ -39,6 +39,7 @@ export function getTransferDestinations(
     (account) =>
       account.id !== from.id &&
       account.currencyCode === from.currencyCode &&
-      !isPersonalDeposit(account),
+      !isPersonalDeposit(account) &&
+      account.canReceiveTransfer !== false,
   )
 }

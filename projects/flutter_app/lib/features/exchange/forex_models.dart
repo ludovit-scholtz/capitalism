@@ -146,6 +146,8 @@ class BankAccountOption {
     required this.balance,
     required this.ownerDisplayName,
     this.isPersonalDeposit = false,
+    this.canReceive = true,
+    this.canSend = true,
   });
 
   final String id;
@@ -158,6 +160,11 @@ class BankAccountOption {
   /// A deposit the player holds personally. Money cannot be transferred into it.
   final bool isPersonalDeposit;
 
+  /// What `transferFunds` accepts: locked bank capital never moves, and some
+  /// deposits cannot be added to.
+  final bool canReceive;
+  final bool canSend;
+
   factory BankAccountOption.fromJson(Map<String, dynamic> json) => BankAccountOption(
     id: json['id'] as String,
     accountNumber: (json['accountNumber'] as String?) ?? '',
@@ -167,6 +174,8 @@ class BankAccountOption {
     balance: ((json['spendableBalance'] ?? json['balance']) as num?)?.toDouble() ?? 0,
     ownerDisplayName: (json['ownerDisplayName'] as String?) ?? '',
     isPersonalDeposit: json['ownerType'] == 'PERSON' && json['isDepositAccount'] == true,
+    canReceive: json['canReceiveTransfer'] as bool? ?? true,
+    canSend: json['canSendTransfer'] as bool? ?? true,
   );
 }
 

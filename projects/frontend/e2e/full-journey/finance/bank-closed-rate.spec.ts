@@ -67,3 +67,52 @@ for (const totalDeposits of [5_000, 0]) {
     }
   })
 }
+
+test('tells a visitor why a closed bank offers no account', async ({ page }) => {
+  const player = makePlayer({ onboardingCompletedAtUtc: '2026-01-01T00:00:00Z' })
+  player.companies.push({
+    id: 'visitor-company',
+    playerId: player.id,
+    name: 'Visitor Co',
+    cash: 500_000,
+    foundedAtUtc: '2026-01-01T00:00:00Z',
+    buildings: [],
+  })
+  player.activeAccountType = 'COMPANY'
+  player.activeCompanyId = 'visitor-company'
+  const state = setupMockApi(page, {
+    players: [player],
+    allBanks: [
+      {
+        bankBuildingId: 'bank-building-1',
+        bankBuildingName: 'City Bank',
+        cityId: 'city-ba',
+        cityName: 'Bratislava',
+        lenderCompanyId: 'someone-else',
+        lenderCompanyName: 'Other Corp',
+        depositInterestRatePercent: 3,
+        lendingInterestRatePercent: 8,
+        totalDeposits: 0,
+        lendableCapacity: 0,
+        outstandingLoanPrincipal: 0,
+        availableLendingCapacity: 0,
+        baseCapitalDeposited: false,
+        centralBankDebt: 0,
+        centralBankInterestRatePercent: 2,
+        reserveRequirement: 0,
+        availableCash: 0,
+        reserveShortfall: 0,
+        liquidityStatus: 'HEALTHY',
+        cityCurrencyCode: 'EUR',
+        cityCurrencySymbol: '€',
+        baseCapitalRequirement: 10_000_000,
+      },
+    ],
+  })
+  await loginAs(page, state, player)
+
+  await page.goto('/bank/bank-building-1')
+
+  await expect(page.getByText('This bank is not taking new accounts or loans')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open account' })).toHaveCount(0)
+})

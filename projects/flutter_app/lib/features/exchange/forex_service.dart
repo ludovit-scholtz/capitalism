@@ -44,7 +44,7 @@ const _activeMarketEventsQuery = r'''
 
 const _myBankAccountsQuery = r'''
   query ForexMyBankAccounts {
-    myBankAccounts { id accountNumber currencyCode currencySymbol balance spendableBalance ownerDisplayName ownerType isDepositAccount }
+    myBankAccounts { id accountNumber currencyCode currencySymbol balance spendableBalance ownerDisplayName ownerType isDepositAccount canReceiveTransfer canSendTransfer }
   }
 ''';
 

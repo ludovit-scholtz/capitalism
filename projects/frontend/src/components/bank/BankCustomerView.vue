@@ -377,19 +377,19 @@ function navigateToForexTransfer() {
       <div v-if="customerDepositSuccess" class="success-message">{{ t('bank.depositCreated') }}</div>
 
       <!-- First deposit (no account yet) -->
-      <div v-if="bankInfo?.baseCapitalDeposited && !hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
+      <div v-if="bankInfo && !hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
         <p class="account-empty-hint text-sm text-muted sm:text-base">
-          {{ t('bank.openAccountHint', { rate: formatPercent(bankInfo?.depositInterestRatePercent ?? 0) }) }}
+          {{ bankInfo?.baseCapitalDeposited ? t('bank.openAccountHint', { rate: formatPercent(bankInfo.depositInterestRatePercent) }) : t('bank.closedToNewBusiness') }}
         </p>
-        <p class="rounded-2xl border border-divider bg-card px-4 py-3 text-sm text-muted">{{ t('bank.zeroBalanceFundingHint') }}</p>
-        <div v-if="bankInfo" class="repayment-preview rounded-2xl border border-divider bg-card px-4 py-4">
+        <p v-if="bankInfo?.baseCapitalDeposited" class="rounded-2xl border border-divider bg-card px-4 py-3 text-sm text-muted">{{ t('bank.zeroBalanceFundingHint') }}</p>
+        <div v-if="bankInfo?.baseCapitalDeposited" class="repayment-preview rounded-2xl border border-divider bg-card px-4 py-4">
           <div class="preview-row flex items-center justify-between gap-4 text-sm">
             <span>{{ t('bank.depositInterestRate') }}</span>
             <strong>{{ formatPercent(bankInfo.depositInterestRatePercent) }} {{ t('bank.perYear') }}</strong>
           </div>
         </div>
         <div v-if="customerDepositError" class="error-message">{{ customerDepositError }}</div>
-        <button class="btn btn-primary" :disabled="customerDepositLoading" @click="submitCustomerDeposit">
+        <button v-if="bankInfo?.baseCapitalDeposited" class="btn btn-primary" :disabled="customerDepositLoading" @click="submitCustomerDeposit">
           {{ customerDepositLoading ? t('common.loading') : t('bank.openAccount') }}
         </button>
       </div>
