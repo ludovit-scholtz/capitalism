@@ -20,6 +20,7 @@ public static class AwaySummaryCalculator
     private static readonly string[] RevenueCategories =
     [
         LedgerCategory.Revenue,
+        LedgerCategory.GoodsSale,
         LedgerCategory.RentIncome,
         LedgerCategory.MediaHouseIncome,
         LedgerCategory.GridSurplusIncome,

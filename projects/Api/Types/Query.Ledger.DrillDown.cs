@@ -31,10 +31,13 @@ public sealed partial class Query
 
         if (!ownsCompany) return [];
 
+        // The revenue line includes what other companies bought, so its entries list those sales too.
+        string[] categories = category == LedgerCategory.Revenue ? [category, LedgerCategory.GoodsSale] : [category];
+
         // Uses the compound (CompanyId, Category, RecordedAtTick) index.
         var entriesQuery = db.LedgerEntries
             .AsNoTracking()
-            .Where(e => e.CompanyId == companyId && e.Category == category);
+            .Where(e => e.CompanyId == companyId && categories.Contains(e.Category));
 
         if (gameYear.HasValue)
         {
