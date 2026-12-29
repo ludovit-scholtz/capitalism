@@ -59,9 +59,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
     // A company claimed just now has accounts that the list fetched before does not hold.
     if (changed && _expanded) {
       _accountsLoading = true;
-      _loadAccounts().then((_) {
-        if (mounted) setState(() => _accountsLoading = false);
-      });
+      _loadAccounts();
     }
   }
 
@@ -72,7 +70,6 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
     if (expanding && !_accountsLoading) {
       setState(() => _accountsLoading = true);
       await _loadAccounts();
-      if (mounted) setState(() => _accountsLoading = false);
     }
   }
 
@@ -86,12 +83,18 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
       setState(() {
         _bankAccounts = accounts;
         _accountsFailed = false;
+        _accountsLoading = false;
         // Pinned, so that a changed balance order does not move the choice to another account.
         _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
       });
     } catch (_) {
       // Without an account to offer, trading is blocked: see build.
-      if (mounted) setState(() => _accountsFailed = true);
+      if (mounted && request == _accountRequest) {
+        setState(() {
+          _accountsFailed = true;
+          _accountsLoading = false;
+        });
+      }
     }
   }
 
@@ -185,7 +188,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
                   const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: LinearProgressIndicator())
                 else if (noAccount)
                   Text(
-                    _accountsFailed && _bankAccounts.isEmpty ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
+                    _accountsFailed ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
                   )
                 else if (accounts.isNotEmpty)

@@ -53,6 +53,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   String? _chosenAccountId;
   bool _accountsFailed = false;
   String? _actingKey;
+  int _accountRequest = 0;
 
   final _quantityController = TextEditingController(text: '1');
   final _limitPriceController = TextEditingController();
@@ -79,17 +80,22 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   }
 
   Future<void> _reloadAccounts() async {
+    final request = ++_accountRequest;
+    List<Map<String, String>>? accounts;
     try {
-      final accounts = await _service.fetchMyBankAccounts();
-      if (!mounted) return;
-      setState(() {
-        _accounts = accounts;
-        _accountsFailed = false;
-        _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
-      });
+      accounts = await _service.fetchMyBankAccounts();
     } catch (_) {
-      // The list from before stays.
+      // Recorded as a failed load below.
     }
+    if (mounted && request == _accountRequest) setState(() => _takeAccounts(accounts));
+  }
+
+  /// Null is a failed load: the list from before stays.
+  void _takeAccounts(List<Map<String, String>>? accounts) {
+    _accountsFailed = accounts == null;
+    _accounts = accounts ?? _accounts;
+    // Pinned, so that a changed balance order does not move the choice to another account.
+    _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
   }
 
   @override
@@ -104,6 +110,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
       _loading = true;
       _error = null;
     });
+    final request = ++_accountRequest;
     try {
       final listings = await _service.fetchListings();
       final listing = listings.where((l) => l.companyId == widget.companyId).firstOrNull;
@@ -135,11 +142,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         _openOrders = (results[3] as List<OpenOrder>).where((o) => o.stockSymbol == listing.stockSymbol).toList();
         _priceHistory = results[4] as List<StockPriceHistoryPoint>;
         _personAccount = results[5] as PersonAccountStockSummary;
-        final accounts = results[6] as List<Map<String, String>>?;
-        _accountsFailed = accounts == null;
-        _accounts = accounts ?? _accounts;
-        // Pinned, so that a changed balance order does not move the choice to another account.
-        _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
+        if (request == _accountRequest) _takeAccounts(results[6] as List<Map<String, String>>?);
         _loading = false;
       });
     } catch (_) {
@@ -284,7 +287,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
           if (noAccount) ...[
             const SizedBox(height: 12),
             Text(
-              _accountsFailed && _accounts.isEmpty ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
+              _accountsFailed ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ],
