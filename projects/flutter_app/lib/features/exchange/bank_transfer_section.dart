@@ -53,7 +53,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
       if (!mounted) return;
       setState(() {
         _accounts = accounts;
-        _fromAccountId ??= accounts.isNotEmpty ? accounts.first.id : null;
+        _fromAccountId ??= accounts.where((a) => a.canSend).firstOrNull?.id;
         _toAccountId ??= _destinationsFor(_fromAccountId).firstOrNull?.id;
         _loading = false;
       });
@@ -70,7 +70,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
   Iterable<BankAccountOption> _destinationsFor(String? fromId) {
     final from = _accounts.where((a) => a.id == fromId).firstOrNull;
     if (from == null) return const [];
-    return _accounts.where((a) => a.id != from.id && !a.isPersonalDeposit && a.currencyCode == from.currencyCode);
+    return _accounts.where((a) => a.id != from.id && !a.isPersonalDeposit && a.canReceive && a.currencyCode == from.currencyCode);
   }
 
   Future<void> _submitTransfer() async {
@@ -113,7 +113,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
     if (_error != null) {
       return Column(children: [Text(_error!), const SizedBox(height: 8), OutlinedButton(onPressed: _load, child: const Text('Try again'))]);
     }
-    final hasDestination = _accounts.any((from) => _destinationsFor(from.id).isNotEmpty);
+    final hasDestination = _accounts.any((from) => from.canSend && _destinationsFor(from.id).isNotEmpty);
     if (!hasDestination) {
       return const Text('You need two bank accounts in the same currency to transfer funds.');
     }
@@ -125,7 +125,7 @@ class _BankTransferSectionState extends State<BankTransferSection> {
           key: const Key('transfer-from-account'),
           initialValue: _fromAccountId,
           decoration: const InputDecoration(labelText: 'From account'),
-          items: [for (final account in _accounts) DropdownMenuItem(value: account.id, child: Text('${account.accountNumber} (${account.currencyCode}) · ${account.balance.toStringAsFixed(2)}'))],
+          items: [for (final account in _accounts.where((a) => a.canSend)) DropdownMenuItem(value: account.id, child: Text('${account.accountNumber} (${account.currencyCode}) · ${account.balance.toStringAsFixed(2)}'))],
           onChanged: (value) => setState(() {
             _fromAccountId = value;
             _toAccountId = _destinationsFor(value).firstOrNull?.id;

@@ -44,6 +44,9 @@ function findAccount(id: string): PlayerBankAccountSummary | undefined {
 const fromAccount = computed(() => findAccount(fromAccountId.value))
 const toAccount = computed(() => findAccount(toAccountId.value))
 
+/** Locked bank capital cannot be moved out, so it is not offered as a source. */
+const sourceAccounts = computed(() => props.accounts.filter((a) => a.canSendTransfer !== false))
+
 /** Destination accounts must share the source account's currency. */
 const destinationAccounts = computed(() => getTransferDestinations(props.accounts, fromAccount.value))
 
@@ -137,7 +140,7 @@ function onFromChanged(newId: string) {
     </div>
 
     <div v-else class="grid gap-4 md:grid-cols-2">
-      <ForexBankAccountSelector :model-value="fromAccountId" :accounts="accounts" :label="t('bankTransfer.fromAccount')" id="bank-transfer-from" @update:model-value="onFromChanged" />
+      <ForexBankAccountSelector :model-value="fromAccountId" :accounts="sourceAccounts" :label="t('bankTransfer.fromAccount')" id="bank-transfer-from" @update:model-value="onFromChanged" />
       <ForexBankAccountSelector
         v-model="toAccountId"
         :accounts="destinationAccounts"

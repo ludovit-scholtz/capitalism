@@ -554,10 +554,10 @@ public sealed class BankDepositRateTests
         var refreshed = await db.BankAccounts.FindAsync(deposit.Id);
         Assert.NotNull(refreshed);
 
-        // Per-tick interest = 1,000,000 × (6/100) / 8760 ≈ 6.8493
+        // Per-tick interest is about 6.8493, paid in whole cents: 6.84 or 6.85 in any one tick.
         var expectedInterest = decimal.Round(1_000_000m * (6m / 100m) / GameConstants.TicksPerYear, 4, MidpointRounding.AwayFromZero);
         Assert.Equal(1_000_000m, refreshed.Balance); // the interest is paid out, not added to the deposit
-        Assert.InRange(refreshed.TotalInterestPaid, expectedInterest - 0.001m, expectedInterest + 0.001m);
+        Assert.InRange(refreshed.TotalInterestPaid, expectedInterest - 0.01m, expectedInterest + 0.01m);
     }
 
     // ── Audit history query ────────────────────────────────────────────────────

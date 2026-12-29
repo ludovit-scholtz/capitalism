@@ -49,3 +49,13 @@ describe('getTransferDestinations', () => {
     expect(getTransferDestinations([account('a')], undefined)).toEqual([])
   })
 })
+
+describe('getTransferDestinations and refusing accounts', () => {
+  it('leaves out accounts the server would not take money into', () => {
+    const account = (id: string, canReceiveTransfer?: boolean) =>
+      ({ id, currencyCode: 'EUR', ownerType: 'COMPANY', canReceiveTransfer }) as PlayerBankAccountSummary
+    const accounts = [account('from'), account('ok', true), account('unknown'), account('capital', false)]
+
+    expect(getTransferDestinations(accounts, accounts[0]).map((a) => a.id)).toEqual(['ok', 'unknown'])
+  })
+})

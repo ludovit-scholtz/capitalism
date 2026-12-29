@@ -215,6 +215,16 @@ public static class LedgerCalculator
             .Sum(entry => entry.Amount));
     }
 
+    /// <summary>
+    /// Base capital a company puts into its own bank, and excess of it returned, move money between its own accounts:
+    /// the deposit and withdrawal figures count them, the cash flow must not.
+    /// </summary>
+    public static decimal GetOwnBaseCapitalMoves(IEnumerable<LedgerEntry> entries)
+        => entries
+            .Where(entry => (entry.Category == LedgerCategory.DepositMade && entry.Description.StartsWith("Base capital deposit to activate "))
+                || (entry.Category == LedgerCategory.DepositWithdrawn && entry.Description.StartsWith("Excess base capital of ")))
+            .Sum(entry => entry.Amount);
+
     /// <summary>Net cash out for deposits made (positive = cash left company).</summary>
     public static decimal GetTotalDepositsMade(IEnumerable<LedgerEntry> entries)
     {

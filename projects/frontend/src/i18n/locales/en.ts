@@ -3607,6 +3607,7 @@ export default {
     closeAccountNonZeroHint: 'Transfer all remaining funds to another account before this account can be closed.',
     closeAccountBlockedActiveLoan: 'This account is still the scheduled repayment account for an active loan. Reassign the repayment account or fully repay the loan before closing.',
     accountReadyToClose: 'Ready to close — zero balance',
+    closedToNewBusiness: 'This bank is not taking new accounts or loans at the moment.',
     openAccountHint: 'Earn {rate} annual interest by opening your account here. It is paid into your company account every tick. Accounts in a new currency can start with 0 balance and be funded later from Forex.',
     depositCompanyOnly: 'Bank deposits are for companies. Switch to a company account to open one. Personal money stays in your wallet.',
     zeroBalanceFundingHint: 'Open the account with 0 balance for a new currency, then fund it from the Forex page.',

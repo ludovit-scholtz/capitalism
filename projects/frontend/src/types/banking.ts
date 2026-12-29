@@ -408,6 +408,8 @@ export interface PlayerBankAccountSummary {
   cityId: string | null
   isDepositAccount: boolean
   canSettleTrades?: boolean
+  canReceiveTransfer?: boolean
+  canSendTransfer?: boolean
 }
 
 /** Result from the `fundBuildingBankAccount` mutation. */

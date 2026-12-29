@@ -3610,6 +3610,7 @@ export default {
     closeAccountBlockedActiveLoan:
       'Dieses Konto ist noch das geplante Rückzahlungskonto für einen aktiven Kredit. Ändern Sie das Rückzahlungskonto oder zahlen Sie den Kredit vollständig zurück, bevor Sie dieses Konto schließen.',
     accountReadyToClose: 'Bereit zur Schließung — Nullguthaben',
+    closedToNewBusiness: 'Diese Bank nimmt derzeit keine neuen Konten oder Kredite an.',
     openAccountHint: 'Erzielen Sie {rate} Jahreszins, indem Sie hier ein Konto eröffnen. Die Zinsen werden jeden Tick auf Ihr Firmenkonto gezahlt. Konten in einer neuen Währung können mit 0 Guthaben starten und später über Forex finanziert werden.',
     depositCompanyOnly: 'Bankeinlagen sind für Unternehmen. Wechseln Sie zu einem Firmenkonto. Privates Geld bleibt in Ihrem Wallet.',
     zeroBalanceFundingHint: 'Eröffnen Sie das Konto für eine neue Währung mit 0 Guthaben und finanzieren Sie es danach über die Forex-Seite.',

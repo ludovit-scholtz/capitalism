@@ -54,6 +54,8 @@ public sealed partial class Mutation
 
         cashAccount.Balance += amount;
         bank.TotalDeposits += amount;
+        // Money added to an old deposit earns what the bank pays now.
+        deposit.DepositInterestRatePercent = bank.DepositInterestRatePercent ?? deposit.DepositInterestRatePercent;
         db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),

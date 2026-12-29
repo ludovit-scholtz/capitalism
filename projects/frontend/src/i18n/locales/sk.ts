@@ -3596,6 +3596,7 @@ export default {
     closeAccountNonZeroHint: 'Pred zrušením účtu preveďte všetky zostávajúce prostriedky na iný účet.',
     closeAccountBlockedActiveLoan: 'Tento účet je stále účtom pre splácanie aktívneho úveru. Pred zrušením zmeňte účet splácania alebo úver úplne splaťte.',
     accountReadyToClose: 'Pripravený na zrušenie — nulový zostatok',
+    closedToNewBusiness: 'Táto banka momentálne neprijíma nové účty ani pôžičky.',
     openAccountHint: 'Otvorením účtu v tejto banke získate {rate} ročne. Úrok sa každý tik pripisuje na firemný účet. Účty v novej mene môžu začať s nulovým zostatkom a neskôr sa dofinancujú cez Forex.',
     depositCompanyOnly: 'Vklady v banke sú pre firmy. Prepnite sa na firemný účet. Osobné peniaze zostávajú v peňaženke.',
     zeroBalanceFundingHint: 'Pre novú menu otvorte účet s nulovým zostatkom a potom ho financujte zo stránky Forex.',

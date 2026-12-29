@@ -251,7 +251,7 @@ public sealed partial class Query
             CashFromInvestments = totalStockSaleCashIn - totalPropertyPurchases - totalStockPurchaseCashOut
                 + LedgerCalculator.GetBuildingTradeCashFlow(entries),
             CashFromBanking = LedgerCalculator.GetLoanPrincipalCashFlow(entries)
-                + totalDepositsWithdrawn - totalDepositsMade
+                + totalDepositsWithdrawn - totalDepositsMade - LedgerCalculator.GetOwnBaseCapitalMoves(entries)
                 + LedgerCalculator.GetBankFundingCashFlow(entries),
             FirstRecordedTick = entries.Count > 0 ? entries.Min(e => e.RecordedAtTick) : 0,
             LastRecordedTick = entries.Count > 0 ? entries.Max(e => e.RecordedAtTick) : 0,

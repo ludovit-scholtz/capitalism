@@ -68,19 +68,17 @@ public sealed class BankInterestPhase : ITickPhase
 
         foreach (var rateChange in dueRateChanges)
         {
-            int affected = 0;
-            if (depositsByBank.TryGetValue(rateChange.BankBuildingId, out var bankDeposits))
+            // Every open deposit, emptied ones included: money added later must earn the current rate.
+            var bankDeposits = await context.Db.BankAccounts
+                .Where(d => d.BankBuildingId == rateChange.BankBuildingId && d.ClosedAtUtc == null
+                    && d.DepositedAtTick != null && !d.IsBaseCapitalDeposit)
+                .ToListAsync();
+            foreach (var deposit in bankDeposits)
             {
-                // Apply new rate to all active non-owner deposits at this bank
-                foreach (var deposit in bankDeposits)
-                {
-                    if (deposit.IsBaseCapitalDeposit)
-                        continue;
-
-                    deposit.DepositInterestRatePercent = rateChange.NewRatePercent;
-                    affected++;
-                }
+                deposit.DepositInterestRatePercent = rateChange.NewRatePercent;
             }
+
+            var affected = bankDeposits.Count;
 
             rateChange.AffectedDepositCount = affected;
             rateChange.IsApplied = true;
@@ -115,10 +113,7 @@ public sealed class BankInterestPhase : ITickPhase
 
                 // Per-tick interest = annual_rate% * amount / TicksPerYear
                 var annualRate = (deposit.DepositInterestRatePercent ?? 0m) / 100m;
-                var interestThisTick = decimal.Round(
-                    deposit.Balance * annualRate / GameConstants.TicksPerYear,
-                    2, // money is stored in cents: the balance, the bank's cash and its deposit total must move alike
-                    MidpointRounding.AwayFromZero);
+                var interestThisTick = CentsForTick(deposit.Balance * annualRate / GameConstants.TicksPerYear, context.CurrentTick);
 
                 if (interestThisTick <= 0m)
                     continue;
@@ -204,10 +199,7 @@ public sealed class BankInterestPhase : ITickPhase
             var accounts = context.GetCompanyBankAccounts(bankCompany.Id);
 
             // Charge interest on central-bank debt each tick
-            var cbInterest = decimal.Round(
-                bank.CentralBankDebt * (centralBankRatePercent / 100m) / GameConstants.TicksPerYear,
-                4,
-                MidpointRounding.AwayFromZero);
+            var cbInterest = CentsForTick(bank.CentralBankDebt * (centralBankRatePercent / 100m) / GameConstants.TicksPerYear, context.CurrentTick);
 
             if (cbInterest > 0m)
             {
@@ -284,6 +276,13 @@ public sealed class BankInterestPhase : ITickPhase
             }
         }
     }
+
+    /// <summary>
+    /// This tick's share of an amount that accrues every tick, in whole cents. Money is stored in cents, so rounding each
+    /// tick alone would never pay an amount under half a cent; this pays the cent in the tick the running total reaches it.
+    /// </summary>
+    internal static decimal CentsForTick(decimal perTick, long tick) =>
+        decimal.Round(perTick * tick, 2, MidpointRounding.ToZero) - decimal.Round(perTick * (tick - 1), 2, MidpointRounding.ToZero);
 
     /// <summary>Converts what the bank's company holds in other currencies when it is short for a payment.</summary>
     private static async Task ConvertForPaymentAsync(TickContext context, Guid companyId, string currencyCode, decimal payment)

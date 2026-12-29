@@ -197,8 +197,15 @@ public sealed partial class Query
             .GroupBy(x => x.CurrencyCode!.ToUpperInvariant())
             .ToDictionary(group => group.Key, group => group.First().Id);
 
+        var bankIds = accounts.Where(a => a.BankBuildingId.HasValue).Select(a => a.BankBuildingId!.Value).Distinct().ToList();
+        var banks = await db.Buildings.AsNoTracking()
+            .Where(building => bankIds.Contains(building.Id))
+            .ToDictionaryAsync(building => building.Id);
+
         return accounts.Select(a => new PlayerBankAccountSummary
         {
+            CanReceiveTransfer = Mutation.CanReceiveTransfer(a, a.BankBuildingId is Guid to ? banks.GetValueOrDefault(to) : null),
+            CanSendTransfer = Mutation.CanSendTransfer(a, a.BankBuildingId is Guid from ? banks.GetValueOrDefault(from) : null),
             Id = a.Id,
             AccountNumber = a.AccountNumber,
             CurrencyCode = a.CurrencyCode,
