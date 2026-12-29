@@ -393,7 +393,7 @@ public static partial class ProcurementPreviewService
         var itemWeightPerUnit = await ComputeItemWeightPerUnitAsync(db, resourceId, productId);
         // Find same-city B2B supplies matching this purchase unit's configured item.
         var query = db.BuildingUnits
-            .Where(u => u.UnitType == UnitType.B2BSales && u.Building.CityId == building.CityId && u.BuildingId != building.Id)
+            .Where(u => u.UnitType == UnitType.B2BSales && u.Building.CityId == building.CityId && u.BuildingId != building.Id && u.Building.DestroyedAtUtc == null)
             .Include(u => u.Building)
             .AsQueryable();
 

@@ -319,7 +319,7 @@ public sealed class TelemetryBountyPhase(
         // The best-paying real employer of each city (one winner per city). "Real" means a building that actually hires there
         // (units plus power) and no strike in the company's buildings in that city; a salary setting alone proves nothing.
         // "Good" means the pay clearly beats the company's rivals and the baseline wage (LaborMarketCalculator.IsGoodEmployer).
-        var cityBuildings = context.BuildingsById.Values.GroupBy(building => building.CityId).ToList();
+        var cityBuildings = context.StandingBuildings.GroupBy(building => building.CityId).ToList();
         var employingCompanyIdsByCity = cityBuildings.ToDictionary(
             group => group.Key,
             group =>

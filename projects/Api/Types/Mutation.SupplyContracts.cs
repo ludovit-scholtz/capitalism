@@ -47,6 +47,7 @@ public sealed partial class Mutation
             .FirstOrDefaultAsync(unit =>
                 unit.Id == input.SellerBuildingUnitId
                 && unit.Building.CompanyId == input.SellerCompanyId
+                && unit.Building.DestroyedAtUtc == null
                 && unit.UnitType == UnitType.B2BSales,
                 cancellationToken)
             ?? throw new GraphQLException(
@@ -258,7 +259,7 @@ public sealed partial class Mutation
         var hasPurchaseUnit = await db.BuildingUnits
             .Include(unit => unit.Building)
             .AnyAsync(unit =>
-                unit.Building.CompanyId == contract.BuyerCompanyId
+                unit.Building.CompanyId == contract.BuyerCompanyId && unit.Building.DestroyedAtUtc == null
                 && unit.UnitType == UnitType.Purchase
                 && (contract.ResourceTypeId.HasValue ? unit.ResourceTypeId == contract.ResourceTypeId : unit.ProductTypeId == contract.ProductTypeId),
                 cancellationToken);
@@ -272,7 +273,8 @@ public sealed partial class Mutation
         var sourceStands = await db.BuildingUnits.AnyAsync(
             unit => unit.Id == contract.SellerBuildingUnitId
                 && unit.UnitType == UnitType.B2BSales
-                && unit.Building.CompanyId == contract.SellerCompanyId,
+                && unit.Building.CompanyId == contract.SellerCompanyId
+                && unit.Building.DestroyedAtUtc == null,
             cancellationToken);
         if (!sourceStands)
         {

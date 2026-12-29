@@ -24,7 +24,7 @@ public sealed class ConstructionPhase : ITickPhase
     {
         var completingBuildings = await context.Db.Buildings
             .Include(building => building.Company)
-            .Where(b => b.IsUnderConstruction
+            .Where(b => b.IsUnderConstruction && b.DestroyedAtUtc == null
                         && b.ConstructionCompletesAtTick.HasValue
                         && b.ConstructionCompletesAtTick.Value <= context.CurrentTick)
             .ToListAsync();

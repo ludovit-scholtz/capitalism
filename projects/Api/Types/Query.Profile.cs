@@ -119,7 +119,7 @@ public sealed partial class Query
                     .Where(a => a.ClosedAtUtc == null)
                     .Sum(a => ConvertToUsd(a.Balance, a.CurrencyCode, eurRatesByCode, usdRate));
                 var buildingValueLocal = c.Buildings.Sum(b => WealthCalculator.GetBuildingValue(b));
-                var inventoryValueLocal = c.Buildings.Sum(b =>
+                var inventoryValueLocal = c.Buildings.Where(b => b.DestroyedAtUtc is null).Sum(b =>
                     inventoryByBuilding.TryGetValue(b.Id, out var inv)
                         ? inv.Sum(i => i.Quantity * WealthCalculator.GetItemBasePrice(i))
                         : 0m);

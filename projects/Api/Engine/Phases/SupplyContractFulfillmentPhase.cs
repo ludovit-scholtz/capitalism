@@ -51,6 +51,13 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             return;
         }
 
+        // Demolishing or losing the building ends the contract, without a penalty.
+        if (await IsSourceDemolishedAsync(context, contract))
+        {
+            EndForDemolishedSource(context, contract, sellerCompany, buyerCompany);
+            return;
+        }
+
         // A sale ends the building's contracts; one that outlived a sale ends here, with nothing shipped and no penalty.
         if (IsSourceSold(context, contract))
         {
@@ -326,6 +333,33 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                 PlayerNotificationType.SupplyContractWaiting,
                 "Supply contract waiting",
                 reason + " Nothing ships and the contract does not count down until that changes.",
+                context.CurrentTick,
+                company.Id,
+                severity: PlayerNotificationSeverity.Warning,
+                relatedEntityType: "SUPPLY_CONTRACT",
+                relatedEntityId: contract.Id);
+        }
+    }
+
+    /// <summary>A demolished building's units are not in the tick, so only a source that is missing is looked up.</summary>
+    private static async Task<bool> IsSourceDemolishedAsync(TickContext context, SupplyContract contract)
+        => !context.UnitsByBuilding.Values.SelectMany(units => units).Any(unit => unit.Id == contract.SellerBuildingUnitId)
+        && await context.Db.BuildingUnits.AsNoTracking()
+            .AnyAsync(unit => unit.Id == contract.SellerBuildingUnitId && unit.Building.DestroyedAtUtc != null);
+
+    private static void EndForDemolishedSource(TickContext context, SupplyContract contract, Company seller, Company buyer)
+    {
+        contract.Status = SupplyContractStatus.Cancelled;
+        contract.CancelledAtTick = context.CurrentTick;
+        contract.CancelledAtUtc = DateTime.UtcNow;
+        foreach (var company in new[] { seller, buyer }.DistinctBy(company => company.PlayerId))
+        {
+            PlayerNotificationService.Add(
+                context.Db,
+                company.PlayerId,
+                PlayerNotificationType.SupplyContractEnded,
+                "Supply contract ended",
+                $"The building that supplied {buyer.Name} from {seller.Name} no longer stands. The contract ended without a penalty.",
                 context.CurrentTick,
                 company.Id,
                 severity: PlayerNotificationSeverity.Warning,

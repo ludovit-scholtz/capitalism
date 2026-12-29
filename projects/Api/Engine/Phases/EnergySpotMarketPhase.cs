@@ -21,7 +21,8 @@ public sealed class EnergySpotMarketPhase : ITickPhase
             .Where(l => l.IsActive)
             .Include(l => l.Building)
             // A plant that has been sold no longer sells under the old owner's listing.
-            .Where(l => l.CompanyId == l.Building.CompanyId)
+            // Nor does one that has been demolished or foreclosed.
+            .Where(l => l.CompanyId == l.Building.CompanyId && l.Building.DestroyedAtUtc == null)
             .ToListAsync();
 
         if (activeListings.Count == 0)
@@ -37,7 +38,7 @@ public sealed class EnergySpotMarketPhase : ITickPhase
             .ToDictionary(g => g.Key, g => g.OrderBy(l => l.PricePerKwhLocal).ToList());
 
         // Buildings that want spot-market power, sorted by priority.
-        var needyBuildings = context.BuildingsById.Values
+        var needyBuildings = context.StandingBuildings
             .Where(b => b.Type != BuildingType.PowerPlant
                 && b.MaxEnergyBidPrice.HasValue && b.MaxEnergyBidPrice.Value > 0m
                 && (b.PowerStatus == PowerStatus.Offline || b.PowerStatus == PowerStatus.Constrained))

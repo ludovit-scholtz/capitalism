@@ -33,8 +33,9 @@ public static class SharePriceCalculator
                 group => group.Key,
                 group => group.Sum(WealthCalculator.GetLandValue));
 
+        // Stock left in a ruin cannot be used or sold.
         var buildingCompanyById = buildings
-            .Where(building => companyIds.Contains(building.CompanyId))
+            .Where(building => companyIds.Contains(building.CompanyId) && building.DestroyedAtUtc is null)
             .ToDictionary(building => building.Id, building => building.CompanyId);
 
         var inventoryValueByCompany = inventories

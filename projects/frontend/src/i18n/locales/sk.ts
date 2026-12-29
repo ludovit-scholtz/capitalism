@@ -1701,6 +1701,7 @@ export default {
     destroySuccessWithAmount: 'Budova bola zničená. Na účet bolo pripísané {amount}.',
     destroyBlockedByUnpaidLoan: 'Budovu nemožno zničiť, kým je kolaterálom nesplatenej pôžičky.',
     destroyFailed: 'Zničenie budovy zlyhalo. Skúste to znova.',
+    destroyBankInUse: 'Banka má stále vklady, úvery alebo dlh voči centrálnej banke. Pred zbúraním ich vyrovnajte.',
     editTabConfig: 'Konfigurácia',
     editTabPerformance: 'Výkon',
     editTabMaintenance: 'Údržba',

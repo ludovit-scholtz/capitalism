@@ -21,8 +21,10 @@ public sealed partial class Query
     public async Task<CityPowerBalance> GetCityPowerBalance(Guid cityId, [Service] AppDbContext db)
     {
         var buildings = await db.Buildings
+            .AsNoTracking()
             .Where(b => b.CityId == cityId)
             .ToListAsync();
+        buildings.RemoveAll(building => building.DestroyedAtUtc != null);
 
         var powerPlants = buildings.Where(b => b.Type == Data.Entities.BuildingType.PowerPlant).ToList();
         var consumers = buildings.Where(b => b.Type != Data.Entities.BuildingType.PowerPlant).ToList();
@@ -85,6 +87,7 @@ public sealed partial class Query
             .AsNoTracking()
             .Where(b => b.CityId == cityId)
             .ToListAsync();
+        buildings.RemoveAll(building => building.DestroyedAtUtc != null);
 
         var powerPlants = buildings.Where(b => b.Type == Data.Entities.BuildingType.PowerPlant).ToList();
         var consumers = buildings.Where(b => b.Type != Data.Entities.BuildingType.PowerPlant).ToList();
@@ -303,7 +306,7 @@ public sealed partial class Query
 
         var mediaHouses = await db.Buildings
             .Where(b => b.CityId == cityId
-                && b.Type == Data.Entities.BuildingType.MediaHouse
+                && b.Type == Data.Entities.BuildingType.MediaHouse && b.DestroyedAtUtc == null
                 && (normalizedCategory == null || (b.MediaType ?? string.Empty).ToUpper() == normalizedCategory))
             .Include(b => b.Company)
             .Include(b => b.City)

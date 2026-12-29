@@ -43,7 +43,8 @@ public static class WealthCalculator
     /// </summary>
     public static decimal GetBuildingValue(Building building)
     {
-        if (BuildingBaseValues.TryGetValue(building.Type, out var baseValue))
+        // A demolished or foreclosed building has been paid out and is worth nothing.
+        if (building.DestroyedAtUtc is null && BuildingBaseValues.TryGetValue(building.Type, out var baseValue))
         {
             return baseValue * building.Level;
         }

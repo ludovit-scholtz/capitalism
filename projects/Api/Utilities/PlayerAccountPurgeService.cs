@@ -237,7 +237,8 @@ public sealed partial class PlayerAccountPurgeService(AppDbContext db)
         {
             bank.CompanyId = governmentCompanyId.Value;
             // Also open: a bank closed for missing capital would otherwise stay shut with its customers in it.
-            bank.IsGovernmentOwned = bank.BaseCapitalDeposited = true;
+            bank.IsGovernmentOwned = true;
+            bank.BaseCapitalDeposited = bank.DestroyedAtUtc is null;
             // Nobody acts for the government on an offer, so the bank does not stay listed.
             bank.IsForSale = false;
             bank.AskingPrice = null;

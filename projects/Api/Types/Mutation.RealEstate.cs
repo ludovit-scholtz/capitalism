@@ -38,6 +38,12 @@ public sealed partial class Mutation
                 building is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
+        if (building.DestroyedAtUtc is not null)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Building is already destroyed.").SetCode("BUILDING_ALREADY_DESTROYED").Build());
+        }
+
         if (input.IsForSale)
         {
             // Validate asking price is positive
@@ -123,6 +129,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // Demolition ends contracts and orders, which their own mutations change under this lock.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
 
         var building = await db.Buildings
             .Include(b => b.Company)
@@ -165,6 +173,13 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (building.Type == BuildingType.Bank)
+        {
+            await EnsureBankHasNoCustomersAsync(db, building);
+            // Closed for business; its own capital is the owner's to take out.
+            building.BaseCapitalDeposited = false;
+        }
+
         var marketValuation = await BuildingMarketValuationCalculator.CalculateAsync(
             db,
             building,
@@ -197,6 +212,14 @@ public sealed partial class Mutation
         building.ListedAtUtc = null;
         building.DestroyedAtUtc = DateTime.UtcNow;
         building.DestroyedReason = BuildingDestructionReason.PlayerDemolished;
+        (building.IsUnderConstruction, building.ConstructionCompletesAtTick) = (false, null);
+        // What the building sold or arranged ends with it, as it does when it is sold.
+        await RetireSellerArrangementsAsync(db, building.Id);
+        await MediaHouseRetirement.NotifyAdvertisersAsync(db, building, currentTick);
+        foreach (var order in await db.ExchangeOrders.Where(o => o.ExchangeBuildingId == building.Id && o.IsActive).ToListAsync())
+        {
+            order.IsActive = false;
+        }
         building.ConcurrencyToken = Guid.NewGuid();
 
         db.LedgerEntries.Add(new LedgerEntry

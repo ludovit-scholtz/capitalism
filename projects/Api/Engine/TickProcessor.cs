@@ -201,9 +201,8 @@ public sealed partial class TickProcessor(
 
     private async Task<TickContext> BuildContextAsync(GameState gameState, CancellationToken ct)
     {
-        // Bulk-load all data needed by every phase.
-        // EF Core change-tracking is required for entities we modify (BankAccount.Balance,
-        // Inventory.Quantity, Brand, Building, ExchangeOrder, GameState).
+        // Bulk-load all data needed by every phase. EF Core change-tracking is required for entities we modify
+        // (BankAccount.Balance, Inventory.Quantity, Brand, Building, ExchangeOrder, GameState).
 
         // AsSplitQuery prevents EF Core from generating a single SQL query with a Cartesian
         // product across three collection navigation properties (Units, PendingConfiguration.Units,
@@ -216,11 +215,13 @@ public sealed partial class TickProcessor(
             buildingsQuery = buildingsQuery.Include(b => b.Units);
         }
 
-        var buildings = await buildingsQuery
+        var allBuildings = await buildingsQuery
             .Include(b => b.PendingConfiguration)!.ThenInclude(p => p!.Units)
             .Include(b => b.PendingConfiguration)!.ThenInclude(p => p!.Removals)
             .AsSplitQuery()
             .ToListAsync(ct);
+        // A demolished or foreclosed building takes no part in the tick. Banks stay: loans and deposits still refer to them.
+        var buildings = allBuildings.Where(b => b.DestroyedAtUtc is null || b.Type == BuildingType.Bank).ToList();
 
         // Building units are the bulk of the rows (50,000 at 2,000 buildings). Tracked, they cost most of the context load and a pass of
         // change detection; untracked, only the units a phase actually changed are saved (see UntrackedUnitChanges, #646).
@@ -266,7 +267,7 @@ public sealed partial class TickProcessor(
         // Uses a single JOIN-free query: load only Id→CityId for buildings that
         // have LaborCost entries in the window, then group in memory.
         var salaryWindowStart = gameState.CurrentTick - GameConstants.RecentSalaryWindowTicks;
-        var buildingCityLookup = buildings.ToDictionary(b => b.Id, b => b.CityId);
+        var buildingCityLookup = allBuildings.ToDictionary(b => b.Id, b => b.CityId);
         var recentLaborEntries = await db.LedgerEntries
             .Where(e => e.Category == LedgerCategory.LaborCost
                 && e.RecordedAtTick > salaryWindowStart
@@ -434,6 +435,7 @@ public sealed partial class TickProcessor(
             Db = db,
             GameState = gameState,
             BuildingsById = buildings.ToDictionary(b => b.Id),
+            EveryBuilding = allBuildings,
             BuildingsByType = buildings
                 .GroupBy(b => b.Type)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase),

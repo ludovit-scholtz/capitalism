@@ -22,7 +22,7 @@ public sealed class DepositorAccountPhase : ITickPhase
             .Select(account => (account.CompanyId!.Value, account.CurrencyCode))
             .ToHashSet();
         var banking = ordinary.Select(key => key.Item1).ToHashSet();
-        var operating = context.BuildingsById.Values
+        var operating = context.StandingBuildings
             .Where(building => context.CitiesById.ContainsKey(building.CityId))
             .Select(building => (building.CompanyId, context.CitiesById[building.CityId].CurrencyCode))
             .ToHashSet();

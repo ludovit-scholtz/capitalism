@@ -53,13 +53,14 @@ public sealed class EconomicReportPhase(ILogger<EconomicReportPhase> logger) : I
         var salariesByCity   = new Dictionary<Guid, decimal>();
         var revenueByCity    = new Dictionary<Guid, decimal>();
 
+        var cityByBuilding = context.EveryBuilding.ToDictionary(building => building.Id, building => building.CityId);
+
         foreach (var entry in cycleEntries)
         {
             var buildingId = entry.BuildingId;
             if (buildingId is null) continue;
-            if (!context.BuildingsById.TryGetValue(buildingId.Value, out var building)) continue;
+            if (!cityByBuilding.TryGetValue(buildingId.Value, out var cityId)) continue;
 
-            var cityId = building.CityId;
             if (entry.Category == LedgerCategory.LaborCost)
             {
                 salariesByCity[cityId] = salariesByCity.GetValueOrDefault(cityId) + Math.Abs(entry.Amount);
@@ -90,7 +91,7 @@ public sealed class EconomicReportPhase(ILogger<EconomicReportPhase> logger) : I
         // ── 3. Aggregate per-city company count and power balance ──
         foreach (var city in context.CitiesById.Values)
         {
-            var cityBuildings = context.BuildingsById.Values
+            var cityBuildings = context.StandingBuildings
                 .Where(b => b.CityId == city.Id)
                 .ToList();
 

@@ -105,7 +105,7 @@ public sealed partial class Query
         IReadOnlyCollection<BuildingLot> allOwnedLots,
         IReadOnlyCollection<Inventory> allInventories)
     {
-        var buildingIds = company.Buildings.Select(building => building.Id).ToHashSet();
+        var buildingIds = company.Buildings.Where(building => building.DestroyedAtUtc is null).Select(building => building.Id).ToHashSet();
         var inventoryValue = allInventories
             .Where(inventory => buildingIds.Contains(inventory.BuildingId))
             .Sum(WealthCalculator.GetItemBasePrice);

@@ -346,7 +346,12 @@ public sealed partial class Mutation
                 .AsNoTracking()
                 .FirstOrDefaultAsync(b => b.Id == mediaHouseId);
 
-            if (mediaHouse is null)
+            // A ruin cannot be newly booked; a booking made while it stood does not block saving the rest of the layout.
+            if (mediaHouse is null
+                || (mediaHouse.DestroyedAtUtc is not null
+                    && !await db.BuildingUnits.AnyAsync(u => u.BuildingId == building.Id && u.MediaHouseBuildingId == mediaHouseId)
+                    && !await db.BuildingConfigurationPlanUnits.AnyAsync(
+                        u => u.BuildingConfigurationPlan.BuildingId == building.Id && u.MediaHouseBuildingId == mediaHouseId)))
             {
                 throw new GraphQLException(
                     ErrorBuilder.New()

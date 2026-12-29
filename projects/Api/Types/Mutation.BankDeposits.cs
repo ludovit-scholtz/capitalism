@@ -118,6 +118,12 @@ public sealed partial class Mutation
             bank => bank.Company?.PlayerId == userId,
             httpContextAccessor.HttpContext.RequestAborted);
 
+        if (bank.DestroyedAtUtc is not null)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Building is already destroyed.").SetCode("BUILDING_ALREADY_DESTROYED").Build());
+        }
+
         if (bank.BaseCapitalDeposited)
         {
             throw new GraphQLException(

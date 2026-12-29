@@ -16,6 +16,8 @@ public static class SupplyContractRetirement
             .Where(contract => sellerUnitIds.Contains(contract.SellerBuildingUnitId)
                 && (contract.Status == SupplyContractStatus.Pending || contract.Status == SupplyContractStatus.Active))
             .ToListAsync();
+        // The query reads what is saved; a tick may already have completed or ended one of these.
+        open = open.Where(contract => contract.Status is SupplyContractStatus.Pending or SupplyContractStatus.Active).ToList();
         var companyIds = open.SelectMany(contract => new[] { contract.SellerCompanyId, contract.BuyerCompanyId }).Distinct().ToList();
         var companies = await db.Companies.Where(company => companyIds.Contains(company.Id)).ToDictionaryAsync(company => company.Id);
         foreach (var contract in open)

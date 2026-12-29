@@ -83,7 +83,7 @@ public sealed partial class Mutation
 
         var building = offer.Building;
 
-        if (!building.IsForSale)
+        if (!building.IsForSale || building.DestroyedAtUtc is not null)
         {
             throw new GraphQLException(
                 ErrorBuilder.New()

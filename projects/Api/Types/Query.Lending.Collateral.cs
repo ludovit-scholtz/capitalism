@@ -29,7 +29,7 @@ public sealed partial class Query
 
         var buildings = await db.Buildings
             .Include(b => b.City)
-            .Where(b => companyIds.Contains(b.CompanyId) && !b.IsUnderConstruction)
+            .Where(b => companyIds.Contains(b.CompanyId) && !b.IsUnderConstruction && b.DestroyedAtUtc == null)
             .AsNoTracking()
             .ToListAsync();
 

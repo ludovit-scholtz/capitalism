@@ -315,7 +315,9 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Media campaigns are a choice, not an unavoidable charge: they pause when the funding account is short and never draw on deposits.
 - A bank's own base capital is not a customer deposit: it stays the owner's last-resort money.
 - Deposits filled by transfers before transfers moved the bank's cash are honoured.
-- Rent arrives in the account that pays a property's maintenance, so a deposit only covers what that building's rent of the same tick does not (#785).
+- Rent arrives in the account that pays a property's maintenance, so a deposit is drawn on only when the company's ordinary accounts and this tick's rent cannot meet the maintenance, and then only for accounts that would end short (#785, #787).
+- A demolished or foreclosed building takes no part in the tick; a demolished bank still does, because loans and deposits refer to it (#787). A ruin is worth nothing in company value; supply contracts it sourced end without a penalty, its sell orders are cancelled, and goods already in transit from it still arrive (goods a destination refuses have no unit to return to and are lost). Nothing can be traded into or out of it. A campaign booked with a demolished media house is paused, costs nothing and its advertisers are told. A ruin cannot be listed for sale or bought. A bank can be demolished only once nobody else has money in it, its loans are repaid and it owes the central bank nothing.
+- Loan instalments may go to the bank's base capital when the lender has no other account in the currency: loans are paid out of it too, and it stays spendable (#787).
 - A company with a deposit gets an ordinary account in that currency back only when income could need it: it has a building in that currency, or no ordinary account at all. Otherwise a closed account stays closed until something is paid in that currency; deposit interest counts, and opens it again (#785).
 
 ## Companies with several currencies (decided 2026-12)

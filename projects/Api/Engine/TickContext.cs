@@ -22,6 +22,21 @@ public sealed partial class TickContext
     // ── Indexed game data ──
 
     public Dictionary<Guid, Building> BuildingsById { get; init; } = [];
+
+    /// <summary>What can run: a demolished bank is in <see cref="BuildingsById"/> only to be looked up.</summary>
+    public IEnumerable<Building> StandingBuildings => BuildingsById.Values.Where(building => building.DestroyedAtUtc is null);
+
+    private IReadOnlyList<Building>? _everyBuilding;
+
+    /// <summary>
+    /// Demolished buildings included: past ledger rows name them, and a company's currency is read from them as the
+    /// screens do.
+    /// </summary>
+    public IReadOnlyList<Building> EveryBuilding
+    {
+        get => _everyBuilding ?? BuildingsById.Values.ToList();
+        init => _everyBuilding = value;
+    }
     public Dictionary<string, List<Building>> BuildingsByType { get; init; } = [];
     public Dictionary<Guid, List<BuildingUnit>> UnitsByBuilding { get; init; } = [];
 

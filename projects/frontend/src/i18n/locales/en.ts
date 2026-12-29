@@ -1701,6 +1701,7 @@ export default {
     destroySuccessWithAmount: 'Building destroyed. {amount} credited to your account.',
     destroyBlockedByUnpaidLoan: 'This building cannot be destroyed while it is collateral for an unpaid loan.',
     destroyFailed: 'Building destruction failed. Please try again.',
+    destroyBankInUse: 'This bank still has deposits, loans or central bank debt. Settle them before demolishing it.',
     editTabConfig: 'Configuration',
     editTabPerformance: 'Performance',
     editTabMaintenance: 'Maintenance',

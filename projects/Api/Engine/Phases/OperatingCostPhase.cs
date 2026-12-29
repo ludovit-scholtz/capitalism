@@ -29,7 +29,7 @@ public sealed class OperatingCostPhase : ITickPhase
         var assetValues = context.ComputeAllCompanyAssetValues();
         var maxCompanyAssetValue = assetValues.Values.DefaultIfEmpty(0m).Max();
 
-        foreach (var building in context.BuildingsById.Values)
+        foreach (var building in context.StandingBuildings)
         {
             if (!context.UnitsByBuilding.TryGetValue(building.Id, out var units) || units.Count == 0)
             {

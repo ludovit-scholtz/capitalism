@@ -21,7 +21,7 @@ public sealed class LaborMarketPhase : ITickPhase
         var employers = new List<(Building Building, decimal SalaryMultiplier)>();
         var idleBuildings = new List<Building>();
 
-        foreach (var building in context.BuildingsById.Values)
+        foreach (var building in context.StandingBuildings)
         {
             // Buildings suspended for funds still want workers: dropping them would lower wages and let them resume,
             // which would raise wages again next tick.

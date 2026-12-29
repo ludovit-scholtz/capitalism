@@ -101,6 +101,60 @@ public sealed partial class EconomyInvariantTests
         Assert.InRange(route.GetProperty("shippingCostEstimate").GetDecimal(), quoted - 0.01m, quoted + 0.01m);
     }
 
+    /// <summary>Goods that left a factory arrive although it was demolished while they were on the way.</summary>
+    [Fact]
+    public async Task GoodsInTransit_ArriveAfterTheirSourceIsDemolished()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 975);
+        var seller = world.Players[0];
+        var (destinationId, unitId) = (Guid.NewGuid(), Guid.NewGuid());
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var home = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == seller.Buildings[0]);
+            var abroad = await db.Cities.OrderBy(c => c.Name).FirstAsync(c => c.Id != home.CityId);
+            db.Buildings.Add(new Building
+            {
+                Id = destinationId, CompanyId = seller.CompanyId, CityId = abroad.Id, Type = BuildingType.Factory, Name = "Abroad",
+                Latitude = abroad.Latitude, Longitude = abroad.Longitude, BuiltAtUtc = DateTime.UtcNow,
+            });
+            db.BuildingUnits.Add(new BuildingUnit
+            {
+                Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId, Level = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await RunAsync(client, seller.Token,
+            "mutation($input: CreateTradeRouteInput!) { createTradeRoute(input: $input) { errorCode } }",
+            new
+            {
+                input = new
+                {
+                    companyId = seller.CompanyId, sourceBuildingId = seller.Buildings[0], sourceBuildingUnitId = seller.SalesUnitId,
+                    destinationBuildingId = destinationId, destinationBuildingUnitId = unitId,
+                    resourceTypeId = world.ResourceTypeId, quantity = 10m, pricePerUnit = 0m,
+                },
+            });
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var route = await db.InterCityTradeRoutes.SingleAsync(r => r.DestinationBuildingUnitId == unitId);
+            route.ExpectedArrivalTick = (await db.GameStates.SingleAsync()).CurrentTick;
+            (await db.Buildings.SingleAsync(b => b.Id == seller.Buildings[0])).DestroyedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var arrived = await after.InterCityTradeRoutes.AsNoTracking().SingleAsync(r => r.DestinationBuildingUnitId == unitId);
+        Assert.Equal((TradeRouteStatus.Delivered, (string?)null), (arrived.Status, arrived.FailureReason));
+    }
+
     /// <summary>A player's own companies choose any price, so it does not restate what the goods cost.</summary>
     [Fact]
     public async Task ARouteBetweenAPlayersOwnCompanies_KeepsTheCostOfTheGoods()
