@@ -48,5 +48,22 @@ for (const totalDeposits of [5_000, 0]) {
     await expect(page.getByRole('heading', { name: 'Base Capital Deposit Required' })).toBeVisible()
     await expect(page.locator('.drate-panel')).toHaveCount(totalDeposits ? 1 : 0)
     await expect(page.locator('.depositors-section')).toHaveCount(totalDeposits ? 1 : 0)
+    if (totalDeposits) {
+      // The mutation returns only the rate fields; the page must stay the owner's view.
+      await page.route('**/graphql', async (route) => {
+        if (!route.request().postData()?.includes('UpdateBankDepositRate')) return route.fallback()
+        const updateBankDepositRate = { bankBuildingId: bank.bankBuildingId }
+        await route.fulfill({ json: { data: { updateBankDepositRate } } })
+      })
+      await page.getByRole('button', { name: 'Adjust Deposit Rate' }).click()
+      await page.locator('#new-deposit-rate').fill('1')
+      await page.locator('#new-deposit-rate').press('Enter')
+      const saved = page.waitForResponse((response) =>
+        Boolean(response.request().postData()?.includes('UpdateBankDepositRate')),
+      )
+      await page.locator('.drate-panel').getByRole('button', { name: /confirm/i }).click()
+      await saved
+      await expect(page.locator('.depositors-section')).toBeVisible()
+    }
   })
 }

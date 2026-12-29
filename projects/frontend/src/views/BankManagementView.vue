@@ -216,7 +216,7 @@ async function saveRates() {
         lendingInterestRatePercent: ratesForm.value.lendingInterestRatePercent,
       },
     })
-    bankInfo.value = result.setBankRates
+    bankInfo.value = { ...bankInfo.value, ...result.setBankRates }
     ratesSuccess.value = true
     showRatesForm.value = false
   } catch (err) {
@@ -256,7 +256,7 @@ async function saveDepositRate(newRate: number) {
       UPDATE_BANK_DEPOSIT_RATE_MUTATION,
       { input: { bankBuildingId: bankBuildingId.value, newRatePercent: newRate } },
     )
-    bankInfo.value = result.updateBankDepositRate
+    bankInfo.value = { ...bankInfo.value!, ...result.updateBankDepositRate }
     depositRateSuccess.value = true
     // Reload history to show the new pending entry
     const histResult = await gqlRequest<{ bankDepositRateHistory: BankDepositRateHistorySummary[] }>(

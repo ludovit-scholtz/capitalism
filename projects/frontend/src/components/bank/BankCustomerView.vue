@@ -302,7 +302,7 @@ function navigateToForexTransfer() {
           </span>
         </div>
         <div v-if="hasCustomerAccount && myAccountBalance > 0" class="account-actions flex flex-wrap gap-3">
-          <button class="btn btn-secondary btn-sm" @click="navigateToForexTransfer">
+          <button v-if="bankInfo?.baseCapitalDeposited" class="btn btn-secondary btn-sm" @click="navigateToForexTransfer">
             {{ t('bank.addFundsViaForex') }}
           </button>
           <button class="btn btn-outline btn-sm" @click="showWithdrawForm = !showWithdrawForm">

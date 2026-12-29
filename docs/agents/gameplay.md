@@ -362,5 +362,6 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 - A startup repair returns what a bank paid above its city requirement (the flat 10,000,000 in GBP). It only touches capital that still is exactly the flat amount.
 - A bank that paid less than the requirement keeps its capital: the owner paid the asked price.
+- A bought bank is never closed: the buyer paid for a running bank.
 - A bank opened with no capital at all takes no new business until the owner pays it. Deposits, interest, loan repayments and central-bank debt carry on, and the owner can still change the deposit rate.
 - PLN has no scaled requirement and stays at 10,000,000, in the players' favour.

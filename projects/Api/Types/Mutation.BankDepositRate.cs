@@ -112,5 +112,5 @@ public sealed partial class Mutation
 
     private static Task<bool> HasCustomerDepositsAsync(AppDbContext db, Building bank) =>
         db.BankAccounts.AnyAsync(account => account.BankBuildingId == bank.Id && account.DepositedAtTick != null
-            && !account.IsBaseCapitalDeposit && account.CompanyId != bank.CompanyId && account.ClosedAtUtc == null);
+            && !account.IsBaseCapitalDeposit && account.CompanyId != bank.CompanyId && account.ClosedAtUtc == null && account.Balance > 0m);
 }
