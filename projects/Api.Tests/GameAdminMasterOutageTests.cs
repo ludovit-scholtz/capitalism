@@ -50,7 +50,8 @@ public sealed class GameAdminMasterOutageTests
         }
         else
         {
-            await Assert.ThrowsAsync<HttpRequestException>(() => service.GetAccessContextAsync(db, principal));
+            var refused = await Assert.ThrowsAsync<HotChocolate.GraphQLException>(() => service.GetAccessContextAsync(db, principal));
+            Assert.Equal("MASTER_UNAVAILABLE", refused.Errors[0].Code);
         }
     }
 }

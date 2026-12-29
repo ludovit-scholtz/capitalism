@@ -42,6 +42,14 @@ public sealed class GameAdminAuthorizationService(IMasterGameAdministrationServi
             // The local role is enough for the dashboard; only the master-side roles are unknown while the master is slow or down.
             masterAccess = new MasterGameAdministrationAccessSnapshot(false, false, false);
         }
+        catch (HttpRequestException)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("The master server cannot be reached. Please try again.")
+                    .SetCode("MASTER_UNAVAILABLE")
+                    .Build());
+        }
 
         return new GameAdminAccessContext(
             actorPlayer,

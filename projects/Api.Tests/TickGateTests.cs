@@ -246,6 +246,31 @@ public sealed class TickGateTests
     }
 
     [Fact]
+    public async Task ManyWaitingActions_DoNotQueueReadsBehindTheTick()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
+
+        List<Task<JsonElement>> actions = [];
+        try
+        {
+            using (await TickGate.EnterTickAsync().WaitAsync(Deadline))
+            {
+                actions = Enumerable.Range(0, 80).Select(_ => ExecuteAsync(client, "mutation { markAllNotificationsRead }")).ToList();
+                await Task.Delay(Blocked);
+                await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
+                var early = actions.FirstOrDefault(action => action.IsCompleted);
+                Assert.True(early is null, early is null ? "" : early.IsFaulted ? early.Exception!.ToString() : early.Result.ToString());
+            }
+        }
+        finally
+        {
+            await Task.WhenAll(actions).WaitAsync(Deadline);
+        }
+    }
+
+    [Fact]
     public async Task ActionsRunTogether_AndAWaitingTickComesFirst()
     {
         using var first = await TickGate.EnterActionAsync().WaitAsync(Deadline);
