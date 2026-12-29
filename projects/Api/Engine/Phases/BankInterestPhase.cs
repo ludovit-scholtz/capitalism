@@ -49,7 +49,7 @@ public sealed class BankInterestPhase : ITickPhase
             return;
 
         // Compute central-bank rate (shared across all banks this tick)
-        var borrowingBankCount = bankBuildings.Count(b => b.CentralBankDebt > 0m);
+        var borrowingBankCount = bankBuildings.Count(b => b.CentralBankDebt > 0m && b.DestroyedAtUtc == null);
         const decimal minCbRate = 2m;
         const decimal maxCbRate = 5m;
         const int maxBanksForMaxRate = 5;

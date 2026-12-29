@@ -41,6 +41,9 @@ public static partial class CustomerDeposits
                 .ToListAsync(cancellationToken))
             {
                 StockLimitOrderMatchingService.CancelOrderAndRelease(db, order, deposit, tick);
+                await StockLimitOrderMatchingService.NotifyOwnerAsync(
+                    db, order, $"{bank.Name} was closed. Your {order.StockSymbol} order settled on a deposit there and was cancelled.",
+                    tick, cancellationToken);
             }
 
             var amount = deposit.Balance;

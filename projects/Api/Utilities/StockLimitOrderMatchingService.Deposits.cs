@@ -44,7 +44,7 @@ public static partial class StockLimitOrderMatchingService
             currentTick, ct);
     }
 
-    private static async Task NotifyOwnerAsync(AppDbContext db, LimitOrder order, string message, long currentTick, CancellationToken ct)
+    internal static async Task NotifyOwnerAsync(AppDbContext db, LimitOrder order, string message, long currentTick, CancellationToken ct)
     {
         var owner = order.OwnerPlayerId
             ?? await db.Companies.Where(company => company.Id == order.OwnerCompanyId)
