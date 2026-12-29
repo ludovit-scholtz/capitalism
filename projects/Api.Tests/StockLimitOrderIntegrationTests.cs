@@ -238,7 +238,7 @@ public sealed partial class StockLimitOrderIntegrationTests
             .Where(execution => execution.CompanyId == companyId)
             .ToListAsync();
         Assert.Single(executions);
-        Assert.Equal(11m, executions[0].Price);
+        Assert.Equal(12m, executions[0].Price); // the bid was waiting, so it sets the price
         Assert.Equal(30, executions[0].Quantity);
     }
 
