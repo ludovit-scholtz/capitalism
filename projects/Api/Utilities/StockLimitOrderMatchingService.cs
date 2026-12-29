@@ -66,6 +66,16 @@ public static class StockLimitOrderMatchingService
             .Where(account => accountIds.Contains(account.Id) && account.ClosedAtUtc == null)
             .ToDictionaryAsync(account => account.Id, ct);
 
+        // An order placed on a deposit before that was refused is cancelled, and its cash goes back there.
+        foreach (var order in buyOrders.Concat(sellOrders).ToList())
+        {
+            if (bankAccounts.TryGetValue(order.SettlementBankAccountId, out var held) && held.IsBankDeposit)
+            {
+                CancelOrderAndRelease(db, order, held, currentTick);
+                _ = order.Side == LimitOrderSide.Buy ? buyOrders.Remove(order) : sellOrders.Remove(order);
+            }
+        }
+
         var buyIndex = 0;
         var sellIndex = 0;
         while (buyIndex < buyOrders.Count && sellIndex < sellOrders.Count)

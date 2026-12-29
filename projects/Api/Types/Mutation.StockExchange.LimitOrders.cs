@@ -227,7 +227,7 @@ public sealed partial class Mutation
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage("A USD settlement account is required to place stock limit orders.")
+                    .SetMessage("A USD settlement account is required to trade shares.")
                     .SetCode("BANK_ACCOUNT_REQUIRED")
                     .Build());
         }

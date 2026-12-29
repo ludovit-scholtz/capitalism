@@ -348,3 +348,8 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 ## Tax reserve and founder funding (decided 2026-12, #766)
 
 - Money reserved for tax is never available to spend. Starter funding before the first company comes on top of the reserve, so a player with a reserve can still found it.
+
+## Share trade settlement (decided 2026-12, #770)
+
+- A share trade never books its USD amount on another currency or on a bank deposit. Without a chosen account a company pays from its ordinary USD account or the trade is refused; nothing is converted silently.
+- An order still resting on a deposit is cancelled when it would first trade, and its reserved cash goes back to the deposit.
