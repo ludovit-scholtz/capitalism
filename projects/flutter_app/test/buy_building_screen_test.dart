@@ -327,7 +327,7 @@ void main() {
       expect(bankingService.calls, isNot(contains('initiateBaseDeposit')));
     });
 
-    testWidgets('BANK with sufficient capital purchases then initiates the base deposit and sets the entered rates', (tester) async {
+    testWidgets('BANK with sufficient capital purchases, which opens the bank, and sets the entered rates', (tester) async {
       final service = FakeBuyBuildingService(
         cities: const [_metropolis],
         lotsByCity: {
@@ -373,8 +373,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Purchase'));
       await tester.pumpAndSettle();
 
-      expect(bankingService.calls, contains('initiateBaseDeposit'));
-      expect(bankingService.baseDepositActivated, isTrue);
+      expect(bankingService.calls, isNot(contains('initiateBaseDeposit')));
       expect(bankingService.lastSetRatesArgs, {'depositRate': 4.0, 'lendingRate': 9.0});
       expect(find.text('Dashboard Screen'), findsOneWidget);
     });

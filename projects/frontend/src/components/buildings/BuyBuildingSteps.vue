@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { gqlRequest } from '@/lib/graphql'
 import { useAuthStore } from '@/stores/auth'
 import { formatMoney } from '@/lib/currencyFormat'
-import { bankBaseCapital, canBuyAndOpenBank, type FundingAccount } from '@/lib/bankPurchase'
+import { bankBaseCapital, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '@/lib/bankPurchase'
 import { useReferralPurchaseDiscount } from '@/composables/useReferralPurchaseDiscount'
 import { nearestBuildingsForLot, syncSelectedLotId } from '@/lib/buyBuildingMap'
 import type { BuildingLot, City, CurrencyBalance, PurchaseLotResult } from '@/types'
@@ -72,18 +72,6 @@ const SET_BANK_RATES_MUTATION = `
   }
 `
 
-const INITIATE_BASE_DEPOSIT_MUTATION = `
-  mutation InitiateBaseDeposit($bankBuildingId: UUID!) {
-    initiateBaseDeposit(bankBuildingId: $bankBuildingId) {
-      bankBuildingId
-      baseCapitalDeposited
-      totalDeposits
-      depositInterestRatePercent
-      lendingInterestRatePercent
-    }
-  }
-`
-
 const PROPERTY_DEFAULT_AREA_SQM: Record<string, number> = {
   APARTMENT: 1800,
   COMMERCIAL: 1400,
@@ -105,11 +93,9 @@ const selectedCityCurrencyCode = computed<string>(() => selectedCityObj.value?.c
 
 const bankBaseCapitalRequired = computed<number>(() => bankBaseCapital(selectedCityCurrencyCode.value))
 
-const companyBankBalanceInCityCurrency = computed<number>(() => {
-  if (!selectedCompany.value) return 0
-  const cc = selectedCityCurrencyCode.value
-  return companyBankAccounts.value.filter((a) => a.ownerType === 'COMPANY' && a.companyId === selectedCompany.value!.id && a.currencyCode.toUpperCase() === cc && a.canSettleTrades !== false).reduce((sum, a) => sum + a.balance, 0)
-})
+const companyBankBalanceInCityCurrency = computed<number>(() =>
+  largestAccountBalance(companyBankAccounts.value, selectedCompany.value?.id, selectedCityCurrencyCode.value),
+)
 
 const companyHasBankCapital = computed<boolean>(() => !!selectedCompany.value && canBuyAndOpenBank(companyBankAccounts.value, selectedCompany.value.id, selectedCityCurrencyCode.value, selectedLotTotalCost.value, bankBaseCapitalRequired.value))
 
@@ -138,7 +124,7 @@ const availableLocalBalance = computed<number>(() => {
   const cc = selectedCityCurrencyCode.value
   if (cc === 'EUR') return 0
   if (selectedCompany.value) {
-    return companyBankAccounts.value.filter((a) => a.ownerType === 'COMPANY' && a.companyId === selectedCompany.value!.id && a.currencyCode.toUpperCase() === cc && a.canSettleTrades !== false).reduce((sum, a) => sum + a.balance, 0)
+    return companyBankBalanceInCityCurrency.value
   }
   return playerBalances.value.find((b) => b.currencyCode === cc)?.balance ?? 0
 })
@@ -534,11 +520,6 @@ async function buyBuilding() {
 
     if (props.selectedType === 'BANK') {
       try {
-        await gqlRequest(INITIATE_BASE_DEPOSIT_MUTATION, { bankBuildingId: buildingId })
-      } catch {
-        // Non-fatal
-      }
-      try {
         await gqlRequest(SET_BANK_RATES_MUTATION, {
           input: {
             bankBuildingId: buildingId,
@@ -674,7 +655,7 @@ async function buyBuilding() {
 
       <!-- Company balance banner -->
       <div v-if="selectedCompany" class="flex justify-between items-center mt-1 px-4 py-3 border border-divider rounded-lg bg-page">
-        <span class="font-medium">{{ selectedCompany.name }}</span>
+        <span class="font-medium">{{ selectedCompany.name }} · {{ t('buildings.largestAccount') }}</span>
         <strong class="text-good">{{ formatCurrency(companyBankBalanceInCityCurrency) }}</strong>
       </div>
 

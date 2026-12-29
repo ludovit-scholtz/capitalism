@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bankBaseCapital, canBuyAndOpenBank, type FundingAccount } from '../bankPurchase'
+import { bankBaseCapital, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '../bankPurchase'
 
 const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAccount => ({
   companyId: 'c1',
@@ -41,5 +41,21 @@ describe('canBuyAndOpenBank', () => {
   it('checks the capital alone before a lot is chosen', () => {
     expect(check([account(1000)], 0)).toBe(true)
     expect(check([], 0)).toBe(false)
+  })
+})
+
+describe('largestAccountBalance', () => {
+  const account = (balance: number, extra: object = {}) => ({
+    companyId: 'c1',
+    ownerType: 'COMPANY',
+    currencyCode: 'EUR',
+    balance,
+    ...extra,
+  })
+
+  it('offers one account, never the sum, and no deposit', () => {
+    const accounts = [account(3), account(5), account(9, { canSettleTrades: false })]
+    expect(largestAccountBalance(accounts, 'c1', 'EUR')).toBe(5)
+    expect(largestAccountBalance(accounts, undefined, 'EUR')).toBe(0)
   })
 })

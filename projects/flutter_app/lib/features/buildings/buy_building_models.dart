@@ -6,6 +6,8 @@
 // GraphQL field names verified against `Api/Types/Inputs.Building.cs`
 // (`PurchaseLotInput`) and the `cityLots`/`purchaseLot` operations.
 
+import '../banking/banking_models.dart';
+
 const List<String> buildingTypes = [
   'MINE',
   'FACTORY',
@@ -214,4 +216,27 @@ class OwnedBuildingLocation {
     latitude: (json['latitude'] as num?)?.toDouble() ?? 0,
     longitude: (json['longitude'] as num?)?.toDouble() ?? 0,
   );
+}
+
+/// The company's accounts in [currencyCode] that can pay, largest first. The
+/// server charges one account, so they are never summed. Mirrors web's
+/// `bankPurchase.ts`.
+List<double> payingBalances(List<PlayerBankAccount> accounts, String companyId, String currencyCode) =>
+    accounts
+        .where((a) => a.canSettleTrades && a.ownerType == 'COMPANY' && a.companyId == companyId && a.currencyCode.toUpperCase() == currencyCode.toUpperCase())
+        .map((a) => a.balance)
+        .toList()
+      ..sort((a, b) => b.compareTo(a));
+
+/// What buying a bank lot costs before its base capital: the lot and the
+/// construction, at the largest purchase discount so that nobody entitled to
+/// it is held back. The server checks the exact price.
+double bankLotCost(double? lotPrice) => lotPrice == null ? 0 : (lotPrice + 50000) * 0.9;
+
+/// The lot comes out of the largest account, then the whole capital out of one.
+bool canBuyAndOpenBank(List<double> balances, double lotCost, double baseCapital) {
+  final largest = balances.isEmpty ? 0.0 : balances.first;
+  final second = balances.length > 1 ? balances[1] : 0.0;
+  final left = largest - lotCost;
+  return largest >= lotCost && (left > second ? left : second) >= baseCapital;
 }

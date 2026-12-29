@@ -48,7 +48,7 @@ class BuyBuildingScreen extends StatefulWidget {
   final BuyBuildingService? _injectedBuyBuildingService;
 
   /// Used for the BANK-specific follow-up mutations after purchase
-  /// (`initiateBaseDeposit`/`setBankRates`) — `BuyBuildingService` doesn't
+  /// (`setBankRates`) — `BuyBuildingService` doesn't
   /// duplicate those, `BankingService` already owns them.
   final BankingService? _injectedBankingService;
 
@@ -112,21 +112,13 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
     return null;
   }
 
-  /// Company bank balance in the selected city's currency, summed across
-  /// every company-owned account in that currency — mirrors
-  /// `companyBankBalanceInCityCurrency` in `BuyBuildingSteps.vue`.
-  double get _companyBankBalanceInCityCurrency {
-    final currencyCode = _selectedCity?.currencyCode.toUpperCase();
-    if (currencyCode == null) return 0;
-    return _companyBankAccounts
-        .where((a) => a.canSettleTrades && a.ownerType == 'COMPANY' && a.companyId == widget.companyId && a.currencyCode.toUpperCase() == currencyCode)
-        .fold<double>(0, (sum, a) => sum + a.balance);
-  }
+  /// The balances of the company's accounts in the city's currency that can pay.
+  List<double> get _payingBalances => payingBalances(_companyBankAccounts, widget.companyId, _selectedCity?.currencyCode ?? '');
 
   bool get _companyHasBankCapital {
     final currencyCode = _selectedCity?.currencyCode;
     if (currencyCode == null) return false;
-    return _companyBankBalanceInCityCurrency >= bankBaseCapitalRequired(currencyCode);
+    return canBuyAndOpenBank(_payingBalances, bankLotCost(_selectedLot?.price), bankBaseCapitalRequired(currencyCode));
   }
 
   Future<void> _load() async {
@@ -196,14 +188,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
       );
 
       if (_buildingType == 'BANK') {
-        // Best-effort, matching web's swallowed-error behavior — a failure
-        // here shouldn't undo the purchase itself; the owner can still
-        // configure rates/deposit later from Bank Management.
-        try {
-          await _bankingService.initiateBaseDeposit(buildingId);
-        } catch (_) {
-          // Non-fatal.
-        }
+        // The purchase already opened the bank; rates can also be set later from Bank Management.
         try {
           await _bankingService.setBankRates(
             bankBuildingId: buildingId,
@@ -216,9 +201,10 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
       }
 
       if (mounted) context.go('/dashboard');
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not purchase this lot.')));
+        final reason = error is GraphQlException ? error.message : 'Could not purchase this lot.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(reason)));
       }
     } finally {
       if (mounted) setState(() => _purchasing = false);
@@ -269,7 +255,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
           selected: _cityId == city.id,
           leading: FaIcon(_cityId == city.id ? AppIcons.radioChecked : AppIcons.radioUnchecked, size: 18),
           title: Text(city.name),
-          onTap: () => setState(() => _cityId = city.id),
+          onTap: () => setState(() { _cityId = city.id; _selectedLot = null; }),
         ),
       const SizedBox(height: 12),
       FilledButton(
@@ -302,7 +288,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
           leading: FaIcon(_buildingType == type ? AppIcons.radioChecked : AppIcons.radioUnchecked, size: 18),
           title: Text(type),
           onTap: () => setState(() {
-            _buildingType = type;
+            _buildingType = type; _selectedLot = null;
             if (type != 'MEDIA_HOUSE') _selectedMediaType = null;
             if (type != 'POWER_PLANT') _selectedPowerPlantType = null;
           }),
@@ -412,8 +398,8 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Base capital required: ${AppNumberFormat.money(required, currencyCode: currencyCode, languageCode: languageCode)}'
-                      '${hasCapital ? ' — sufficient' : ' — insufficient (have ${AppNumberFormat.money(_companyBankBalanceInCityCurrency, currencyCode: currencyCode, languageCode: languageCode)})'}',
+                      'Base capital required in one account, after the lot: ${AppNumberFormat.money(required, currencyCode: currencyCode, languageCode: languageCode)}'
+                      '${hasCapital ? ' — sufficient' : ' — insufficient (have ${AppNumberFormat.money(_payingBalances.firstOrNull ?? 0, currencyCode: currencyCode, languageCode: languageCode)})'}',
                       key: const Key('bank-capital-check'),
                     ),
                   ),
