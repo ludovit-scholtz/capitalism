@@ -61,10 +61,10 @@ public sealed partial class EconomyInvariantTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var owned = await db.BankAccounts
-                .Where(a => a.CompanyId == bankOwner.CompanyId && a.CurrencyCode == world.CityCurrency && a.BankBuildingId == null)
+                .Where(a => a.CompanyId == bankOwner.CompanyId && a.BankBuildingId == null)
                 .ToListAsync();
-            owned.ForEach(account => account.Balance = 0m);
-            owned[0].Balance = bankCashBeforeTransferOut;
+            owned.ForEach(account => account.Balance = 0m); // other currencies too, or they would be converted
+            owned.First(account => account.CurrencyCode == world.CityCurrency).Balance = bankCashBeforeTransferOut;
             // The bank company's own deposit elsewhere is not cash it can pay with.
             var elsewhere = NewAccount(bankOwner.CompanyId, world.CityCurrency, 100_000m);
             (elsewhere.BankBuildingId, elsewhere.DepositedAtTick) = (Guid.NewGuid(), 0);
@@ -199,7 +199,7 @@ public sealed partial class EconomyInvariantTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var ordinary = await db.BankAccounts
-                .Where(a => a.CompanyId == owner.CompanyId && a.CurrencyCode == world.CityCurrency && a.BankBuildingId == null)
+                .Where(a => a.CompanyId == owner.CompanyId && a.BankBuildingId == null)
                 .ToListAsync();
             ordinary.ForEach(account => account.Balance = 0m);
             db.BankAccounts.Add(capital);

@@ -23,6 +23,7 @@ public sealed partial class EconomyInvariantTests
         using var client = factory.CreateClient();
         var world = await SeedWorldAsync(factory, client, 909);
         var (bankOwner, depositor) = (world.Players[0], world.Players[1]);
+        var foreignCash = bankCash == 0 ? 1_000m : 7_000m;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -66,8 +67,9 @@ public sealed partial class EconomyInvariantTests
                 Id = Guid.NewGuid(), CompanyId = bankOwner.CompanyId, CurrencyCode = world.CityCurrency,
                 Balance = bankCash == 20_000 ? 10_000m : 0m, AccountNumber = "7777777777777777", CreatedAtUtc = DateTime.UtcNow,
             });
-            // Cash in another currency must not be used for this deposit or the debt.
-            owned.First(account => account.CurrencyCode == world.ForeignCurrency).Balance = 7_000m;
+            // Cash in another currency is converted and used before the central bank is asked (#764).
+            // With no city cash it is too little, so the central bank still has to lend.
+            owned.First(account => account.CurrencyCode == world.ForeignCurrency).Balance = foreignCash;
             var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
             // An older central bank debt, so that unpaid interest on it is booked too.
             bank.CentralBankDebt = bankCash == 0 ? 1_000_000m : 0m;
@@ -131,15 +133,16 @@ public sealed partial class EconomyInvariantTests
         }
 
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Equal(7_000m, await after.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId
-            && a.CurrencyCode == world.ForeignCurrency).SumAsync(a => a.Balance));
+        var foreignLeft = await after.BankAccounts.Where(a => a.CompanyId == bankOwner.CompanyId
+            && a.CurrencyCode == world.ForeignCurrency).SumAsync(a => a.Balance);
+        Assert.Equal(bankCash < 50_000, foreignLeft < foreignCash); // converted only when short
         // The amounts on the depositor's own statement rows.
         var own = await after.LedgerEntries.AsNoTracking().Where(e => e.CompanyId == depositor.CompanyId).ToListAsync();
         Assert.Equal(-50_000m, own.Where(e => e.Category == LedgerCategory.DepositMade).Sum(e => e.Amount));
         Assert.Equal(deposit, own.Where(e => e.Category == LedgerCategory.DepositWithdrawn).Sum(e => e.Amount));
         var rows = await after.LedgerEntries.AsNoTracking()
             .Where(e => e.Category == LedgerCategory.CentralBankBorrow).ToListAsync();
-        Assert.Equal(bankCash < 50_000, rows.Count > 0);
+        Assert.Equal(bankCash == 0, rows.Count > 0); // with 20,000 the converted cash covers the rest
         Assert.All(rows, row => Assert.True(row.Amount > 0m, "Central bank funding is money coming in."));
 
         // The bank's cash flow from banking: the deposit in, the payout out, and what the central bank lent or got back.
