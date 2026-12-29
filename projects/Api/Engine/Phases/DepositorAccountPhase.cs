@@ -4,7 +4,9 @@ namespace Api.Engine.Phases;
 
 /// <summary>
 /// Gives a company that keeps all its money of a currency in deposits an ordinary account in it, before anything is paid or
-/// charged: income never goes into a deposit, and would otherwise have nowhere to go.
+/// charged, when something could be paid into it: income never goes into a deposit, and would otherwise have nowhere to go.
+/// A company with a building in that currency needs one, and so does a company with no ordinary account at all. Otherwise
+/// an account the player closed stays closed.
 /// </summary>
 public sealed class DepositorAccountPhase : ITickPhase
 {
@@ -19,11 +21,16 @@ public sealed class DepositorAccountPhase : ITickPhase
             .Where(account => !account.IsBankDeposit && account.CompanyId.HasValue)
             .Select(account => (account.CompanyId!.Value, account.CurrencyCode))
             .ToHashSet();
+        var banking = ordinary.Select(key => key.Item1).ToHashSet();
+        var operating = context.BuildingsById.Values
+            .Where(building => context.CitiesById.ContainsKey(building.CityId))
+            .Select(building => (building.CompanyId, context.CitiesById[building.CityId].CurrencyCode))
+            .ToHashSet();
         var missing = open
             .Where(account => account.IsCustomerDeposit && account.CompanyId.HasValue)
             .Select(account => (CompanyId: account.CompanyId!.Value, account.CurrencyCode))
             .Distinct()
-            .Where(key => !ordinary.Contains(key))
+            .Where(key => !ordinary.Contains(key) && (operating.Contains(key) || !banking.Contains(key.CompanyId)))
             .ToList();
 
         foreach (var (companyId, currencyCode) in missing)

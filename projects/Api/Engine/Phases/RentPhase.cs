@@ -108,7 +108,12 @@ public sealed class RentPhase : ITickPhase
             var constantCosts = building.PricePerSqm.Value
                                 * building.TotalAreaSqm.Value
                                 * GameConstants.PropertyBreakevenOccupancy;
-            await context.CoverChargeAsync(company.Id, constantCosts, city.CurrencyCode, fundingAccount, debitedRegardless: true);
+            var rentIncome = building.PricePerSqm.Value
+                             * building.TotalAreaSqm.Value
+                             * building.OccupancyPercent.Value / 100m;
+            // This tick's rent arrives in the same account, so a deposit only has to cover what the rent does not.
+            await context.CoverChargeAsync(
+                company.Id, constantCosts - rentIncome, city.CurrencyCode, fundingAccount, debitedRegardless: true);
             fundingAccount = context.GetBuildingFundingAccount(building);
 
             if (constantCosts > 0m && fundingAccount is not null)
@@ -129,10 +134,6 @@ public sealed class RentPhase : ITickPhase
             }
 
             // ── Rent income ─────────────────────────────────────────────────────────
-            var rentIncome = building.PricePerSqm.Value
-                             * building.TotalAreaSqm.Value
-                             * building.OccupancyPercent.Value / 100m;
-
             if (rentIncome > 0m)
             {
                 if (fundingAccount is not null)

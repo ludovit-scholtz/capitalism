@@ -1,0 +1,108 @@
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+public sealed partial class EconomyInvariantTests
+{
+    /// <summary>
+    /// Maintenance of 7,500 against this tick's rent into an empty account: the deposit covers only what the rent does not.
+    /// </summary>
+    [Theory]
+    [InlineData(80, 0)]
+    [InlineData(70, 500)]
+    public async Task ARentedBuilding_TakesOnlyWhatTheRentDoesNotCoverFromADeposit(int occupancy, int shortfall)
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 970 + occupancy);
+        Guid companyId, depositId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cityId = (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CityId;
+            var (company, deposit) = await AddDepositorAsync(db, world, "Landlord");
+            db.BankAccounts.Add(NewAccount(company.Id, world.CityCurrency, 0m));
+            db.Buildings.Add(new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = company.Id, CityId = cityId, Type = BuildingType.Apartment, Name = "Flats",
+                TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = occupancy,
+            });
+            (companyId, depositId) = (company.Id, deposit.Id);
+            await db.SaveChangesAsync();
+        }
+
+        var books = await ReadBooksAsync(factory);
+        await TickAsync(factory);
+        await AssertEachAccountMatchesItsRowsAsync(factory, books);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await after.LedgerEntries.AnyAsync(e => e.CompanyId == companyId && e.Category == LedgerCategory.PropertyMaintenance));
+        Assert.Equal(10_000m - shortfall, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance);
+    }
+
+    /// <summary>
+    /// A closed account stays closed although the company has a deposit in its currency, unless a building there or the lack
+    /// of any other everyday account means income would have nowhere to go.
+    /// </summary>
+    [Fact]
+    public async Task AClosedAccount_IsNotReopenedJustForADeposit()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 971);
+        Guid banksElsewhere, hasBuilding, hasNothing;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cityId = (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CityId;
+            var (first, _) = await AddDepositorAsync(db, world, "Banks elsewhere");
+            var (second, _) = await AddDepositorAsync(db, world, "Has a building");
+            var (third, _) = await AddDepositorAsync(db, world, "Has nothing");
+            foreach (var id in new[] { first.Id, second.Id, third.Id })
+            {
+                var closed = NewAccount(id, world.CityCurrency, 0m);
+                closed.ClosedAtUtc = DateTime.UtcNow;
+                db.BankAccounts.Add(closed);
+            }
+
+            db.BankAccounts.AddRange(
+                NewAccount(first.Id, world.ForeignCurrency, 0m), NewAccount(second.Id, world.ForeignCurrency, 0m));
+            db.Buildings.Add(new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = second.Id, CityId = cityId, Type = BuildingType.Factory, Name = "Plant",
+            });
+            (banksElsewhere, hasBuilding, hasNothing) = (first.Id, second.Id, third.Id);
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        async Task<bool> HasOrdinaryAsync(Guid companyId) =>
+            (await after.BankAccounts.AsNoTracking()
+                .Where(a => a.CompanyId == companyId && a.ClosedAtUtc == null && a.CurrencyCode == world.CityCurrency)
+                .ToListAsync()).Any(a => !a.IsBankDeposit);
+        Assert.False(await HasOrdinaryAsync(banksElsewhere));
+        Assert.True(await HasOrdinaryAsync(hasBuilding));
+        Assert.True(await HasOrdinaryAsync(hasNothing));
+    }
+
+    /// <summary>A company of the second player's with 10,000 deposited at the seeded bank and no other account yet.</summary>
+    private static async Task<(Company Company, BankAccount Deposit)> AddDepositorAsync(AppDbContext db, World world, string name)
+    {
+        var playerId = (await db.Companies.SingleAsync(c => c.Id == world.Players[1].CompanyId)).PlayerId;
+        var company = new Company { Id = Guid.NewGuid(), PlayerId = playerId, Name = name };
+        var deposit = NewAccount(company.Id, world.CityCurrency, 10_000m);
+        (deposit.BankBuildingId, deposit.DepositedAtTick) = (world.BankBuildingId, 0);
+        db.Companies.Add(company);
+        db.BankAccounts.Add(deposit);
+        (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).TotalDeposits += 10_000m;
+        return (company, deposit);
+    }
+}
