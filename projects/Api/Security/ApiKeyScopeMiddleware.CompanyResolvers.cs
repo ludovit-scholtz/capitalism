@@ -321,7 +321,9 @@ public sealed partial class ApiKeyScopeMiddleware
     {
         var activeCompanyId = await db.Players
             .AsNoTracking()
-            .Where(player => player.Id == playerId && player.ActiveAccountType == AccountContextType.Company)
+            .Where(player => player.Id == playerId && player.ActiveAccountType == AccountContextType.Company
+                // A company taken over stays selected, and the trade would then fall back to the person's own money.
+                && db.Companies.Any(company => company.Id == player.ActiveCompanyId && company.PlayerId == playerId))
             .Select(player => player.ActiveCompanyId)
             .FirstOrDefaultAsync(cancellationToken);
 

@@ -413,7 +413,8 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 Id = Guid.NewGuid(),
                 PlayerApiKeyId = apiKeyContext.KeyId,
                 PlayerId = apiKeyContext.PlayerId,
-                OperationName = decision.OperationName,
+                // The column holds 160 characters; the name is chosen by the caller and may join many fields.
+                OperationName = decision.OperationName.Length > 160 ? decision.OperationName[..160] : decision.OperationName,
                 OperationType = decision.OperationType,
                 ScopeUsed = decision.ScopeUsed,
                 WasAllowed = decision.IsAllowed,
