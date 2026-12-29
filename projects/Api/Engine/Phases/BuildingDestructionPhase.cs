@@ -39,6 +39,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 && l.DefaultedAtTick <= foreclosureDeadline)
             .ToListAsync();
 
+        var foreclosedBanks = new List<Building>();
         foreach (var loan in overdueDefaultedLoans)
         {
             var building = await context.Db.Buildings
@@ -304,13 +305,24 @@ public sealed class BuildingDestructionPhase : ITickPhase
                     loanId: loan.Id);
             }
 
-            // Last, so that a failed payout cannot leave the loan and the record of the foreclosure unwritten.
             if (building.Type == BuildingType.Bank)
             {
-                foreach (var account in await CustomerDeposits.ReturnAllAsync(context.Db, building, context.CurrentTick))
-                {
-                    context.BankAccountsById.TryAdd(account.Id, account);
-                }
+                foreclosedBanks.Add(building);
+            }
+        }
+
+        // After every foreclosure, so that a failed payout cannot leave one half written. A bank that still holds an open
+        // deposit, because an earlier payout failed, is picked up again on the next tick.
+        foreclosedBanks.AddRange(await context.Db.Buildings
+            .Where(b => b.Type == BuildingType.Bank && b.DestroyedAtUtc != null
+                && context.Db.BankAccounts.Any(a => a.BankBuildingId == b.Id && a.ClosedAtUtc == null
+                    && a.DepositedAtTick != null && !a.IsBaseCapitalDeposit && a.CompanyId != b.CompanyId))
+            .ToListAsync());
+        foreach (var bank in foreclosedBanks.Distinct())
+        {
+            foreach (var account in await CustomerDeposits.ReturnAllAsync(context.Db, bank, context.CurrentTick))
+            {
+                context.BankAccountsById.TryAdd(account.Id, account);
             }
         }
     }

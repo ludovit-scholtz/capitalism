@@ -153,9 +153,10 @@ public sealed class RuinActionTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AForeclosedBank_PaysItsCustomersBack(bool atForeclosure)
+    [InlineData("foreclosure")]
+    [InlineData("startup")]
+    [InlineData("laterTick")]
+    public async Task AForeclosedBank_PaysItsCustomersBack(string when)
     {
         await using var factory = new ApiWebApplicationFactory();
         factory.CreateClient();
@@ -170,7 +171,7 @@ public sealed class RuinActionTests
         };
         db.BankAccounts.Add(deposit);
 
-        if (atForeclosure)
+        if (when == "foreclosure")
         {
             building.IsForSale = true;
             db.Loans.Add(new Loan
@@ -182,6 +183,13 @@ public sealed class RuinActionTests
                 CollateralAppraisedValue = 0m,
             });
             (await db.GameStates.FindAsync(1))!.CurrentTick = DefaultedAtTick + BuildingDestructionPhase.ForeclosureWindowTicks;
+            await db.SaveChangesAsync();
+            await CreateProcessor(scope).ProcessTickAsync();
+        }
+        else if (when == "laterTick")
+        {
+            // The bank was destroyed, but its payout failed then.
+            building.DestroyedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync();
             await CreateProcessor(scope).ProcessTickAsync();
         }

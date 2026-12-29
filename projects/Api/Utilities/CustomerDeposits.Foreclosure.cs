@@ -36,7 +36,10 @@ public static partial class CustomerDeposits
             }
 
             // An older order settling on the deposit moves to the same account, so that nothing it returns is left behind.
-            var orders = await db.LimitOrders.Where(order => order.SettlementBankAccountId == deposit.Id).ToListAsync(cancellationToken);
+            var orders = await db.LimitOrders
+                .Where(order => order.SettlementBankAccountId == deposit.Id
+                    && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled))
+                .ToListAsync(cancellationToken);
             if (amount <= 0m && orders.Count == 0)
             {
                 Close(deposit, tick);
