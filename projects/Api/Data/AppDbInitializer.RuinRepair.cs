@@ -46,6 +46,11 @@ public sealed partial class AppDbInitializer
             .Where(unit => ruins.Contains(unit.BuildingId)).Select(unit => unit.Id).ToListAsync();
         var currentTick = await db.GameStates.AsNoTracking().OrderBy(state => state.Id).Select(state => state.CurrentTick).FirstOrDefaultAsync();
         await SupplyContractRetirement.CancelOpenAsync(db, unitIds, currentTick);
+        foreach (var ruin in await db.Buildings.AsNoTracking()
+            .Where(building => building.DestroyedAtUtc != null && building.Type == BuildingType.MediaHouse).ToListAsync())
+        {
+            await MediaHouseRetirement.NotifyAdvertisersAsync(db, ruin, currentTick);
+        }
 
         await db.SaveChangesAsync();
     }

@@ -156,6 +156,31 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(8_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance);
     }
 
+    /// <summary>A bank with another company's deposit stays standing.</summary>
+    [Fact]
+    public async Task ABankWithDeposits_CannotBeDemolished()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 977);
+        string token;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
+            var ownerId = (await db.Companies.SingleAsync(c => c.Id == bank.CompanyId)).PlayerId;
+            token = world.Players.First(p => db.Companies.Single(c => c.Id == p.CompanyId).PlayerId == ownerId).Token;
+            await AddDepositorAsync(db, world, "Saver");
+            await db.SaveChangesAsync();
+        }
+
+        var result = await TestHelpers.ExecuteGraphQlAsync(client,
+            "mutation($input: DestroyBuildingInput!) { destroyBuilding(input: $input) { buildingId } }",
+            new { input = new { buildingId = world.BankBuildingId } }, token);
+
+        Assert.Contains("BANK_IN_USE", result.GetRawText());
+    }
+
     /// <summary>
     /// A closed account stays closed although the company has a deposit in its currency, unless a building there, the lack
     /// of any other everyday account or interest paid on the deposit means income would have nowhere to go.

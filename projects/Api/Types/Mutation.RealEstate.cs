@@ -173,6 +173,13 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (building.Type == BuildingType.Bank)
+        {
+            await EnsureBankHasNoCustomersAsync(db, building);
+            // Closed for business; its own capital is the owner's to take out.
+            building.BaseCapitalDeposited = false;
+        }
+
         var marketValuation = await BuildingMarketValuationCalculator.CalculateAsync(
             db,
             building,

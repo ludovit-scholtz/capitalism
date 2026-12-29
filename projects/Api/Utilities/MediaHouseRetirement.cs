@@ -19,7 +19,20 @@ public static class MediaHouseRetirement
             .Select(unit => new { unit.Building.CompanyId, unit.Building.Company.PlayerId })
             .Distinct()
             .ToListAsync();
-        foreach (var advertiser in advertisers.DistinctBy(advertiser => advertiser.PlayerId))
+        // A booking still waiting in a queued layout is as dead as one that runs.
+        var queued = await db.BuildingConfigurationPlanUnits.AsNoTracking()
+            .Where(unit => unit.MediaHouseBuildingId == ruin.Id && unit.UnitType == UnitType.Marketing)
+            .Select(unit => new { unit.BuildingConfigurationPlan.Building.CompanyId, unit.BuildingConfigurationPlan.Building.Company.PlayerId })
+            .Distinct()
+            .ToListAsync();
+        // Told once: the startup repair asks again on every start.
+        var told = await db.PlayerNotifications.AsNoTracking()
+            .Where(n => n.Type == PlayerNotificationType.MediaCampaignStopped && n.RelatedEntityId == ruin.Id)
+            .Select(n => n.PlayerId)
+            .ToListAsync();
+        foreach (var advertiser in advertisers.Concat(queued)
+            .DistinctBy(advertiser => advertiser.PlayerId)
+            .Where(advertiser => !told.Contains(advertiser.PlayerId)))
         {
             PlayerNotificationService.Add(
                 db,

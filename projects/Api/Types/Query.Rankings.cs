@@ -200,7 +200,7 @@ public sealed partial class Query
                     InventoryValue = inventoryValueUsd,
                     TotalWealth = totalWealthUsd,
                     TotalWealthUsd = totalWealthUsd,
-                    BuildingCount = c.Buildings.Count
+                    BuildingCount = c.Buildings.Count(b => b.DestroyedAtUtc == null)
                 };
             })
             .OrderByDescending(r => r.TotalWealthUsd)
