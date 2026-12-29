@@ -8,6 +8,9 @@
 // — those already live on the full trade screen this panel complements.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/context/account_context_state.dart';
 
 import 'stock_models.dart';
 import 'stock_service.dart';
@@ -47,8 +50,10 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
     if (expanding && _bankAccounts.isEmpty && !_accountsLoading) {
       setState(() => _accountsLoading = true);
       try {
-        final accounts = await widget.stockService.fetchMyBankAccounts();
+        final all = await widget.stockService.fetchMyBankAccounts();
         if (mounted) {
+          final acting = context.read<AccountContextState?>();
+          final accounts = settlementAccountsFor(all, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
           setState(() {
             _bankAccounts = accounts;
             _selectedAccountId = accounts.isEmpty ? null : accounts.first['id'];
@@ -149,7 +154,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
                     decoration: const InputDecoration(labelText: 'Settlement account'),
                     items: [
                       for (final account in _bankAccounts)
-                        DropdownMenuItem(value: account['id'], child: Text('${account['currencyCode']} · ${account['id']!.substring(0, 8)}')),
+                        DropdownMenuItem(value: account['id'], child: Text(settlementAccountLabel(account))),
                     ],
                     onChanged: (value) => setState(() => _selectedAccountId = value),
                   ),

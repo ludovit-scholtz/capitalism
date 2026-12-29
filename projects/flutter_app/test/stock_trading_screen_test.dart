@@ -84,6 +84,29 @@ void main() {
       expect(service.lastBuyArgs?['shareCount'], 5.0);
     });
 
+    testWidgets('a limit order settles from the chosen account of whoever is acting', (tester) async {
+      Map<String, String> account(String id, {String ownerType = 'PERSON', String currency = 'USD'}) => {
+        'id': id, 'accountNumber': 'no-$id', 'currencyCode': currency, 'ownerType': ownerType, 'companyId': '', 'balance': '700.00',
+      };
+      final service = FakeStockService(
+        listings: [_listing],
+        bankAccounts: [account('first'), account('second'), account('euro', currency: 'EUR'), account('firm', ownerType: 'COMPANY')],
+      );
+
+      await _pumpStockTrading(tester, service: service);
+      await tester.tap(find.text('no-first · \$700.00'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('no-euro'), findsNothing);
+      expect(find.textContaining('no-firm'), findsNothing);
+      await tester.tap(find.text('no-second · \$700.00').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(1), '40');
+      await tester.tap(find.widgetWithText(FilledButton, 'Place order'));
+      await tester.pumpAndSettle();
+
+      expect(service.lastLimitOrderArgs?['bankAccountId'], 'second');
+    });
+
     testWidgets('placing a limit order calls placeLimitOrder', (tester) async {
       final service = FakeStockService(listings: [_listing]);
 

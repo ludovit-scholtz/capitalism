@@ -110,10 +110,17 @@ class FakeStockService implements StockService {
     required String side,
     required double limitPrice,
     required int quantity,
+    String? bankAccountId,
   }) async {
     calls.add('placeLimitOrder');
     if (orderError != null) throw orderError!;
-    lastLimitOrderArgs = {'stockSymbol': stockSymbol, 'side': side, 'limitPrice': limitPrice, 'quantity': quantity};
+    lastLimitOrderArgs = {
+      'stockSymbol': stockSymbol,
+      'side': side,
+      'limitPrice': limitPrice,
+      'quantity': quantity,
+      'bankAccountId': bankAccountId,
+    };
   }
 
   @override

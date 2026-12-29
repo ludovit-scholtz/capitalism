@@ -12,7 +12,7 @@ const _listingsQuery = r'''
 ''';
 
 const _myBankAccountsQuery = r'''
-  query StockMyBankAccounts { myBankAccounts { id currencyCode balance companyId ownerType isDepositAccount } }
+  query StockMyBankAccounts { myBankAccounts { id accountNumber currencyCode balance spendableBalance companyId ownerType isDepositAccount canSettleTrades } }
 ''';
 
 const _buySharesMutation = r'''
@@ -141,9 +141,20 @@ class StockService {
     final result = await _graphQlService.request(_myBankAccountsQuery);
     final accounts = result['myBankAccounts'] as List<dynamic>? ?? const [];
     return accounts
+        .cast<Map<String, dynamic>>()
         // The server rejects personal deposits as settlement accounts.
-        .where((e) => !_isPersonalDeposit(e as Map<String, dynamic>))
-        .map((e) => {'id': (e as Map<String, dynamic>)['id'] as String, 'currencyCode': e['currencyCode'] as String})
+        .where((e) => !_isPersonalDeposit(e) && e['canSettleTrades'] != false)
+        .map(
+          (e) => {
+            'id': e['id'] as String,
+            'accountNumber': (e['accountNumber'] as String?) ?? '',
+            'currencyCode': e['currencyCode'] as String,
+            'ownerType': (e['ownerType'] as String?) ?? '',
+            'companyId': (e['companyId'] as String?) ?? '',
+            // What can be spent: the tax reserve is held back.
+            'balance': (((e['spendableBalance'] ?? e['balance']) as num?) ?? 0).toStringAsFixed(2),
+          },
+        )
         .toList();
   }
 
@@ -192,11 +203,18 @@ class StockService {
     required String side,
     required double limitPrice,
     required int quantity,
+    String? bankAccountId,
   }) {
     return _graphQlService.request(
       _placeLimitOrderMutation,
       variables: {
-        'input': {'stockSymbol': stockSymbol, 'side': side, 'limitPrice': limitPrice, 'quantity': quantity},
+        'input': {
+          'stockSymbol': stockSymbol,
+          'side': side,
+          'limitPrice': limitPrice,
+          'quantity': quantity,
+          'bankAccountId': bankAccountId,
+        },
       },
     );
   }
@@ -266,5 +284,12 @@ class StockService {
     );
   }
 }
+
+/// Trades settle in USD from an account of whoever is trading: the company [companyId], or the person when null.
+List<Map<String, String>> settlementAccountsFor(List<Map<String, String>> accounts, String? companyId) => accounts
+    .where((a) => a['currencyCode'] == 'USD' && (companyId == null ? a['ownerType'] == 'PERSON' : a['companyId'] == companyId))
+    .toList();
+
+String settlementAccountLabel(Map<String, String> account) => '${account['accountNumber']} · \$${account['balance']}';
 
 bool _isPersonalDeposit(Map<String, dynamic> account) => account['ownerType'] == 'PERSON' && account['isDepositAccount'] == true;

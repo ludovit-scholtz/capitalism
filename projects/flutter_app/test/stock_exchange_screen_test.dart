@@ -174,7 +174,7 @@ void main() {
       final service = FakeStockService(
         listings: [_listing],
         bankAccounts: const [
-          {'id': 'account-1', 'currencyCode': 'USD'},
+          {'id': 'account-1', 'accountNumber': '1111', 'currencyCode': 'USD', 'ownerType': 'PERSON', 'balance': '700.00'},
         ],
       );
 
