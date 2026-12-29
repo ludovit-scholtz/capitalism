@@ -54,6 +54,8 @@ public sealed partial class MasterGameAdministrationService(
 
     // Master calls are made by actions that hold off the tick, so a hung master must not be waited on for long.
     private static readonly TimeSpan MasterCallLimit = TimeSpan.FromSeconds(10);
+    // The access lookup runs while the gate is held and any signed-in player can cause one, so it waits even less.
+    private static readonly TimeSpan AccessLookupLimit = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PublishLimit = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan AccessReuse = TimeSpan.FromSeconds(5);
     private readonly ConcurrentDictionary<string, AccessLookup> _accessLookups = new(StringComparer.OrdinalIgnoreCase);
@@ -105,7 +107,8 @@ public sealed partial class MasterGameAdministrationService(
                     email,
                 })
             },
-            cancellationToken);
+            cancellationToken,
+            AccessLookupLimit);
 
         return new MasterGameAdministrationAccessSnapshot(
             payload.GameAdministrationAccess.HasGlobalAdminRole,

@@ -19,16 +19,20 @@ public static class TickGateRequestMiddleware
             return;
         }
 
+        // Over a WebSocket a mutation would skip the HTTP pipeline's guards and reuse the entities authentication read when
+        // the connection opened. No client sends one.
+        if (context.RequestServices.GetService<IHttpContextAccessor>()?.HttpContext?.WebSockets.IsWebSocketRequest == true)
+        {
+            Refuse(context, "Send changes over HTTP, not over a WebSocket.", "MUTATION_OVER_WEBSOCKET");
+            return;
+        }
+
         using var lease = await TickGate.EnterActionAsync(context.RequestAborted);
 
         var db = context.RequestServices.GetRequiredService<AppDbContext>();
 
         // Authentication read the player and wallet before the wait; read them again as the tick left them.
-        // Not on a WebSocket, whose operations may run side by side in one scope.
-        if (context.RequestServices.GetService<IHttpContextAccessor>()?.HttpContext?.WebSockets.IsWebSocketRequest != true)
-        {
-            db.ChangeTracker.Clear();
-        }
+        db.ChangeTracker.Clear();
 
         // The tick that was waited for may have ended the game, after GameEndedMutationGuardMiddleware let the request in.
         var ended = await db.GameStates.AsNoTracking()
@@ -38,17 +42,20 @@ public static class TickGateRequestMiddleware
         if (ended is not null)
         {
             var winner = string.IsNullOrWhiteSpace(ended.WinnerDisplayName) ? "A player" : ended.WinnerDisplayName;
-            var refused = OperationResult.FromError(
-                ErrorBuilder.New().SetMessage($"The game has ended. {winner} has won!").SetCode("SHARD_CONCLUDED").Build());
-
-            // 200 like the guard's refusal, so clients read the error instead of treating it as a failed request.
-            refused.ContextData = refused.ContextData.SetItem(ExecutionContextData.HttpStatusCode, 200);
-            context.Result = refused;
+            Refuse(context, $"The game has ended. {winner} has won!", "SHARD_CONCLUDED");
             return;
         }
 
         await next(context);
     };
+
+    // 200 like the guard's refusal, so clients read the error instead of treating it as a failed request.
+    private static void Refuse(RequestContext context, string message, string code)
+    {
+        var refused = OperationResult.FromError(ErrorBuilder.New().SetMessage(message).SetCode(code).Build());
+        refused.ContextData = refused.ContextData.SetItem(ExecutionContextData.HttpStatusCode, 200);
+        context.Result = refused;
+    }
 
     // These write nothing in the game database, and waiting for the master server must not hold up the tick.
     private static readonly HashSet<string> MasterOnlyMutations =

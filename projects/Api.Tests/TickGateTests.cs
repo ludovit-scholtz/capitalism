@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using Api.Data;
 using Api.Data.Entities;
@@ -204,6 +206,43 @@ public sealed class TickGateTests
         await using var verify = factory.Services.CreateAsyncScope();
         var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(100m, (await after.BankAccounts.SingleAsync(account => account.Id == savingsId)).Balance);
+    }
+
+    [Fact]
+    public async Task Mutation_OverAWebSocket_IsRefused()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.Server.CreateWebSocketClient();
+        client.SubProtocols.Add("graphql-transport-ws");
+        using var socket = await client.ConnectAsync(new Uri(factory.Server.BaseAddress, "graphql"), CancellationToken.None).WaitAsync(Deadline);
+
+        async Task SendAsync(object message) =>
+            await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
+
+        async Task<string> ReceiveAsync()
+        {
+            var buffer = new byte[16 * 1024];
+            var received = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None).WaitAsync(Deadline);
+            return Encoding.UTF8.GetString(buffer, 0, received.Count);
+        }
+
+        await SendAsync(new { type = "connection_init" });
+        Assert.Contains("connection_ack", await ReceiveAsync());
+        var email = $"gate-{Guid.NewGuid():N}@test.com";
+        await SendAsync(new
+        {
+            id = "1",
+            type = "subscribe",
+            payload = new
+            {
+                query = "mutation($input: RegisterInput!) { register(input: $input) { token } }",
+                variables = new { input = new { email, displayName = "Gate Tester", password = "TestPass123!" } },
+            },
+        });
+
+        Assert.Contains("MUTATION_OVER_WEBSOCKET", await ReceiveAsync());
+        await using var scope = factory.Services.CreateAsyncScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Players.AnyAsync(player => player.Email == email));
     }
 
     [Fact]
