@@ -74,16 +74,17 @@ public static class TickGateRequestMiddleware
         context.Result = refused;
     }
 
-    // These write nothing in the game database, and waiting for the master server must not hold up the tick.
+    // These write nothing a tick reads, so they skip the gate; waiting for the master server must not hold up the tick.
     private static readonly HashSet<string> MasterOnlyMutations =
     [
         "markGameNewsRead", "markAllGameNewsRead", "upsertGameNewsEntry", "assignGlobalGameAdminRole", "removeGlobalGameAdminRole",
+        "postBridgedChatMessage", // only adds a chat message, which no tick touches
     ];
 
     // The master server sends these once and does not retry, so they are not refused after a long wait.
     private static readonly HashSet<string> FromMasterServer =
     [
-        "syncPersonalAccountNameFromMaster", "purgePlayerAccountFromMaster", "postBridgedChatMessage",
+        "syncPersonalAccountNameFromMaster", "purgePlayerAccountFromMaster",
     ];
 
     private static bool AllAre(OperationDefinitionNode mutation, HashSet<string> names) =>

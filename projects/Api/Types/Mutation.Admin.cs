@@ -385,13 +385,13 @@ public sealed partial class Mutation
                 },
             };
 
-            await masterGameAdministrationService.UpsertGameNewsEntryAsync(
+            masterGameAdministrationService.UpsertGameNewsEntryAsync(
                 requesterEmail: GameConstants.SystemRequesterEmail,
                 entryId: null,
                 entryType: "CHANGELOG",
                 status: "PUBLISHED",
                 localizations: newsLocalizations,
-                cancellationToken: httpContextAccessor.HttpContext.RequestAborted);
+                cancellationToken: CancellationToken.None).InBackground(logger, "manual-end newsletter");
         }
         catch (Exception ex)
         {
