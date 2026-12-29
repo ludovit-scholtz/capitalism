@@ -5327,7 +5327,7 @@ export function setupMockApi(page: Page, initial?: Partial<MockState>): MockStat
         if (buy.limitPrice < sell.limitPrice) break
         const qty = Math.min(buy.quantity - buy.filledQuantity, sell.quantity - sell.filledQuantity)
         if (qty <= 0) break
-        const tradePrice = sell.limitPrice
+        const tradePrice = state.stockLimitOrders.indexOf(buy) < state.stockLimitOrders.indexOf(sell) ? buy.limitPrice : sell.limitPrice
         const tradeValue = Number((tradePrice * qty).toFixed(4))
 
         const sellHolding = getOrCreateShareholding(state, company.id, sell.ownerPlayerId, sell.ownerCompanyId)

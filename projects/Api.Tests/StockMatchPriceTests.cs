@@ -17,6 +17,7 @@ public sealed class StockMatchPriceTests
     [Theory]
     [InlineData(1, 2, 12)] // the bid waits: a low incoming sell gets it
     [InlineData(2, 1, 8)] // the offer waits: a high incoming buy pays only that
+    [InlineData(1, 1, 12)] // within one tick the earlier time counts
     public async Task TheWaitingOrderSetsThePrice(int buyTick, int sellTick, int price)
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
@@ -29,6 +30,7 @@ public sealed class StockMatchPriceTests
             Id = Guid.NewGuid(), CompanyId = listed.Id, StockSymbol = "LIS", Side = side, LimitPrice = limit,
             Quantity = 5, OwnerCompanyId = account.CompanyId, SettlementBankAccountId = account.Id,
             ReservedCashRemaining = reserved, CreatedAtTick = tick,
+            CreatedAtUtc = DateTime.UnixEpoch.AddSeconds(side == LimitOrderSide.Buy ? 1 : 2),
         };
         db.Companies.Add(listed);
         db.BankAccounts.AddRange(buyer, seller);
