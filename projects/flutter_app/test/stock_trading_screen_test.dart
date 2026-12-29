@@ -4,6 +4,7 @@ import 'package:capitalism_app/core/context/account_context_state.dart';
 import 'package:capitalism_app/core/i18n/locale_state.dart';
 import 'package:capitalism_app/features/exchange/stock_models.dart';
 import 'package:capitalism_app/features/exchange/stock_trading_screen.dart';
+import 'package:capitalism_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -46,7 +47,11 @@ Future<void> _pumpStockTrading(WidgetTester tester, {required FakeStockService s
         if (acting != null) ChangeNotifierProvider<AccountContextState>.value(value: acting),
         ChangeNotifierProvider<LocaleState>.value(value: LocaleState(storage: InMemorySelectedLocaleStorage())),
       ],
-      child: MaterialApp(home: Scaffold(body: StockTradingScreen(companyId: 'company-1', stockService: service))),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: StockTradingScreen(companyId: 'company-1', stockService: service)),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -98,11 +103,11 @@ void main() {
       );
 
       await _pumpStockTrading(tester, service: service);
-      await tester.tap(find.text('no-first · \$700'));
+      await tester.tap(find.text('\$700 · no-first'));
       await tester.pumpAndSettle();
       expect(find.textContaining('no-euro'), findsNothing);
       expect(find.textContaining('no-firm'), findsNothing);
-      await tester.tap(find.text('no-second · \$700').last);
+      await tester.tap(find.text('\$700 · no-second').last);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(1), '40');
       await tester.tap(find.widgetWithText(FilledButton, 'Place order'));

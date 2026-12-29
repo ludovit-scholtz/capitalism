@@ -1,4 +1,5 @@
 import 'package:capitalism_app/core/auth/auth_state.dart';
+import 'package:capitalism_app/l10n/generated/app_localizations.dart';
 import 'package:capitalism_app/features/exchange/stock_exchange_screen.dart';
 import 'package:capitalism_app/features/exchange/stock_models.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,7 +54,11 @@ Future<GoRouter> _pumpStockExchange(WidgetTester tester, {required FakeStockServ
     ],
   );
   await tester.pumpWidget(
-    ChangeNotifierProvider<AuthState>.value(value: auth, child: MaterialApp.router(routerConfig: router)),
+    ChangeNotifierProvider<AuthState>.value(value: auth, child: MaterialApp.router(
+        routerConfig: router,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+      )),
   );
   await tester.pumpAndSettle();
   return router;

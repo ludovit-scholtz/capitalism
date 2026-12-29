@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/context/account_context_state.dart';
 import '../../core/i18n/locale_state.dart';
+import '../../l10n/generated/app_localizations.dart';
 
 import 'stock_models.dart';
 import 'stock_service.dart';
@@ -32,6 +33,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
   bool _accountsLoading = false;
   List<Map<String, String>> _bankAccounts = const [];
   String? _chosenAccountId;
+  bool _accountsFailed = false;
   final _quantityController = TextEditingController(text: '1');
   bool _submitting = false;
   String? _feedback;
@@ -59,17 +61,21 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
   Future<void> _loadAccounts() async {
     try {
       final accounts = await widget.stockService.fetchMyBankAccounts();
-      if (mounted) setState(() => _bankAccounts = accounts);
+      if (!mounted) return;
+      setState(() {
+        _bankAccounts = accounts;
+        _accountsFailed = false;
+        // Pinned, so that a changed balance order does not move the choice to another account.
+        _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
+      });
     } catch (_) {
       // A person can still trade: the server settles from their own wallet. A company cannot, see build.
+      if (mounted) setState(() => _accountsFailed = true);
     }
   }
 
   /// The accounts of whoever is acting now.
-  List<Map<String, String>> get _settlementAccounts {
-    final acting = context.read<AccountContextState?>();
-    return settlementAccountsFor(_bankAccounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
-  }
+  List<Map<String, String>> get _settlementAccounts => offeredAccounts(_bankAccounts, context.read<AccountContextState?>());
 
   Future<void> _trade({required bool isBuy}) async {
     if (_quantity <= 0 || _submitting) return;
@@ -156,15 +162,22 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
                 if (_accountsLoading)
                   const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: LinearProgressIndicator())
                 else if (noAccount)
-                  Text(noSettlementAccountText, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))
+                  Text(
+                    _accountsFailed ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                  )
                 else if (accounts.isNotEmpty)
                   DropdownButtonFormField<String>(
                     key: ValueKey('trade-account-${listing.companyId}-$selectedId'),
                     initialValue: selectedId,
-                    decoration: const InputDecoration(labelText: 'Settlement account'),
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).stockSettlementAccount),
                     items: [
                       for (final account in accounts)
-                        DropdownMenuItem(value: account['id'], child: Text(settlementAccountLabel(account, languageCode))),
+                        DropdownMenuItem(
+                          value: account['id'],
+                          child: Text(settlementAccountLabel(account, languageCode), overflow: TextOverflow.ellipsis),
+                        ),
                     ],
                     onChanged: (value) => setState(() => _chosenAccountId = value),
                   ),

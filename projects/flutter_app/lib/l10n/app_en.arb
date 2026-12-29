@@ -87,5 +87,9 @@
       }
     }
   },
-  "stockSharesReserved": "Some of these shares are offered in your open sell orders. Cancel an order or sell fewer shares."
+  "stockSharesReserved": "Some of these shares are offered in your open sell orders. Cancel an order or sell fewer shares.",
+  "stockSettlementAccount": "Settlement account",
+  "stockNoSettlementAccount": "No USD account to settle this trade from.",
+  "stockAccountsLoadFailed": "Could not load your accounts. Try again.",
+  "stockInsufficientFunds": "The chosen account does not have enough money."
 }

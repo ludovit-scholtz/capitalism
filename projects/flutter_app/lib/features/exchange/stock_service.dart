@@ -1,3 +1,4 @@
+import '../../core/context/account_context_state.dart';
 import '../../core/graphql/graphql_service.dart';
 import '../../core/utils/app_number_format.dart';
 import 'stock_models.dart';
@@ -292,7 +293,7 @@ List<Map<String, String>> settlementAccountsFor(List<Map<String, String>> accoun
     .toList();
 
 String settlementAccountLabel(Map<String, String> account, String languageCode) =>
-    '${account['accountNumber']} · ${AppNumberFormat.money(double.tryParse(account['balance'] ?? '') ?? 0, languageCode: languageCode)}';
+    '${AppNumberFormat.money(double.tryParse(account['balance'] ?? '') ?? 0, languageCode: languageCode)} · ${account['accountNumber']}';
 
 /// The chosen account while it is still on offer, else the first: what the picker shows is what is sent.
 String? offeredAccountId(List<Map<String, String>> offered, String? chosen) {
@@ -300,8 +301,10 @@ String? offeredAccountId(List<Map<String, String>> offered, String? chosen) {
   return offered.isEmpty ? null : offered.first['id'];
 }
 
-/// Shown when a company has no USD account. Trading then would let the server take the dollar price
-/// from an account in another currency, one for one.
-const noSettlementAccountText = 'No USD account to settle this trade from.';
+/// The accounts to offer whoever is acting. None while that is not known yet: the server then picks.
+List<Map<String, String>> offeredAccounts(List<Map<String, String>> accounts, AccountContextState? acting) {
+  if (acting != null && acting.activeAccount == null) return const [];
+  return settlementAccountsFor(accounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
+}
 
 bool _isPersonalDeposit(Map<String, dynamic> account) => account['ownerType'] == 'PERSON' && account['isDepositAccount'] == true;

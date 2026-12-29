@@ -15,6 +15,7 @@ import '../../core/graphql/graphql_service.dart';
 import '../../core/i18n/locale_state.dart';
 import '../../core/utils/game_time.dart';
 import '../../core/widgets/sparkline_chart.dart';
+import '../../l10n/generated/app_localizations.dart';
 import 'stock_models.dart';
 import 'stock_service.dart';
 import 'trade_error_text.dart';
@@ -50,6 +51,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   PersonAccountStockSummary? _personAccount;
   List<Map<String, String>> _accounts = const [];
   String? _chosenAccountId;
+  bool _accountsFailed = false;
 
   final _quantityController = TextEditingController(text: '1');
   final _limitPriceController = TextEditingController();
@@ -96,8 +98,8 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         _service.fetchMyOpenOrders(),
         _service.fetchPriceHistory(widget.companyId),
         _service.fetchPersonAccountStockSummary(),
-        // Without the list the server picks the account, so a failure here does not block trading.
-        _service.fetchMyBankAccounts().catchError((_) => <Map<String, String>>[]),
+        // Null marks a failed load: the last list is kept.
+        _service.fetchMyBankAccounts().then<List<Map<String, String>>?>((list) => list).catchError((_) => null),
       ]);
       if (!mounted) return;
       setState(() {
@@ -108,7 +110,11 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         _openOrders = (results[3] as List<OpenOrder>).where((o) => o.stockSymbol == listing.stockSymbol).toList();
         _priceHistory = results[4] as List<StockPriceHistoryPoint>;
         _personAccount = results[5] as PersonAccountStockSummary;
-        _accounts = results[6] as List<Map<String, String>>;
+        final accounts = results[6] as List<Map<String, String>>?;
+        _accountsFailed = accounts == null;
+        _accounts = accounts ?? _accounts;
+        // Pinned, so that a changed balance order does not move the choice to another account.
+        _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
         _loading = false;
       });
     } catch (_) {
@@ -121,10 +127,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   }
 
   /// The accounts of whoever is acting now.
-  List<Map<String, String>> get _settlementAccounts {
-    final acting = context.read<AccountContextState?>();
-    return settlementAccountsFor(_accounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
-  }
+  List<Map<String, String>> get _settlementAccounts => offeredAccounts(_accounts, context.read<AccountContextState?>());
 
   String? get _selectedAccountId => offeredAccountId(_settlementAccounts, _chosenAccountId);
 
@@ -167,9 +170,10 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         bankAccountId: _selectedAccountId,
       );
       await _load();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not place the order.')));
+        final message = tradeErrorText(context, error, 'Could not place the order.');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -238,17 +242,24 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
             DropdownButtonFormField<String>(
               key: ValueKey('settlement-account-$_selectedAccountId'),
               initialValue: _selectedAccountId,
-              decoration: const InputDecoration(labelText: 'Settlement account'),
+              isExpanded: true,
+              decoration: InputDecoration(labelText: AppLocalizations.of(context).stockSettlementAccount),
               items: [
                 for (final account in settlementAccounts)
-                  DropdownMenuItem(value: account['id'], child: Text(settlementAccountLabel(account, languageCode))),
+                  DropdownMenuItem(
+                    value: account['id'],
+                    child: Text(settlementAccountLabel(account, languageCode), overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (value) => setState(() => _chosenAccountId = value),
             ),
           ],
           if (noAccount) ...[
             const SizedBox(height: 12),
-            Text(noSettlementAccountText, style: TextStyle(color: theme.colorScheme.error)),
+            Text(
+              _accountsFailed ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           ],
           const SizedBox(height: 12),
           Card(

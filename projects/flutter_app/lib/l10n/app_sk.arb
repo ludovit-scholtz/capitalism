@@ -53,5 +53,9 @@
   "chatCharCounter": "{count}/{max}",
   "chatSignInRequired": "Pre chat sa prihláste.",
   "chatUnreadBadge": "{count} neprečítaných správ v chate",
-  "stockSharesReserved": "Časť týchto akcií ponúkate v otvorených predajných príkazoch. Zrušte príkaz alebo predajte menej akcií."
+  "stockSharesReserved": "Časť týchto akcií ponúkate v otvorených predajných príkazoch. Zrušte príkaz alebo predajte menej akcií.",
+  "stockSettlementAccount": "Zúčtovací účet",
+  "stockNoSettlementAccount": "Na vyrovnanie tohto obchodu nemáte účet v USD.",
+  "stockAccountsLoadFailed": "Vaše účty sa nepodarilo načítať. Skúste to znova.",
+  "stockInsufficientFunds": "Na vybranom účte nie je dosť peňazí."
 }
