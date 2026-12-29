@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Utilities;
 using HotChocolate;
 using HotChocolate.Language;
 using Microsoft.EntityFrameworkCore;
@@ -44,16 +45,18 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             ["replaceCEO"] = new(ApiKeyScopes.TradingOnly, true, ResolveDirectCompanyIdsAsync),
             ["placeLimitOrder"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
             ["cancelLimitOrder"] = new(ApiKeyScopes.TradingOnly, true, ResolveLimitOrderOwnerCompanyIdsAsync),
-            ["createGoldAmmPool"] = new(ApiKeyScopes.TradingOnly, false),
-            ["addGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, false),
-            ["removeGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, false),
-            ["executeGoldAmmSwap"] = new(ApiKeyScopes.TradingOnly, false),
-            ["proposeDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
-            ["voteDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
-            ["voteDividendProposal"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
+            // A rule that binds but names no resolver spends the person's own money or makes something no listed company owns:
+            // a company-bound key may not run it.
+            ["createGoldAmmPool"] = new(ApiKeyScopes.TradingOnly, true),
+            ["addGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, true),
+            ["removeGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, true),
+            ["executeGoldAmmSwap"] = new(ApiKeyScopes.TradingOnly, true),
+            ["proposeDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
+            ["voteDividend"] = new(ApiKeyScopes.TradingOnly, true), // votes the person's own shares
+            ["voteDividendProposal"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
 
             // Bot-only automation / company management operations.
-            ["createCompany"] = new(ApiKeyScopes.BotOnly, false),
+            ["createCompany"] = new(ApiKeyScopes.BotOnly, true),
             ["updateCompanySettings"] = new(ApiKeyScopes.BotOnly, true, ResolveDirectCompanyIdsAsync),
             ["switchAccountContext"] = new(ApiKeyScopes.BotOnly, true, ResolveSwitchContextCompanyIdsAsync),
             ["storeBuildingConfiguration"] = new(ApiKeyScopes.BotOnly, true, ResolveBuildingCompanyIdsAsync),
@@ -73,10 +76,10 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             ["createCompanyBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveDirectCompanyIdsAsync),
             ["closeCompanyBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveBankAccountCompanyIdsAsync),
             ["transferFunds"] = new(ApiKeyScopes.BotOnly, true, ResolveTransferFundsCompanyIdsAsync),
-            ["openBankAccount"] = new(ApiKeyScopes.BotOnly, false),
-            ["closeBankAccount"] = new(ApiKeyScopes.BotOnly, false),
-            ["unlockCity"] = new(ApiKeyScopes.BotOnly, false),
-            ["createPersonalBankAccount"] = new(ApiKeyScopes.BotOnly, false),
+            ["openBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveDepositorCompanyIdsAsync),
+            ["closeBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveDepositCompanyIdsAsync),
+            ["unlockCity"] = new(ApiKeyScopes.BotOnly, true),
+            ["createPersonalBankAccount"] = new(ApiKeyScopes.BotOnly, true),
 
             // Explicit deny-by-default gates for privileged or dangerous operations.
             ["placeBuilding"] = new(null, true),
@@ -131,27 +134,29 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             ownershipGuard,
             context.RequestAborted);
 
-        if (scopeDecisions.Count == 0)
-        {
-            await next(context);
-            return;
-        }
-
         var deniedDecision = scopeDecisions.FirstOrDefault(decision => !decision.IsAllowed);
         if (deniedDecision is not null)
         {
             await PersistAuditLogsAsync(context, db, apiKeyContext, [deniedDecision], context.RequestAborted);
-            await WriteForbiddenAsync(context, deniedDecision.DenialCode ?? "API_KEY_SCOPE_FORBIDDEN");
+            await WriteForbiddenAsync(
+                context,
+                deniedDecision.DenialCode ?? "API_KEY_SCOPE_FORBIDDEN",
+                deniedDecision.DenialReason == ArgumentShapeReason
+                    ? "Forbidden. A company-bound key passes every argument as a variable with the argument's name."
+                    : "Forbidden.");
             return;
         }
 
         await next(context);
+
+        // A resolver that failed may have left changes tracked; saving the audit rows must not save those with them.
+        db.ChangeTracker.Clear();
         await PersistAuditLogsAsync(context, db, apiKeyContext, scopeDecisions, context.RequestAborted);
     }
 
     private static bool ShouldInspect(HttpContext context)
         => HttpMethods.IsPost(context.Request.Method)
-            && context.Request.Path.Equals("/graphql", StringComparison.OrdinalIgnoreCase);
+            && context.Request.Path.StartsWithSegments("/graphql", StringComparison.OrdinalIgnoreCase);
 
     private async Task<List<ScopeDecision>> EvaluateRequestAsync(
         string requestBody,
@@ -164,24 +169,26 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         var results = new List<ScopeDecision>();
         if (string.IsNullOrWhiteSpace(requestBody))
         {
-            return results;
+            return [Unreadable()];
         }
 
         try
         {
             using var document = JsonDocument.Parse(requestBody);
+            if (HasRepeatedKeys(document.RootElement))
+            {
+                return [Unreadable()];
+            }
+
             if (document.RootElement.ValueKind == JsonValueKind.Array)
             {
                 foreach (var entry in document.RootElement.EnumerateArray())
                 {
                     var decision = await EvaluateSingleRequestAsync(entry, normalizedScopes, apiKeyContext, db, ownershipGuard, cancellationToken);
-                    if (decision is not null)
-                    {
-                        results.AddRange(decision);
-                    }
+                    results.AddRange(decision is { Count: > 0 } ? decision : [Unreadable()]);
                 }
 
-                return results;
+                return results.Count > 0 ? results : [Unreadable()];
             }
 
             var singleResult = await EvaluateSingleRequestAsync(document.RootElement, normalizedScopes, apiKeyContext, db, ownershipGuard, cancellationToken);
@@ -190,12 +197,14 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 results.AddRange(singleResult);
             }
         }
-        catch (Exception ex)
+        // Only an unreadable request is a refusal. A fault of the server stays a server error, which a client retries.
+        catch (Exception ex) when (ex is JsonException or SyntaxException)
         {
             _logger.LogDebug(ex, "Unable to parse GraphQL request payload while checking API key scopes.");
+            return [Unreadable()];
         }
 
-        return results;
+        return results.Count > 0 ? results : [Unreadable()];
     }
 
     private async Task<List<ScopeDecision>?> EvaluateSingleRequestAsync(
@@ -206,7 +215,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         BotOwnershipGuard ownershipGuard,
         CancellationToken cancellationToken)
     {
-        if (requestRoot.ValueKind != JsonValueKind.Object
+        if (!HasOnlyKnownMembers(requestRoot)
             || !requestRoot.TryGetProperty("query", out var queryElement)
             || queryElement.ValueKind != JsonValueKind.String)
         {
@@ -244,8 +253,8 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             return null;
         }
 
-        var rootFields = operation.SelectionSet.Selections
-            .OfType<FieldNode>()
+        var fields = GraphQlRootFields.Of(graphqlDocument, operation);
+        var rootFields = fields
             .Select(field => field.Name.Value)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -285,9 +294,18 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             if (rule.RequiresCompanyBinding
                 && normalizedScopes.Contains(ApiKeyScopes.CompanyBound, StringComparer.Ordinal))
             {
+                var bound = fields.Where(field => field.Name.Value == rootField).ToList();
+                // A mutation with no resolver is closed to bound keys however it is written, so no advice on its shape.
+                if (rule.CompanyResolver is not null && !ArgumentsAreTheCheckedVariables(bound, variables))
+                {
+                    decisions.Add(new ScopeDecision(
+                        false, rootField, "mutation", ApiKeyScopes.CompanyBound, "API_KEY_SCOPE_FORBIDDEN", ArgumentShapeReason));
+                    continue;
+                }
+
                 var companyIds = rule.CompanyResolver is null
                     ? []
-                    : await rule.CompanyResolver(variables, db, apiKeyContext.PlayerId, cancellationToken);
+                    : await rule.CompanyResolver(OnlyArguments(bound, variables), db, apiKeyContext.PlayerId, cancellationToken);
 
                 if (companyIds.Count == 0
                     || companyIds.Any(companyId => !apiKeyContext.CompanyIds.Contains(companyId)))
@@ -360,8 +378,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 return new RequestDescriptor("unknown", "unknown", "none");
             }
 
-            var rootFields = operation.SelectionSet.Selections
-                .OfType<FieldNode>()
+            var rootFields = GraphQlRootFields.Of(document, operation)
                 .Select(field => field.Name.Value)
                 .Distinct(StringComparer.Ordinal);
             return new RequestDescriptor(
@@ -396,7 +413,8 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 Id = Guid.NewGuid(),
                 PlayerApiKeyId = apiKeyContext.KeyId,
                 PlayerId = apiKeyContext.PlayerId,
-                OperationName = decision.OperationName,
+                // The column holds 160 characters; the name is chosen by the caller and may join many fields.
+                OperationName = decision.OperationName.Length > 160 ? decision.OperationName[..160] : decision.OperationName,
                 OperationType = decision.OperationType,
                 ScopeUsed = decision.ScopeUsed,
                 WasAllowed = decision.IsAllowed,
@@ -412,7 +430,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static async Task WriteForbiddenAsync(HttpContext context, string code)
+    private static async Task WriteForbiddenAsync(HttpContext context, string code, string message)
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         context.Response.ContentType = "application/json";
@@ -425,7 +443,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 {
                     new
                     {
-                        message = "Forbidden.",
+                        message,
                         extensions = new { code }
                     }
                 }

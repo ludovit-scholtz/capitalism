@@ -1,3 +1,4 @@
+using Capitalism.Shared.Security;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -24,7 +25,7 @@ public sealed class GraphQlRequestSecurityMiddleware(
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!context.Request.Path.Equals("/graphql", StringComparison.OrdinalIgnoreCase)
+        if (!context.Request.Path.StartsWithSegments("/graphql", StringComparison.OrdinalIgnoreCase)
             || !HttpMethods.IsPost(context.Request.Method))
         {
             await next(context);
@@ -38,6 +39,18 @@ public sealed class GraphQlRequestSecurityMiddleware(
         if (!TryParseRequestItems(requestBody, out var requestItems) || requestItems.Count == 0)
         {
             await next(context);
+            return;
+        }
+
+        // The server runs a stored document named by id in place of the query beside it, which every check here and in the
+        // other guards reads. Stored operations are not used, so such a request is refused.
+        if (StoredDocumentRequest.IsNamedIn(requestBody))
+        {
+            await RejectAsync(
+                context,
+                code: "STORED_DOCUMENT_NOT_SUPPORTED",
+                message: "Send the operation as a query; requests by document id are not supported.",
+                violationType: "StoredDocumentRequested");
             return;
         }
 

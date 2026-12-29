@@ -35,7 +35,7 @@ public static class TickGateRequestMiddleware
             return;
         }
 
-        var fields = RootFields(context, mutation.SelectionSet, []).Where(name => name != "__typename").ToList();
+        var fields = GraphQlRootFields.Of(context.OperationDocumentInfo.Document!, mutation).Select(field => field.Name.Value).ToList();
         if (fields.Count > 0 && fields.All(MasterOnlyMutations.Contains))
         {
             await RunAsync(next, context);
@@ -138,29 +138,6 @@ public static class TickGateRequestMiddleware
     [
         "syncPersonalAccountNameFromMaster", "purgePlayerAccountFromMaster",
     ];
-
-    /// <summary>The names of the fields the mutation runs, with fragments expanded.</summary>
-    private static IEnumerable<string> RootFields(RequestContext context, SelectionSetNode selections, HashSet<string> spread)
-    {
-        foreach (var selection in selections.Selections)
-        {
-            var nested = selection switch
-            {
-                InlineFragmentNode inline => RootFields(context, inline.SelectionSet, spread),
-                FragmentSpreadNode reference when spread.Add(reference.Name.Value) => context.OperationDocumentInfo.Document!.Definitions
-                    .OfType<FragmentDefinitionNode>()
-                    .Where(fragment => fragment.Name.Value == reference.Name.Value)
-                    .SelectMany(fragment => RootFields(context, fragment.SelectionSet, spread)),
-                FieldNode field => [field.Name.Value],
-                _ => [],
-            };
-
-            foreach (var name in nested)
-            {
-                yield return name;
-            }
-        }
-    }
 
     private static bool CarriesRegistrationKey(RequestContext context, OperationDefinitionNode mutation)
     {

@@ -108,7 +108,7 @@ public sealed class AuthRateLimitMiddleware(
     private static bool IsGraphQlPost(HttpContext context)
     {
         return HttpMethods.IsPost(context.Request.Method)
-            && context.Request.Path.Equals("/graphql", StringComparison.OrdinalIgnoreCase);
+            && context.Request.Path.StartsWithSegments("/graphql", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

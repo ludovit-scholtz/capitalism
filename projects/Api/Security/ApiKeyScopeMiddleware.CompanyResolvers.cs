@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Utilities;
 using HotChocolate;
 using HotChocolate.Language;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +51,11 @@ public sealed partial class ApiKeyScopeMiddleware
         AppDbContext db,
         Guid playerId,
         CancellationToken cancellationToken)
-        => ResolveDirectCompanyIdsAsync(variables, db, playerId, cancellationToken);
+    {
+        var ids = new List<Guid>();
+        AddGuidIfPresent(ids, variables, "input", "buyerCompanyId");
+        return ValueTask.FromResult<IReadOnlyCollection<Guid>>(ids);
+    }
 
     private static async ValueTask<IReadOnlyCollection<Guid>> ResolveBankAccountCompanyIdsAsync(
         JsonElement variables,
@@ -63,18 +68,77 @@ public sealed partial class ApiKeyScopeMiddleware
         AddGuidIfPresent(accountIds, variables, "input", "fromBankAccountId");
         AddGuidIfPresent(accountIds, variables, "input", "toBankAccountId");
         AddGuidIfPresent(accountIds, variables, "bankAccountId");
+        return await ResolveAccountOwnersAsync(accountIds, db, cancellationToken);
+    }
+
+    private static ValueTask<IReadOnlyCollection<Guid>> ResolveDepositorCompanyIdsAsync(
+        JsonElement variables,
+        AppDbContext _,
+        Guid __,
+        CancellationToken ___)
+    {
+        var ids = new List<Guid>();
+        AddGuidIfPresent(ids, variables, "input", "depositorCompanyId");
+        return ValueTask.FromResult<IReadOnlyCollection<Guid>>(ids);
+    }
+
+    private static async ValueTask<IReadOnlyCollection<Guid>> ResolveDepositCompanyIdsAsync(
+        JsonElement variables,
+        AppDbContext db,
+        Guid _,
+        CancellationToken cancellationToken)
+    {
+        var depositIds = new List<Guid>();
+        AddGuidIfPresent(depositIds, variables, "input", "depositId");
+        return await ResolveAccountOwnersAsync(depositIds, db, cancellationToken);
+    }
+
+    private static async ValueTask<IReadOnlyCollection<Guid>> ResolveAccountOwnersAsync(
+        List<Guid> accountIds,
+        AppDbContext db,
+        CancellationToken cancellationToken)
+    {
 
         if (accountIds.Count == 0)
         {
             return [];
         }
 
-        return await db.BankAccounts
+        var owners = await db.BankAccounts
             .AsNoTracking()
-            .Where(account => accountIds.Contains(account.Id) && account.CompanyId.HasValue)
-            .Select(account => account.CompanyId!.Value)
-            .Distinct()
+            .Where(account => accountIds.Contains(account.Id))
+            .Select(account => new { account.Id, account.CompanyId })
             .ToListAsync(cancellationToken);
+        var companyIds = owners.Where(owner => owner.CompanyId.HasValue).Select(owner => owner.CompanyId!.Value).Distinct().ToList();
+
+        // A personal or unknown account belongs to no listed company, so it may not slip through beside one that does.
+        if (owners.Count(owner => owner.CompanyId.HasValue) < accountIds.Distinct().Count())
+        {
+            companyIds.Add(Guid.Empty);
+        }
+
+        return companyIds;
+    }
+
+    private static async ValueTask<IReadOnlyCollection<Guid>> ResolveDividendCompanyIdsAsync(
+        JsonElement variables,
+        AppDbContext db,
+        Guid playerId,
+        CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<Guid>(await ResolveActiveTradingCompanyIdsAsync(variables, db, playerId, cancellationToken));
+        if (ids.Count > 0 && GetGuidPath(variables, "input", "companyId") is Guid named)
+        {
+            ids.Add(named);
+        }
+
+        // The older form names the paying company by its stock symbol.
+        if (ids.Count > 0 && GetStringPath(variables, "input", "stockSymbol") is { } symbol)
+        {
+            ids.Add(StockSymbolCodec.TryParseCompanyId(symbol, out var symbolCompany) ? symbolCompany : Guid.Empty);
+        }
+
+        return ids.ToList();
     }
 
     private static async ValueTask<IReadOnlyCollection<Guid>> ResolveExchangeBuyCompanyIdsAsync(
@@ -230,23 +294,23 @@ public sealed partial class ApiKeyScopeMiddleware
         Guid playerId,
         CancellationToken cancellationToken)
     {
-        var ids = new HashSet<Guid>();
-        foreach (var companyId in await ResolveDirectCompanyIdsAsync(variables, db, playerId, cancellationToken))
+        // The company that trades: the one named, otherwise the active account. A person's trade has none.
+        var type = GetStringPath(variables, "input", "tradeAccountType")?.Trim();
+        var named = GetGuidPath(variables, "input", "tradeAccountCompanyId");
+        var actor = named.HasValue
+            ? [named.Value]
+            : string.IsNullOrEmpty(type)
+                ? await ResolveActiveTradingCompanyIdsAsync(variables, db, playerId, cancellationToken)
+                : [];
+        if (actor.Count == 0 || string.Equals(type, AccountContextType.Person, StringComparison.OrdinalIgnoreCase))
         {
-            ids.Add(companyId);
+            return [];
         }
 
-        foreach (var companyId in await ResolveBankAccountCompanyIdsAsync(variables, db, playerId, cancellationToken))
-        {
-            ids.Add(companyId);
-        }
-
-        if (ids.Count > 0)
-        {
-            return ids.ToList();
-        }
-
-        return await ResolveActiveTradingCompanyIdsAsync(variables, db, playerId, cancellationToken);
+        var ids = new HashSet<Guid>(actor);
+        // input.companyId is the company whose shares are traded, not one that pays.
+        ids.UnionWith(await ResolveBankAccountCompanyIdsAsync(variables, db, playerId, cancellationToken));
+        return ids.ToList();
     }
 
     private static async ValueTask<IReadOnlyCollection<Guid>> ResolveActiveTradingCompanyIdsAsync(
@@ -257,7 +321,9 @@ public sealed partial class ApiKeyScopeMiddleware
     {
         var activeCompanyId = await db.Players
             .AsNoTracking()
-            .Where(player => player.Id == playerId && player.ActiveAccountType == AccountContextType.Company)
+            .Where(player => player.Id == playerId && player.ActiveAccountType == AccountContextType.Company
+                // A company taken over stays selected, and the trade would then fall back to the person's own money.
+                && db.Companies.Any(company => company.Id == player.ActiveCompanyId && company.PlayerId == playerId))
             .Select(player => player.ActiveCompanyId)
             .FirstOrDefaultAsync(cancellationToken);
 
