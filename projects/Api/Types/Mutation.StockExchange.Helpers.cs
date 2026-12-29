@@ -83,23 +83,13 @@ public sealed partial class Mutation
     {
         if (!bankAccountId.HasValue)
         {
-            // Auto-resolve: personal accounts use the player EUR settlement account;
-            // company accounts use the company EUR settlement account.
+            // Trades settle in USD: the person's wallet, or a company's ordinary USD account.
             if (account.Company is null)
             {
                 return await PersonalBankAccountService.EnsureTrackedSettlementAccountAsync(db, player);
             }
-            var companyEurAccount = await db.BankAccounts
-                .FirstOrDefaultAsync(a => a.CompanyId == account.Company.Id && a.CurrencyCode == "EUR" && a.ClosedAtUtc == null);
-            if (companyEurAccount is null)
-            {
-                throw new GraphQLException(
-                    ErrorBuilder.New()
-                        .SetMessage("The active company does not have a EUR settlement account for stock trades.")
-                        .SetCode("BANK_ACCOUNT_REQUIRED")
-                        .Build());
-            }
-            return companyEurAccount;
+
+            return await ResolveDefaultUsdSettlementAccountAsync(db, player, account);
         }
 
         var settlementAccount = await db.BankAccounts

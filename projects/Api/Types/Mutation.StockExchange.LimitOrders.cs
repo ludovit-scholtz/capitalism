@@ -216,8 +216,8 @@ public sealed partial class Mutation
                     // Never a bank deposit (see BankAccount.IsBankDeposit).
                     && (candidate.BankBuildingId == null
                         || (candidate.DepositedAtTick == null && !candidate.IsBaseCapitalDeposit)))
-                // An account outside any bank first, then the oldest.
-                .OrderBy(candidate => candidate.BankBuildingId != null)
+                // The fullest, so that a trade is not refused while another account could pay it.
+                .OrderByDescending(candidate => candidate.Balance)
                 .ThenBy(candidate => candidate.CreatedAtUtc)
                 .ThenBy(candidate => candidate.Id)
                 .FirstOrDefaultAsync();
@@ -227,7 +227,7 @@ public sealed partial class Mutation
         {
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage("A USD settlement account is required to place stock limit orders.")
+                    .SetMessage("A USD settlement account is required to trade shares.")
                     .SetCode("BANK_ACCOUNT_REQUIRED")
                     .Build());
         }

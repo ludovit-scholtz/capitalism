@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Api.Utilities;
 
-public static class StockLimitOrderMatchingService
+public static partial class StockLimitOrderMatchingService
 {
     private static readonly SemaphoreSlim OrderBookGate = new(1, 1);
 
@@ -65,6 +65,8 @@ public static class StockLimitOrderMatchingService
         var bankAccounts = await db.BankAccounts
             .Where(account => accountIds.Contains(account.Id) && account.ClosedAtUtc == null)
             .ToDictionaryAsync(account => account.Id, ct);
+
+        await CancelOrdersOnDepositsAsync(db, buyOrders, sellOrders, bankAccounts, currentTick, ct);
 
         var buyIndex = 0;
         var sellIndex = 0;
