@@ -203,7 +203,9 @@ public sealed partial class Query
             .ToDictionaryAsync(building => building.Id);
 
         var owedByRuins = new Dictionary<Guid, decimal>();
-        foreach (var ruin in banks.Values.Where(bank => bank.DestroyedAtUtc != null))
+        // Only the owner's own capital account depends on it.
+        foreach (var ruin in banks.Values.Where(bank => bank.DestroyedAtUtc != null
+            && accounts.Any(a => a.IsBaseCapitalDeposit && a.BankBuildingId == bank.Id && a.CompanyId == bank.CompanyId)))
         {
             owedByRuins[ruin.Id] = await Mutation.OwedByRuinAsync(db, ruin);
         }

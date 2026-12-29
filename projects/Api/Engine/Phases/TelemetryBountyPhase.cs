@@ -299,7 +299,8 @@ public sealed class TelemetryBountyPhase(
         // ── LENDER ──────────────────────────────────────────────────────────────
         // Companies whose bank buildings have active outstanding loans.
         var lenderBuildingIds = context.Db.Loans
-            .Where(l => l.Status == LoanStatus.Active || l.Status == LoanStatus.Overdue)
+            .Where(l => (l.Status == LoanStatus.Active || l.Status == LoanStatus.Overdue)
+                && context.Db.Buildings.Any(b => b.Id == l.BankBuildingId && b.DestroyedAtUtc == null))
             .Select(l => l.BankBuildingId)
             .Distinct()
             .ToHashSet();

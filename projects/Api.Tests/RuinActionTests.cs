@@ -206,6 +206,8 @@ public sealed class RuinActionTests
             ("mutation($input: StoreBuildingConfigurationInput!) { storeBuildingConfiguration(input: $input) { id } }",
                 new { buildingId = factoryId, units = Array.Empty<object>() }),
             ("mutation($input: ScheduleUnitUpgradeInput!) { scheduleUnitUpgrade(input: $input) { id } }", new { unitId }),
+            ("mutation($input: CancelBuildingConfigurationInput!) { cancelBuildingConfiguration(input: $input) { id } }",
+                new { buildingId = factoryId }),
             ("mutation($input: UpgradeMediaHouseInput!) { upgradeMediaHouse(input: $input) { id } }", new { buildingId = mediaId }),
         };
         foreach (var (mutation, input) in attempts)
@@ -229,7 +231,7 @@ public sealed class RuinActionTests
         db.Inventories.Add(new Inventory
         {
             Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = unit.Id,
-            ProductTypeId = (await db.ProductTypes.FirstAsync()).Id, Quantity = 100m, Quality = 0.8m,
+            ProductTypeId = (await db.ProductTypes.OrderBy(p => p.Slug).FirstAsync()).Id, Quantity = 100m, Quality = 0.8m,
         });
         var state = (await db.GameStates.FindAsync(1))!;
         state.TaxCycleTicks = 10;
