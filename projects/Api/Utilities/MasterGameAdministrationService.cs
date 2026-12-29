@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Api.Configuration;
-using Api.Engine;
 using Api.Types;
 using Microsoft.Extensions.Options;
 
@@ -355,10 +354,7 @@ public sealed partial class MasterGameAdministrationService(
                 })
             },
             cancellationToken,
-            // Publishing is not idempotent, so it gets time to finish; only the news of a closing shard is sent under the gate.
-            string.Equals(requesterEmail, GameConstants.SystemRequesterEmail, StringComparison.OrdinalIgnoreCase) && entryType == "CHANGELOG"
-                ? MasterCallLimit
-                : PublishLimit);
+            PublishLimit); // publishing is not idempotent and nothing retries it, so it gets time to finish
 
         return payload.UpsertGameNewsEntry;
     }

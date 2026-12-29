@@ -29,7 +29,7 @@ public static class TickGateRequestMiddleware
             return;
         }
 
-        if (OnlyCallsAnotherServer(mutation))
+        if (AllAre(mutation, MasterOnlyMutations))
         {
             await next(context);
             return;
@@ -40,7 +40,7 @@ public static class TickGateRequestMiddleware
         TickGate.MarkHeldByCurrentAction();
 
         // The wait counts against the execution timeout. Refuse before anything runs rather than be cut off half done.
-        if (waited.Elapsed > LongestWait)
+        if (waited.Elapsed > LongestWait && !AllAre(mutation, FromMasterServer))
         {
             Refuse(context, "The server was busy processing a tick. Nothing was changed, please try again.", "TICK_BUSY");
             return;
@@ -80,8 +80,14 @@ public static class TickGateRequestMiddleware
         "markGameNewsRead", "markAllGameNewsRead", "upsertGameNewsEntry", "assignGlobalGameAdminRole", "removeGlobalGameAdminRole",
     ];
 
-    private static bool OnlyCallsAnotherServer(OperationDefinitionNode mutation) =>
-        mutation.SelectionSet.Selections.All(selection => selection is FieldNode field && MasterOnlyMutations.Contains(field.Name.Value));
+    // The master server sends these once and does not retry, so they are not refused after a long wait.
+    private static readonly HashSet<string> FromMasterServer =
+    [
+        "syncPersonalAccountNameFromMaster", "purgePlayerAccountFromMaster", "postBridgedChatMessage",
+    ];
+
+    private static bool AllAre(OperationDefinitionNode mutation, HashSet<string> names) =>
+        mutation.SelectionSet.Selections.All(selection => selection is FieldNode field && names.Contains(field.Name.Value));
 
     private static OperationDefinitionNode? FindMutation(RequestContext context)
     {

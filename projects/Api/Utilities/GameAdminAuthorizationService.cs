@@ -31,8 +31,17 @@ public sealed class GameAdminAuthorizationService(IMasterGameAdministrationServi
                     .SetCode("PLAYER_NOT_FOUND")
                     .Build());
 
-        var masterAccess = await masterGameAdministrationService.GetGameAdministrationAccessAsync(actorPlayer.Email, cancellationToken);
         var isLocalAdmin = actorPlayer.Role == PlayerRole.Admin;
+        MasterGameAdministrationAccessSnapshot masterAccess;
+        try
+        {
+            masterAccess = await masterGameAdministrationService.GetGameAdministrationAccessAsync(actorPlayer.Email, cancellationToken);
+        }
+        catch (HttpRequestException) when (isLocalAdmin)
+        {
+            // The local role is enough for the dashboard; only the master-side roles are unknown while the master is slow or down.
+            masterAccess = new MasterGameAdministrationAccessSnapshot(false, false, false);
+        }
 
         return new GameAdminAccessContext(
             actorPlayer,
