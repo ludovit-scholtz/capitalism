@@ -186,6 +186,7 @@ public sealed partial class StockLimitOrderIntegrationTests
                 SettlementBankAccountId = buyerUsd,
                 ReservedCashRemaining = 360m,
                 CreatedAtTick = 1,
+                CreatedAtUtc = DateTime.UtcNow.AddSeconds(-2),
                 UpdatedAtTick = 1,
             });
             db.LimitOrders.Add(new LimitOrder
@@ -202,6 +203,7 @@ public sealed partial class StockLimitOrderIntegrationTests
                 SettlementBankAccountId = sellerUsd,
                 ReservedCashRemaining = 0m,
                 CreatedAtTick = 1,
+                CreatedAtUtc = DateTime.UtcNow.AddSeconds(-1),
                 UpdatedAtTick = 1,
             });
             await db.SaveChangesAsync();
@@ -238,7 +240,7 @@ public sealed partial class StockLimitOrderIntegrationTests
             .Where(execution => execution.CompanyId == companyId)
             .ToListAsync();
         Assert.Single(executions);
-        Assert.Equal(11m, executions[0].Price);
+        Assert.Equal(12m, executions[0].Price); // the bid was waiting, so it sets the price
         Assert.Equal(30, executions[0].Quantity);
     }
 

@@ -139,7 +139,9 @@ public static partial class StockLimitOrderMatchingService
                 continue;
             }
 
-            var tradePrice = sell.LimitPrice;
+            // The order that was waiting sets the price, so the one arriving gets the better of the two limits.
+            var buyWasWaiting = (buy.CreatedAtTick, buy.CreatedAtUtc).CompareTo((sell.CreatedAtTick, sell.CreatedAtUtc)) < 0;
+            var tradePrice = buyWasWaiting ? buy.LimitPrice : sell.LimitPrice;
             var limitReservedForFill = decimal.Round(buy.LimitPrice * tradeQuantity, 4, MidpointRounding.AwayFromZero);
             var tradeCost = decimal.Round(tradePrice * tradeQuantity, 4, MidpointRounding.AwayFromZero);
             if (buy.ReservedCashRemaining < limitReservedForFill)

@@ -353,3 +353,7 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 - A share trade never books its USD amount on another currency or on a bank deposit. Without a chosen account a company pays from its fullest ordinary USD account or the trade is refused; nothing is converted silently.
 - Orders still resting on a deposit are cancelled the next time that company's order book has a match; the reserved cash goes back to the deposit and the owner is notified.
+
+## Limit order price (decided 2026-12, #772)
+
+- A match trades at the limit of the order that was placed first, so the arriving order gets the better of the two prices; what a buyer reserved above it is returned.
