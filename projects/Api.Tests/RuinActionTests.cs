@@ -156,6 +156,7 @@ public sealed class RuinActionTests
     [InlineData("foreclosure")]
     [InlineData("startup")]
     [InlineData("laterTick")]
+    [InlineData("surplus")]
     public async Task AForeclosedBank_PaysItsCustomersBack(string when)
     {
         await using var factory = new ApiWebApplicationFactory();
@@ -171,16 +172,23 @@ public sealed class RuinActionTests
         };
         db.BankAccounts.Add(deposit);
 
-        if (when == "foreclosure")
+        // The liquidation surplus, in an account the tick opens, pays the depositors.
+        var surplus = when == "surplus";
+        if (surplus)
+        {
+            db.BankAccounts.Remove(account);
+        }
+
+        if (when == "foreclosure" || surplus)
         {
             building.IsForSale = true;
             db.Loans.Add(new Loan
             {
                 Id = Guid.NewGuid(), LoanOfferId = Guid.NewGuid(), BorrowerCompanyId = owner.Id, BankBuildingId = Guid.NewGuid(),
-                LenderCompanyId = customer.Id, OriginalPrincipal = 500_000m, RemainingPrincipal = 500_000m, DurationTicks = 1440L,
+                LenderCompanyId = customer.Id, OriginalPrincipal = 500_000m, RemainingPrincipal = surplus ? 1_000m : 500_000m, DurationTicks = 1440L,
                 DueTick = 1440L, NextPaymentTick = 10_000L, PaymentAmount = 10_000m, TotalPayments = 10, MissedPayments = 3,
                 Status = LoanStatus.Defaulted, DefaultedAtTick = DefaultedAtTick, CollateralBuildingId = building.Id,
-                CollateralAppraisedValue = 0m,
+                CollateralAppraisedValue = surplus ? 200_000m : 0m,
             });
             (await db.GameStates.FindAsync(1))!.CurrentTick = DefaultedAtTick + BuildingDestructionPhase.ForeclosureWindowTicks;
             await db.SaveChangesAsync();
@@ -206,10 +214,11 @@ public sealed class RuinActionTests
         var closed = await after.BankAccounts.SingleAsync(a => a.Id == deposit.Id);
         Assert.Equal(0m, closed.Balance);
         Assert.NotNull(closed.ClosedAtUtc);
-        Assert.Equal(40_000m, await after.BankAccounts.Where(a => a.CompanyId == customer.Id && a.Id != deposit.Id).SumAsync(a => a.Balance));
-        // The owner had no cash, so the central bank lent the whole payout.
+        var repaidLoan = surplus ? 1_000m : 0m;
+        Assert.Equal(40_000m + repaidLoan, await after.BankAccounts.Where(a => a.CompanyId == customer.Id && a.Id != deposit.Id).SumAsync(a => a.Balance));
+        // Without a surplus the owner had no cash, so the central bank lent the whole payout.
         var bank = await after.Buildings.SingleAsync(b => b.Id == building.Id);
-        Assert.InRange(bank.CentralBankDebt, 40_000m, 40_100m);
+        Assert.InRange(bank.CentralBankDebt, surplus ? 0m : 40_000m, surplus ? 0m : 40_100m);
         Assert.Equal(0m, bank.TotalDeposits);
         Assert.Equal(40_000m, await after.LedgerEntries
             .Where(e => e.CompanyId == customer.Id && e.Category == LedgerCategory.DepositWithdrawn).SumAsync(e => e.Amount));

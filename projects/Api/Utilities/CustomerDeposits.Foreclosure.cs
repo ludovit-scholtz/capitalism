@@ -24,7 +24,6 @@ public static partial class CustomerDeposits
         // Mid-tick the database still holds what the tick has already changed, so the loaded values decide.
         foreach (var deposit in deposits.Where(deposit => deposit.ClosedAtUtc == null))
         {
-            var amount = deposit.Balance;
             var owner = deposit.CompanyId is Guid companyId
                 ? await db.Companies.Where(company => company.Id == companyId)
                     .Select(company => new { company.PlayerId, company.Name }).FirstOrDefaultAsync(cancellationToken)
@@ -35,12 +34,17 @@ public static partial class CustomerDeposits
                 continue;
             }
 
-            // An older order settling on the deposit moves to the same account, so that nothing it returns is left behind.
-            var orders = await db.LimitOrders
+            // An older order settling on the deposit ends first, so that its reserved cash is paid out with the balance.
+            foreach (var order in await db.LimitOrders
                 .Where(order => order.SettlementBankAccountId == deposit.Id
                     && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled))
-                .ToListAsync(cancellationToken);
-            if (amount <= 0m && orders.Count == 0)
+                .ToListAsync(cancellationToken))
+            {
+                StockLimitOrderMatchingService.CancelOrderAndRelease(db, order, deposit, tick);
+            }
+
+            var amount = deposit.Balance;
+            if (amount <= 0m)
             {
                 Close(deposit, tick);
                 continue;
@@ -49,19 +53,11 @@ public static partial class CustomerDeposits
             var target = deposit.CompanyId is Guid depositor
                 ? await OrdinaryAccountAsync(db, depositor, deposit.CurrencyCode, cancellationToken)
                 : await PersonalBankAccountService.EnsureTrackedAccountAsync(db, playerId.Value, deposit.CurrencyCode, cancellationToken);
-            if (amount > 0m)
-            {
-                await PayFromBankAsync(db, bank, deposit, amount, tick, owner?.Name ?? "a depositor", cancellationToken);
-            }
+            await PayFromBankAsync(db, bank, deposit, amount, tick, owner?.Name ?? "a depositor", cancellationToken, midTick: true);
 
-            // Closed only once the money is on its way: a failed payout leaves it open for the startup repair.
-            orders.ForEach(order => order.SettlementBankAccountId = target.Id);
+            // Closed only once the money is on its way: a failed payout leaves it open for another try.
             deposit.Balance = 0m;
             Close(deposit, tick);
-            if (amount <= 0m)
-            {
-                continue;
-            }
 
             paidInto.Add(target);
 
