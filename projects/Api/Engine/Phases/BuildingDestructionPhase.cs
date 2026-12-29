@@ -236,6 +236,11 @@ public sealed class BuildingDestructionPhase : ITickPhase
             building.ListedAtUtc = null;
             building.DestroyedAtUtc = DateTime.UtcNow;
             building.DestroyedReason = BuildingDestructionReason.GracePeriodExpired;
+            foreach (var order in await context.Db.ExchangeOrders
+                .Where(o => o.ExchangeBuildingId == building.Id && o.IsActive).ToListAsync())
+            {
+                order.IsActive = false;
+            }
             building.ConcurrencyToken = Guid.NewGuid();
 
             // Clear the collateral reference on the loan so we don't reprocess.

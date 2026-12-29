@@ -1,0 +1,43 @@
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+public sealed partial class SupplyContractsIntegrationTests
+{
+    [Fact]
+    public async Task ADemolishedSourceBuilding_EndsTheContractWithoutAPenalty()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var sellerToken = await RegisterAndGetTokenAsync(client, $"supply-ruin-seller-{Guid.NewGuid():N}@example.com");
+        var buyerToken = await RegisterAndGetTokenAsync(client, $"supply-ruin-buyer-{Guid.NewGuid():N}@example.com");
+        var sellerPlayerId = await GetMeIdAsync(client, sellerToken);
+        var buyerPlayerId = await GetMeIdAsync(client, buyerToken);
+        var seeded = await SeedSupplyContextAsync(factory, sellerPlayerId, buyerPlayerId, withBuyerPurchaseUnit: true, sellerInventoryQuantity: 1000m);
+        var contractId = await ProposeContractAsync(client, sellerToken, seeded);
+        await ExecuteGraphQlAsync(client, "mutation($id: UUID!) { acceptSupplyContract(id: $id) { success } }", new { id = contractId }, buyerToken);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var unit = await db.BuildingUnits.Include(u => u.Building).SingleAsync(u => u.Id == seeded.SellerB2BUnitId);
+            unit.Building.DestroyedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        await ProcessTickAsync(factory);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var after = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var contract = await after.SupplyContracts.SingleAsync(item => item.Id == contractId);
+        Assert.Equal(SupplyContractStatus.Cancelled, contract.Status);
+        Assert.Equal(0m, contract.TotalPenaltyAmount);
+        Assert.Equal(0m, contract.TotalDeliveredQuantity);
+        Assert.True(await after.PlayerNotifications.AnyAsync(
+            n => n.PlayerId == buyerPlayerId && n.Type == PlayerNotificationType.SupplyContractEnded));
+    }
+}

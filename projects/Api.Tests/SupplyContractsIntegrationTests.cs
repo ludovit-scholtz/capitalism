@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Api.Tests;
 
-public sealed class SupplyContractsIntegrationTests
+public sealed partial class SupplyContractsIntegrationTests
 {
     private static async Task<JsonElement> ExecuteGraphQlAsync(HttpClient client, string query, object? variables = null, string? token = null)
     {

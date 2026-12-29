@@ -54,7 +54,7 @@ public sealed class TradeRoutePhase : ITickPhase
 
     private static async Task EnsurePayeeAccountAsync(TickContext context, InterCityTradeRoute route)
     {
-        if (!context.BuildingsById.TryGetValue(route.SourceBuildingId, out var sourceBuilding)
+        if (await FindSourceAsync(context, route) is not { } sourceBuilding
             || !context.CompaniesById.ContainsKey(route.CompanyId)
             || GetPayeeAccount(context, sourceBuilding, route.CompanyId) is not null)
         {
@@ -65,6 +65,11 @@ public sealed class TradeRoutePhase : ITickPhase
         var account = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, route.CompanyId, currency);
         context.BankAccountsById.TryAdd(account.Id, account);
     }
+
+    /// <summary>Goods that left a building before it was demolished still arrive and are still paid for.</summary>
+    private static async Task<Building?> FindSourceAsync(TickContext context, InterCityTradeRoute route)
+        => context.BuildingsById.GetValueOrDefault(route.SourceBuildingId)
+            ?? await context.Db.Buildings.FirstOrDefaultAsync(building => building.Id == route.SourceBuildingId);
 
     private static string CurrencyOf(TickContext context, Building building)
         => context.CitiesById.GetValueOrDefault(building.CityId)?.CurrencyCode ?? "EUR";
@@ -82,7 +87,7 @@ public sealed class TradeRoutePhase : ITickPhase
     private static async Task ProcessArrivalAsync(TickContext context, InterCityTradeRoute route)
     {
         // Source building must exist.
-        if (!context.BuildingsById.TryGetValue(route.SourceBuildingId, out var sourceBuilding))
+        if (await FindSourceAsync(context, route) is not { } sourceBuilding)
         {
             FailRoute(context, route, "Source building not found.");
             return;

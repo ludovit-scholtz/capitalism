@@ -31,7 +31,9 @@ public sealed class OperatingCostPhase : ITickPhase
 
         foreach (var building in context.BuildingsById.Values)
         {
-            if (!context.UnitsByBuilding.TryGetValue(building.Id, out var units) || units.Count == 0)
+            // A demolished bank is still in the tick for its loans and deposits, but runs nothing.
+            if (building.DestroyedAtUtc is not null
+                || !context.UnitsByBuilding.TryGetValue(building.Id, out var units) || units.Count == 0)
             {
                 continue;
             }

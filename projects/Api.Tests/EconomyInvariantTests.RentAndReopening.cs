@@ -81,6 +81,42 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(10_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance);
     }
 
+    /// <summary>Two accounts that both fall short do not count on the same money.</summary>
+    [Fact]
+    public async Task RentedBuildingsOnTwoAccounts_DoNotCountTheSameMoneyTwice()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 974);
+        Guid depositId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cityId = (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CityId;
+            var (company, deposit) = await AddDepositorAsync(db, world, "Two tills");
+            foreach (var balance in new[] { 2_500m, 0m })
+            {
+                var account = NewAccount(company.Id, world.CityCurrency, balance);
+                db.BankAccounts.Add(account);
+                db.Buildings.Add(new Building
+                {
+                    Id = Guid.NewGuid(), CompanyId = company.Id, CityId = cityId, Type = BuildingType.Apartment,
+                    Name = $"Flats {balance}", TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = 50,
+                    BankAccountId = account.Id,
+                });
+            }
+
+            depositId = deposit.Id;
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(7_500m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance);
+    }
+
     /// <summary>
     /// A closed account stays closed although the company has a deposit in its currency, unless a building there, the lack
     /// of any other everyday account or interest paid on the deposit means income would have nowhere to go.

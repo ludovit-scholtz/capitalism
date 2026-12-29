@@ -197,6 +197,10 @@ public sealed partial class Mutation
         building.ListedAtUtc = null;
         building.DestroyedAtUtc = DateTime.UtcNow;
         building.DestroyedReason = BuildingDestructionReason.PlayerDemolished;
+        foreach (var order in await db.ExchangeOrders.Where(o => o.ExchangeBuildingId == building.Id && o.IsActive).ToListAsync())
+        {
+            order.IsActive = false;
+        }
         building.ConcurrencyToken = Guid.NewGuid();
 
         db.LedgerEntries.Add(new LedgerEntry

@@ -32,11 +32,7 @@ public sealed class RentPhase : ITickPhase
         var rented = PrepareBuildings(context, BuildingType.Apartment)
             .Concat(PrepareBuildings(context, BuildingType.Commercial))
             .ToList();
-        await CoverFromDepositsAsync(context, rented);
-        foreach (var property in rented)
-        {
-            CollectRent(context, property);
-        }
+        await CollectByAccountAsync(context, rented);
 
         await PruneOldHistoryAsync(context);
     }
@@ -119,12 +115,17 @@ public sealed class RentPhase : ITickPhase
 
     /// <summary>
     /// This tick's rent arrives in the accounts that pay the maintenance, so a deposit only has to cover what all the
-    /// buildings on one account do not earn between them.
+    /// buildings on one account do not earn between them. Accounts are handled one at a time, those that earn most first,
+    /// so that no two count on the same money.
     /// </summary>
-    private static async Task CoverFromDepositsAsync(TickContext context, List<Rented> rented)
+    private static async Task CollectByAccountAsync(TickContext context, List<Rented> rented)
     {
-        foreach (var onAccount in rented.GroupBy(property =>
-            (property.Company.Id, Account: context.GetBuildingFundingAccount(property.Building), property.City.CurrencyCode)))
+        var accounts = rented
+            .GroupBy(property =>
+                (property.Company.Id, Account: context.GetBuildingFundingAccount(property.Building), property.City.CurrencyCode))
+            .OrderBy(onAccount => onAccount.Sum(property => property.Costs - property.Income))
+            .ToList();
+        foreach (var onAccount in accounts)
         {
             await context.CoverChargeAsync(
                 onAccount.Key.Id,
@@ -132,6 +133,10 @@ public sealed class RentPhase : ITickPhase
                 onAccount.Key.CurrencyCode,
                 onAccount.Key.Account,
                 debitedRegardless: true);
+            foreach (var property in onAccount)
+            {
+                CollectRent(context, property);
+            }
         }
     }
 
