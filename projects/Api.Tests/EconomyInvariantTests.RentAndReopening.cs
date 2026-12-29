@@ -68,8 +68,8 @@ public sealed partial class EconomyInvariantTests
             var (fifth, _) = await AddDepositorAsync(db, world, "Demolished its building");
             db.Buildings.Add(new Building
             {
-                Id = Guid.NewGuid(), CompanyId = fifth.Id, CityId = cityId, Type = BuildingType.Factory, Name = "Ruin",
-                DestroyedAtUtc = DateTime.UtcNow,
+                Id = Guid.NewGuid(), CompanyId = fifth.Id, CityId = cityId, Type = BuildingType.Apartment, Name = "Ruin",
+                TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = 70, DestroyedAtUtc = DateTime.UtcNow,
             });
             db.BankAccounts.Add(NewAccount(fifth.Id, world.ForeignCurrency, 0m));
             demolished = fifth.Id;
@@ -102,6 +102,8 @@ public sealed partial class EconomyInvariantTests
         Assert.False(await HasOrdinaryAsync(banksElsewhere));
         Assert.True(await HasOrdinaryAsync(hasBuilding));
         Assert.False(await HasOrdinaryAsync(demolished));
+        Assert.False(await after.LedgerEntries.AnyAsync(e => e.CompanyId == demolished
+            && (e.Category == LedgerCategory.RentIncome || e.Category == LedgerCategory.PropertyMaintenance)));
         Assert.True(await HasOrdinaryAsync(hasNothing));
         // Interest is income in the deposit's currency, so paying it opens the account again.
         Assert.True(await HasOrdinaryAsync(earnsInterest));

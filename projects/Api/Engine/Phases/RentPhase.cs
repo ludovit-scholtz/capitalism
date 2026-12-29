@@ -64,6 +64,10 @@ public sealed class RentPhase : ITickPhase
 
         foreach (var building in buildings)
         {
+            // A demolished or foreclosed building earns and costs nothing.
+            if (building.DestroyedAtUtc is not null)
+                continue;
+
             // Activate pending rent change if the activation tick has been reached.
             if (building.PendingPricePerSqm.HasValue
                 && building.PendingPriceActivationTick.HasValue
