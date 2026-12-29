@@ -69,6 +69,7 @@ public sealed partial class Query
             {
                 UnitId = g.Key,
                 LastActiveTick = g.Max(h => h.Tick),
+                LastWorkTick = g.Where(h => h.ProducedQuantity > 0m || h.ConsumedQuantity > 0m).Max(h => (long?)h.Tick),
                 TotalRecentInflow = g.Where(h => h.Tick >= currentTick - 4).Sum(h => h.InflowQuantity),
                 TotalRecentOutflow = g.Where(h => h.Tick >= currentTick - 4).Sum(h => h.OutflowQuantity),
             })
@@ -94,9 +95,11 @@ public sealed partial class Query
             var fillPercent = capacity > 0m ? (inventoryTotal / capacity) * 100m : 0m;
 
             var idleTicks = 0;
-            if (history is not null && currentTick > 0)
+            // As for the advisor, a factory is idle while it makes nothing, whatever is delivered to it.
+            var lastActiveTick = unit.UnitType == UnitType.Manufacturing ? history?.LastWorkTick : history?.LastActiveTick;
+            if (lastActiveTick is long last && currentTick > 0)
             {
-                idleTicks = (int)(currentTick - history.LastActiveTick);
+                idleTicks = (int)(currentTick - last);
             }
             else if (currentTick > 0)
             {

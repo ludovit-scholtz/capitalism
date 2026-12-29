@@ -106,9 +106,10 @@ public sealed partial class Query
                     Inflow = g.Sum(h => h.InflowQuantity),
                     Outflow = g.Sum(h => h.OutflowQuantity),
                     Produced = g.Sum(h => h.ProducedQuantity),
+                    Consumed = g.Sum(h => h.ConsumedQuantity),
                 })
                 .ToListAsync())
-            .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.Inflow, h.Outflow, h.Produced))
+            .Select(h => new UnitMovement(h.BuildingUnitId, h.Tick, h.Inflow, h.Outflow, h.Produced, h.Consumed))
             .ToLookup(h => h.UnitId);
 
         // Load recent public sales for PUBLIC_SALES units.
