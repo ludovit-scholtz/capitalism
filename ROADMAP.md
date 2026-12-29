@@ -25,7 +25,7 @@ This file lists open and proposed work, checked against the code, CI and GitHub 
 - [x] **Keep tax and dividends in one currency (#756).** Income, tax and dividends are totalled at the exchange rate and each account pays in its own currency; a merger taxes only the running year. Ledger income, cost and cash-flow totals and the company statement are converted.
 - [x] **Choose a limit order's account on mobile** (#768). The mobile app sends the chosen settlement account with trades and limit orders, as the web does.
 - [ ] **Mobile position card for a company**. While a company is acting, the card on the trade screen still shows the person's shares and cash, and after claiming control the exchange list keeps the old actions until refreshed.
-- [x] **Share trades sent without an account** (#770). A trade with no account uses a USD account or is refused, and orders still resting on a bank deposit are cancelled with their cash returned.
+- [x] **Share trades sent without an account** (#770). A trade with no account uses a USD account or is refused, and orders still resting on a bank deposit are cancelled with their cash returned once their order book has a match.
 - [ ] **Trade at the resting order's price.** A match always uses the sell limit, so a low incoming sell gets less than the waiting bid. Decide the price rule.
 - [ ] **Idle time of a trickle-fed factory.** Any small delivery restarts a factory's idle clock, so one fed far below a batch reports missing inputs but never reaches the advisor's threshold.
 - [x] **Deposits used as company money (#752).** Normal payments, income and building funding leave customer deposits alone; transfers refuse fractions of a cent; founding a company cannot overdraw the wallet.

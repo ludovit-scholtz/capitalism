@@ -18,8 +18,9 @@ public sealed class BuySharesInput
     public Guid? TradeAccountCompanyId { get; set; }
 
     /// <summary>
-    /// Required settlement account for this trade. Must belong to the active trade account
+    /// The settlement account for this trade. When given it must belong to the active trade account
     /// (person/company) and be denominated in USD.
+    /// Left out, a person's wallet or a company's fullest USD account is used (BANK_ACCOUNT_REQUIRED without one).
     /// </summary>
     public Guid? BankAccountId { get; set; }
 }
@@ -39,15 +40,16 @@ public sealed class SellSharesInput
     public Guid? TradeAccountCompanyId { get; set; }
 
     /// <summary>
-    /// Required settlement account for this trade. Must belong to the active trade account
+    /// The settlement account for this trade. When given it must belong to the active trade account
     /// (person/company) and be denominated in USD.
+    /// Left out, a person's wallet or a company's fullest USD account is used (BANK_ACCOUNT_REQUIRED without one).
     /// </summary>
     public Guid? BankAccountId { get; set; }
 }
 
 public sealed class PlaceLimitOrderInput
 {
-    /// <summary>The USD account the order settles from. Left out, the trading account's first USD account is used.</summary>
+    /// <summary>The USD account the order settles from. Left out, a person's wallet or a company's fullest USD account is used.</summary>
     public Guid? BankAccountId { get; set; }
 
     [MaxLength(40)]

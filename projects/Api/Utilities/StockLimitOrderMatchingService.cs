@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Api.Utilities;
 
-public static class StockLimitOrderMatchingService
+public static partial class StockLimitOrderMatchingService
 {
     private static readonly SemaphoreSlim OrderBookGate = new(1, 1);
 
@@ -66,15 +66,7 @@ public static class StockLimitOrderMatchingService
             .Where(account => accountIds.Contains(account.Id) && account.ClosedAtUtc == null)
             .ToDictionaryAsync(account => account.Id, ct);
 
-        // An order placed on a deposit before that was refused is cancelled, and its cash goes back there.
-        foreach (var order in buyOrders.Concat(sellOrders).ToList())
-        {
-            if (bankAccounts.TryGetValue(order.SettlementBankAccountId, out var held) && held.IsBankDeposit)
-            {
-                CancelOrderAndRelease(db, order, held, currentTick);
-                _ = order.Side == LimitOrderSide.Buy ? buyOrders.Remove(order) : sellOrders.Remove(order);
-            }
-        }
+        await CancelOrdersOnDepositsAsync(db, buyOrders, sellOrders, bankAccounts, currentTick, ct);
 
         var buyIndex = 0;
         var sellIndex = 0;

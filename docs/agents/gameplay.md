@@ -351,5 +351,5 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 ## Share trade settlement (decided 2026-12, #770)
 
-- A share trade never books its USD amount on another currency or on a bank deposit. Without a chosen account a company pays from its ordinary USD account or the trade is refused; nothing is converted silently.
-- An order still resting on a deposit is cancelled when it would first trade, and its reserved cash goes back to the deposit.
+- A share trade never books its USD amount on another currency or on a bank deposit. Without a chosen account a company pays from its fullest ordinary USD account or the trade is refused; nothing is converted silently.
+- Orders still resting on a deposit are cancelled the next time that company's order book has a match; the reserved cash goes back to the deposit and the owner is notified.
