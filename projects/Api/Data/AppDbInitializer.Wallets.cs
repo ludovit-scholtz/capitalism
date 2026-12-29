@@ -6,6 +6,30 @@ namespace Api.Data;
 public sealed partial class AppDbInitializer
 {
     /// <summary>
+    /// The starter grant is given once, which is read from <c>OnboardingCompletedAtUtc</c>. createCompany did not set it
+    /// before, so players who own a company without it, and are not mid-onboarding, are marked here. The date is their first
+    /// company's founding, so that an old account does not start a first-week campaign again.
+    /// </summary>
+    internal static async Task MarkStarterGrantsUsedAsync(AppDbContext db)
+    {
+        var players = await db.Players
+            .Where(player => player.OnboardingCompletedAtUtc == null && player.OnboardingCurrentStep == null
+                && player.OnboardingCompanyId == null && db.Companies.Any(company => company.PlayerId == player.Id))
+            .ToListAsync();
+        if (players.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var player in players)
+        {
+            player.OnboardingCompletedAtUtc = await db.Companies.Where(company => company.PlayerId == player.Id)
+                .MinAsync(company => company.FoundedAtUtc);
+        }
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
     /// Personal deposits earned nothing, could not be paid into and were not counted by their bank, so they are retired:
     /// what one holds moves to the player's wallet, orders settling on it move with it, and it is closed. The bank paid
     /// in none of that money, so nothing changes for it. Runs on every start and finds nothing the second time.

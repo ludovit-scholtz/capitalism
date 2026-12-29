@@ -137,6 +137,14 @@ public sealed class ApiKeyAuthTests : IClassFixture<ApiWebApplicationFactory>
             .Select(player => player.Id)
             .SingleAsync());
 
+    private Task<Guid> SeedFurtherCompanyAsync(Guid ownedCompanyId, string name) => WithDbContextAsync(async db =>
+    {
+        var owner = await db.Companies.Where(c => c.Id == ownedCompanyId).Select(c => c.PlayerId).SingleAsync();
+        var company = new Company { Id = Guid.NewGuid(), PlayerId = owner, Name = name };
+        db.Companies.Add(company);
+        return await db.SaveChangesAsync() > 0 ? company.Id : Guid.Empty;
+    });
+
     private async Task<Guid> GetBratislavaCityIdAsync()
         => await WithDbContextAsync(db => db.Cities
             .Where(city => city.Name == "Bratislava")
@@ -811,15 +819,7 @@ public sealed class ApiKeyAuthTests : IClassFixture<ApiWebApplicationFactory>
             token: token);
         var companyOneId = Guid.Parse(companyOneResult.GetProperty("data").GetProperty("createCompany").GetProperty("id").GetString()!);
 
-        var companyTwoResult = await SendAsync(
-            _client,
-            @"mutation CreateCompany($input: CreateCompanyInput!) {
-                createCompany(input: $input) { id name }
-            }",
-            new { input = new { name = "Denied Company" } },
-            token: token);
-        var companyTwoId = Guid.Parse(companyTwoResult.GetProperty("data").GetProperty("createCompany").GetProperty("id").GetString()!);
-
+        var companyTwoId = await SeedFurtherCompanyAsync(companyOneId, "Denied Company");
         var (plaintext, _) = await GenerateApiKeyAsync(
             token,
             "Company Bound",

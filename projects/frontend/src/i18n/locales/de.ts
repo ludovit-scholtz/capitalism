@@ -590,7 +590,7 @@ export default {
     controlledCompanies: 'Kontrollierte Unternehmen',
     controlledCompaniesTitle: 'Ihre Unternehmen',
     createCompanyTitle: 'Neues Unternehmen gründen',
-    createCompanyBody: 'Nach der Gründung wechseln Sie automatisch in dieses Firmenkonto und können sofort mit dem Ausbau beginnen.',
+    createCompanyBody: 'Nach der Gründung wechseln Sie automatisch in dieses Firmenkonto und können sofort mit dem Ausbau beginnen. Ein Neuanfang nach dem Verlust aller Firmen kostet bis zu 200.000 USD von Ihrem persönlichen Konto; einmalig wird ein Betrag unter 50.000 USD auf diese Summe aufgestockt.',
     companyNameLabel: 'Name des neuen Unternehmens',
     companyNamePlaceholder: 'Neuen Firmennamen eingeben',
     companyNameRequired: 'Geben Sie einen Firmennamen ein, um ein neues Unternehmen zu gründen.',

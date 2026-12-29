@@ -25,16 +25,39 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        using var founding = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
+        var player = await db.Players.FirstOrDefaultAsync(candidate => candidate.Id == userId)
+            ?? throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Player not found.").SetCode("PLAYER_NOT_FOUND").Build());
+
+        // Further companies are founded through startAdditionalCompany, which has its own conditions and price.
+        if (await db.Companies.AnyAsync(candidate => candidate.PlayerId == userId))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("You already have a company. Found another one from the dashboard once you meet its requirements.")
+                    .SetCode("COMPANY_ALREADY_EXISTS")
+                    .Build());
+        }
         var currentTick = await db.GameStates
             .AsNoTracking()
             .Select(state => state.CurrentTick)
             .FirstOrDefaultDeterministicAsync();
 
+        var name = input.Name?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Company name cannot be empty.").SetCode("INVALID_COMPANY_NAME").Build());
+        }
+
+        // Before anything is added: a refusal here must leave nothing for a later field of the request to save.
+        var (capital, capitalDescription) = await CompanyStartingCapitalAsync(db, player, httpContextAccessor.HttpContext!.RequestAborted);
         var company = new Company
         {
             Id = Guid.NewGuid(),
             PlayerId = userId,
-            Name = input.Name,
+            Name = name,
             TotalSharesIssued = DefaultCompanyShareCount,
             DividendPayoutRatio = DefaultDividendPayoutRatio,
             FoundedAtUtc = DateTime.UtcNow,
@@ -47,15 +70,15 @@ public sealed partial class Mutation
             company.Id,
             "EUR",
             httpContextAccessor.HttpContext!.RequestAborted);
-        fundingAccount.Balance += 1_000_000m;
+        fundingAccount.Balance += capital;
         db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
             CompanyId = company.Id,
             BankAccountId = fundingAccount.Id,
             Category = LedgerCategory.FounderContribution,
-            Description = "Initial founder company funding",
-            Amount = 1_000_000m,
+            Description = capitalDescription,
+            Amount = capital,
             RecordedAtTick = currentTick,
             RecordedAtUtc = DateTime.UtcNow,
         });
@@ -67,14 +90,25 @@ public sealed partial class Mutation
             ShareCount = company.TotalSharesIssued,
         });
 
-        var player = await db.Players.FirstOrDefaultAsync(candidate => candidate.Id == userId);
-        if (player is not null)
-        {
-            player.ActiveAccountType = AccountContextType.Company;
-            player.ActiveCompanyId = company.Id;
-        }
+        // The grant is given once: a player who later has no company pays for the next one.
+        player.OnboardingCompletedAtUtc ??= DateTime.UtcNow;
+        player.ActiveAccountType = AccountContextType.Company;
+        player.ActiveCompanyId = company.Id;
+        // Progress of an onboarding whose company was lost could never be finished or reset.
+        ClearOnboardingProgress(player);
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Your balance changed while the company was being founded. Please try again.")
+                    .SetCode("CONCURRENT_MODIFICATION")
+                    .Build());
+        }
 
         return company;
     }

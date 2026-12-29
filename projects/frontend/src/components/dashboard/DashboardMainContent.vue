@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watchEffect } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -71,13 +71,13 @@ function setPersonAccountTab(tab: string) {
 }
 const personAccountTabs = computed(() => [
   { key: 'overview', label: t('dashboard.personTabOverview') },
-  { key: 'create-company', label: t('dashboard.personTabCreateCompany') },
+  ...(props.companies.length ? [] : [{ key: 'create-company', label: t('dashboard.personTabCreateCompany') }]),
   { key: 'ledger', label: t('dashboard.personTabLedger') },
   { key: 'settings', label: t('dashboard.personTabSettings') },
 ])
+watchEffect(() => { if (props.companies.length && personAccountTab.value === 'create-company') personAccountTab.value = 'overview' })
 
 // ── Computed helpers ──────────────────────────────────────────────────────────
-
 const activeCompany = computed(() => getActiveCompany(auth.player, props.companies))
 const isPersonAccount = computed(() => auth.player?.activeAccountType !== 'COMPANY' || !activeCompany.value)
 const visibleCompanies = computed(() => (activeCompany.value ? [activeCompany.value] : []))
