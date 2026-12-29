@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Utilities;
 using HotChocolate;
 using HotChocolate.Language;
 using Microsoft.EntityFrameworkCore;
@@ -131,12 +132,6 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             ownershipGuard,
             context.RequestAborted);
 
-        if (scopeDecisions.Count == 0)
-        {
-            await next(context);
-            return;
-        }
-
         var deniedDecision = scopeDecisions.FirstOrDefault(decision => !decision.IsAllowed);
         if (deniedDecision is not null)
         {
@@ -151,7 +146,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
 
     private static bool ShouldInspect(HttpContext context)
         => HttpMethods.IsPost(context.Request.Method)
-            && context.Request.Path.Equals("/graphql", StringComparison.OrdinalIgnoreCase);
+            && context.Request.Path.StartsWithSegments("/graphql", StringComparison.OrdinalIgnoreCase);
 
     private async Task<List<ScopeDecision>> EvaluateRequestAsync(
         string requestBody,
@@ -164,24 +159,26 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         var results = new List<ScopeDecision>();
         if (string.IsNullOrWhiteSpace(requestBody))
         {
-            return results;
+            return [Unreadable()];
         }
 
         try
         {
             using var document = JsonDocument.Parse(requestBody);
+            if (HasRepeatedKeys(document.RootElement))
+            {
+                return [Unreadable()];
+            }
+
             if (document.RootElement.ValueKind == JsonValueKind.Array)
             {
                 foreach (var entry in document.RootElement.EnumerateArray())
                 {
                     var decision = await EvaluateSingleRequestAsync(entry, normalizedScopes, apiKeyContext, db, ownershipGuard, cancellationToken);
-                    if (decision is not null)
-                    {
-                        results.AddRange(decision);
-                    }
+                    results.AddRange(decision is { Count: > 0 } ? decision : [Unreadable()]);
                 }
 
-                return results;
+                return results.Count > 0 ? results : [Unreadable()];
             }
 
             var singleResult = await EvaluateSingleRequestAsync(document.RootElement, normalizedScopes, apiKeyContext, db, ownershipGuard, cancellationToken);
@@ -193,9 +190,10 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Unable to parse GraphQL request payload while checking API key scopes.");
+            return [Unreadable()];
         }
 
-        return results;
+        return results.Count > 0 ? results : [Unreadable()];
     }
 
     private async Task<List<ScopeDecision>?> EvaluateSingleRequestAsync(
@@ -244,8 +242,8 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             return null;
         }
 
-        var rootFields = operation.SelectionSet.Selections
-            .OfType<FieldNode>()
+        var fields = GraphQlRootFields.Of(graphqlDocument, operation);
+        var rootFields = fields
             .Select(field => field.Name.Value)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -286,6 +284,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 && normalizedScopes.Contains(ApiKeyScopes.CompanyBound, StringComparer.Ordinal))
             {
                 var companyIds = rule.CompanyResolver is null
+                    || !ArgumentsAreTheCheckedVariables(fields.Where(field => field.Name.Value == rootField), variables)
                     ? []
                     : await rule.CompanyResolver(variables, db, apiKeyContext.PlayerId, cancellationToken);
 
@@ -360,8 +359,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 return new RequestDescriptor("unknown", "unknown", "none");
             }
 
-            var rootFields = operation.SelectionSet.Selections
-                .OfType<FieldNode>()
+            var rootFields = GraphQlRootFields.Of(document, operation)
                 .Select(field => field.Name.Value)
                 .Distinct(StringComparer.Ordinal);
             return new RequestDescriptor(

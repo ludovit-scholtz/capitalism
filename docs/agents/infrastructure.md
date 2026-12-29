@@ -114,3 +114,9 @@ Root-cause of a production failure (May 2026, `IX_RankingTelemetryEventSignature
 2. **Wrap `Mutation.IngestRankingEvent` in a relational transaction whenever telemetry validation writes a signature reservation and a later ranking-event save must succeed or fail atomically.** If the later event insert fails (for example duplicate proof reference), roll back the signature reservation too.
 3. **Translate `IX_RankingTelemetryEventSignatures_SignatureHash` unique violations into the domain error `DUPLICATE_EVENT_SIGNATURE` instead of leaking a raw `DbUpdateException`.** Persist the duplicate-audit row only after rolling back the failed ingest transaction.
 4. **Keep MasterApi telemetry schema changes code-first.** If this flow ever needs a new column, index, or table, update the C# entity and `MasterDbContext` first, scaffold the PostgreSQL EF migration from `projects/MasterApi`, and let startup apply it automatically. Never hot-fix the PostgreSQL schema first or hand-author migration metadata.
+
+## API key requests
+
+- `ApiKeyScopeMiddleware` refuses any API-key request it cannot read in full (JSON body with a `query`; no multipart).
+- Decide by field name only through `GraphQlRootFields.Of`, which expands fragments.
+- A company-bound key passes every mutation argument as a variable with the argument's name (`updateCompanySettings(input: $input)`), supplied in `variables`.
