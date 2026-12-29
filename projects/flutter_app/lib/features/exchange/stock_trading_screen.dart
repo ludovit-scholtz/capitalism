@@ -136,6 +136,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     if (listing == null) return;
     final shareCount = double.tryParse(_quantityController.text) ?? 0;
     if (shareCount <= 0) return;
+    _chosenAccountId = _selectedAccountId;
     setState(() => _submitting = true);
     try {
       if (buy) {
@@ -160,6 +161,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final price = double.tryParse(_limitPriceController.text);
     final quantity = int.tryParse(_quantityController.text);
     if (price == null || quantity == null) return;
+    _chosenAccountId = _selectedAccountId;
     setState(() => _submitting = true);
     try {
       await _service.placeLimitOrder(
@@ -216,9 +218,9 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final theme = Theme.of(context);
     final orderBook = _orderBook!;
     final languageCode = context.watch<LocaleState>().languageCode;
-    final companyMode = context.watch<AccountContextState?>()?.isCompanyMode ?? false;
+    context.watch<AccountContextState?>();
     final settlementAccounts = _settlementAccounts;
-    final noAccount = companyMode && settlementAccounts.isEmpty;
+    final noAccount = settlementAccounts.isEmpty;
 
     return RefreshIndicator(
       onRefresh: _load,

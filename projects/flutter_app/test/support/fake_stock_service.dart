@@ -8,7 +8,9 @@ class FakeStockService implements StockService {
     this.tradeHistory = const [],
     this.shareholders = const CompanyShareholders(totalSharesIssued: 0, shareholders: []),
     this.openOrders = const [],
-    this.bankAccounts = const [],
+    this.bankAccounts = const [
+      {'id': 'wallet', 'accountNumber': '1000', 'currencyCode': 'USD', 'ownerType': 'PERSON', 'companyId': '', 'balance': '1000'},
+    ],
     this.priceHistory = const [],
     this.personAccountStockSummary = const PersonAccountStockSummary(
       playerId: 'player-1',

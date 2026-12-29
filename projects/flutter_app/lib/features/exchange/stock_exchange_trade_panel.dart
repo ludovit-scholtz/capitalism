@@ -47,6 +47,19 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
 
   double get _quantity => double.tryParse(_quantityController.text) ?? 0;
 
+  String? _actingKey;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final acting = Provider.of<AccountContextState?>(context);
+    final key = '${acting?.activeAccount?.activeAccountType}:${acting?.activeCompanyId}';
+    final changed = _actingKey != null && key != _actingKey;
+    _actingKey = key;
+    // A company claimed just now has accounts that the list fetched before does not hold.
+    if (changed && _expanded) _loadAccounts();
+  }
+
   Future<void> _toggleExpanded() async {
     final expanding = !_expanded;
     setState(() => _expanded = expanding);
@@ -69,7 +82,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
         _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
       });
     } catch (_) {
-      // A person can still trade: the server settles from their own wallet. A company cannot, see build.
+      // Without an account to offer, trading is blocked: see build.
       if (mounted) setState(() => _accountsFailed = true);
     }
   }
@@ -84,6 +97,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
       _feedback = null;
     });
     final accountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
+    _chosenAccountId = accountId;
     try {
       if (isBuy) {
         await widget.stockService.buyShares(
@@ -125,11 +139,11 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
     final listing = widget.listing;
     final estimatedBuyCost = _quantity * listing.askPrice;
     final estimatedSellProceeds = _quantity * listing.bidPrice;
-    final companyMode = context.watch<AccountContextState?>()?.isCompanyMode ?? false;
+    context.watch<AccountContextState?>();
     final languageCode = context.watch<LocaleState?>()?.languageCode ?? 'en';
     final accounts = _settlementAccounts;
     final selectedId = offeredAccountId(accounts, _chosenAccountId);
-    final noAccount = companyMode && accounts.isEmpty;
+    final noAccount = accounts.isEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

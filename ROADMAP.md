@@ -24,6 +24,7 @@ This file lists open and proposed work, checked against the code, CI and GitHub 
 - [ ] **Dashboard personal cash**. It is labelled EUR although the wallet is USD, and it includes the tax reserve while the account switcher does not.
 - [x] **Keep tax and dividends in one currency (#756).** Income, tax and dividends are totalled at the exchange rate and each account pays in its own currency; a merger taxes only the running year. Ledger income, cost and cash-flow totals and the company statement are converted.
 - [x] **Choose a limit order's account on mobile** (#768). The mobile app sends the chosen settlement account with trades and limit orders, as the web does.
+- [ ] **Mobile position card for a company**. While a company is acting, the card on the trade screen still shows the person's shares and cash.
 - [ ] **Share trades sent without an account.** A direct buy or sell with no account debits USD amounts from a EUR account without checking it is not a deposit. Limit orders already resting on a company deposit keep settling there.
 - [ ] **Trade at the resting order's price.** A match always uses the sell limit, so a low incoming sell gets less than the waiting bid. Decide the price rule.
 - [ ] **Idle time of a trickle-fed factory.** Any small delivery restarts a factory's idle clock, so one fed far below a batch reports missing inputs but never reaches the advisor's threshold.
