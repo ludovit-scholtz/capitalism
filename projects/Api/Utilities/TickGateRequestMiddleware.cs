@@ -10,11 +10,16 @@ namespace Api.Utilities;
 public static class TickGateRequestMiddleware
 {
     public const string Key = "TickGate";
+    private static readonly TimeSpan ReadBudget = TimeSpan.FromSeconds(30);
 
     public static RequestDelegate Create(RequestDelegate next) => async context =>
     {
         if (FindMutation(context) is not { } mutation)
         {
+            // The schema's execution budget is long so that an action can wait out a slow tick; reads keep the short one.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            limit.CancelAfter(ReadBudget);
+            context.RequestAborted = limit.Token;
             await next(context);
             return;
         }

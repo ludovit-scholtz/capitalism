@@ -172,11 +172,18 @@ public sealed class TickGateTests
         var tick = new TickProcessor(tickDb, [phase], NullLogger<TickProcessor>.Instance).ProcessTickAsync();
         await phase.Spent.Task.WaitAsync(Deadline);
         const string transfer = "mutation($input: TransferFundsInput!) { transferFunds(input: $input) { amount } }";
-        var input = new { input = new { fromBankAccountId = walletId, toBankAccountId = savingsId, amount = 100m } };
-        var payment = ExecuteAsync(client, transfer, input, token);
-        await Task.WhenAny(payment, Task.Delay(Blocked));
-        phase.Release.SetResult();
-        await tick.WaitAsync(Deadline);
+        Task<JsonElement> payment;
+        try
+        {
+            var input = new { input = new { fromBankAccountId = walletId, toBankAccountId = savingsId, amount = 100m } };
+            payment = ExecuteAsync(client, transfer, input, token);
+            await Task.WhenAny(payment, Task.Delay(Blocked));
+        }
+        finally
+        {
+            phase.Release.SetResult();
+            await tick.WaitAsync(Deadline);
+        }
 
         var result = await payment.WaitAsync(Deadline);
         Assert.False(result.TryGetProperty("errors", out var errors), errors.ToString());

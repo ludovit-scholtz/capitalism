@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Api.Configuration;
@@ -49,33 +50,50 @@ public sealed partial class MasterGameAdministrationService(
         PropertyNameCaseInsensitive = true,
     };
 
-    public async Task<MasterGameAdministrationAccessSnapshot> GetGameAdministrationAccessAsync(
+    private static readonly TimeSpan AccessLookupLimit = TimeSpan.FromSeconds(10);
+    private readonly ConcurrentDictionary<string, Task<MasterGameAdministrationAccessSnapshot>> _accessLookups = new(StringComparer.OrdinalIgnoreCase);
+
+    // An admin action holds off the tick while it asks, so one request asks once, however many fields repeat it.
+    public Task<MasterGameAdministrationAccessSnapshot> GetGameAdministrationAccessAsync(
         string email,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _accessLookups.GetOrAdd(email, key => LookUpAccessAsync(key, cancellationToken));
+
+    private async Task<MasterGameAdministrationAccessSnapshot> LookUpAccessAsync(string email, CancellationToken cancellationToken)
     {
         if (!options.Value.IsConfigured())
         {
             return new MasterGameAdministrationAccessSnapshot(false, false, false);
         }
 
-        var payload = await SendGraphQlAsync<GetGameAdministrationAccessResponse>(
-            """
-            query Access($input: GetGameAdministrationAccessInput!) {
-              gameAdministrationAccess(input: $input) {
-                hasGlobalAdminRole
-                isRootAdministrator
-                canAccessEveryGameDashboard
-              }
-            }
-            """,
-            new
-            {
-                input = BuildServiceInput(new
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(AccessLookupLimit);
+        GetGameAdministrationAccessResponse payload;
+        try
+        {
+            payload = await SendGraphQlAsync<GetGameAdministrationAccessResponse>(
+                """
+                query Access($input: GetGameAdministrationAccessInput!) {
+                  gameAdministrationAccess(input: $input) {
+                    hasGlobalAdminRole
+                    isRootAdministrator
+                    canAccessEveryGameDashboard
+                  }
+                }
+                """,
+                new
                 {
-                    email,
-                })
-            },
-            cancellationToken);
+                    input = BuildServiceInput(new
+                    {
+                        email,
+                    })
+                },
+                limit.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new HttpRequestException("The master server did not answer in time.");
+        }
 
         return new MasterGameAdministrationAccessSnapshot(
             payload.GameAdministrationAccess.HasGlobalAdminRole,

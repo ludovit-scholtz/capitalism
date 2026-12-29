@@ -37,26 +37,12 @@ public sealed partial class Query
 
     /// <summary>Lists building lots for a city, including ownership and availability state.</summary>
     [Cost(40)]
-    public async Task<List<BuildingLot>> GetCityLots(Guid cityId, [Service] AppDbContext db)
+    public async Task<List<BuildingLot>> GetCityLots(Guid cityId, [Service] AppDbContext db, CancellationToken cancellationToken)
     {
         await EnsureCanonicalResourceCatalogAsync(db);
         await EnsureCanonicalCityResourceFocusAsync(cityId, db);
 
-        var currentTick = await db.GameStates
-            .Select(state => (long?)state.CurrentTick)
-            .FirstOrDefaultAsync() ?? 0L;
-
-        // Read-time self-heal for local/stale databases: mine lots must always have
-        // resource, quality, and quantity, and each city must keep per-resource mine coverage.
-        // The tick writes lots too, so the repair waits for it like a player action does.
-        using (await TickGate.EnterActionAsync())
-        {
-            await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [cityId]);
-            if (db.ChangeTracker.HasChanges())
-            {
-                await db.SaveChangesAsync();
-            }
-        }
+        await RepairCityLotsAsync(cityId, db, cancellationToken);
 
         return await db.BuildingLots
             .Include(lot => lot.OwnerCompany)
@@ -66,6 +52,31 @@ public sealed partial class Query
             .OrderBy(lot => lot.District)
             .ThenBy(lot => lot.Name)
             .ToListAsync();
+    }
+
+    // Read-time self-heal for local/stale databases: mine lots must always have resource, quality, and quantity, and each
+    // city must keep per-resource mine coverage. The tick writes lots too, so a repair that is needed waits for it like a
+    // player action does; a city that needs none is read without waiting.
+    private static async Task RepairCityLotsAsync(Guid cityId, AppDbContext db, CancellationToken ct)
+    {
+        if (!await StageAsync())
+        {
+            return;
+        }
+
+        db.ChangeTracker.Clear();
+        using var hold = await TickGate.EnterActionAsync(ct);
+        if (await StageAsync())
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        async Task<bool> StageAsync()
+        {
+            var currentTick = await db.GameStates.Select(state => (long?)state.CurrentTick).FirstOrDefaultAsync(ct) ?? 0L;
+            await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [cityId]);
+            return db.ChangeTracker.HasChanges();
+        }
     }
 
     private static async Task EnsureCanonicalResourceCatalogAsync(AppDbContext db)
