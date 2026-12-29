@@ -124,6 +124,11 @@ public sealed class DepositLeftoverTests
         Assert.True(Mutation.CanSendTransfer(capital, bank));
         bank.BaseCapitalDeposited = false;
         Assert.False(Mutation.CanReceiveTransfer(customer, bank));
+        bank.DestroyedAtUtc = DateTime.UtcNow;
+        Assert.True(Mutation.CanSendTransfer(capital, bank));
+        Assert.True(Mutation.CanSendTransfer(capital, bank, owedByRuin: 5m));
+        capital.Balance -= 1m; // exactly the requirement: all of it backs what is owed
+        Assert.False(Mutation.CanSendTransfer(capital, bank, owedByRuin: capital.Balance));
     }
 
     [Fact]

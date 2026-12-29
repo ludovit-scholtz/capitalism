@@ -160,17 +160,21 @@ public sealed partial class Mutation
         }
 
         // The base capital stays in the bank; only what the account holds above it can be moved.
-        // A company that has sold or demolished the bank is free to take its money back.
-        if (fromAccount.IsBaseCapitalDeposit
-            && fromAccount.Balance - input.Amount < GetBaseCapitalRequirement(fromAccount.CurrencyCode)
-            && await db.Buildings.AnyAsync(b =>
-                b.Id == fromAccount.BankBuildingId && b.CompanyId == fromAccount.CompanyId && b.DestroyedAtUtc == null))
+        // A company that has sold the bank is free to take its money back.
+        if (fromAccount.IsBaseCapitalDeposit)
         {
-            throw new GraphQLException(
-                ErrorBuilder.New()
-                    .SetMessage("The bank's base capital cannot be transferred out. Only money above it can be moved.")
-                    .SetCode("BASE_CAPITAL_LOCKED")
-                    .Build());
+            var ownBank = await db.Buildings.AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == fromAccount.BankBuildingId && b.CompanyId == fromAccount.CompanyId);
+            if (ownBank is not null
+                && fromAccount.Balance - input.Amount
+                    < LockedBaseCapital(ownBank, fromAccount.CurrencyCode, await OwedByRuinAsync(db, ownBank)))
+            {
+                throw new GraphQLException(
+                    ErrorBuilder.New()
+                        .SetMessage("The bank's base capital cannot be transferred out. Only money above it can be moved.")
+                        .SetCode("BASE_CAPITAL_LOCKED")
+                        .Build());
+            }
         }
 
         // A company topping up its deposit at its own bank would get its cash straight back and keep the deposit too.

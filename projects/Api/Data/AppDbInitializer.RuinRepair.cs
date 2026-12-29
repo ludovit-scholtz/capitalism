@@ -8,7 +8,8 @@ public sealed partial class AppDbInitializer
 {
     /// <summary>
     /// Buildings demolished before #787 kept their sell orders, energy offers and supply contracts, which would now be
-    /// shown to buyers and never filled. They end once; demolition ends them itself since.
+    /// shown to buyers and never filled, and purchase offers made on them kept the buyer's money. They end once;
+    /// demolition ends them itself since.
     /// </summary>
     internal static async Task RetireRuinSalesAsync(AppDbContext db)
     {
@@ -36,10 +37,11 @@ public sealed partial class AppDbInitializer
 
         foreach (var building in await db.Buildings
             .Where(building => building.DestroyedAtUtc != null
-                && (building.IsUnderConstruction || building.IsForSale || building.BaseCapitalDeposited))
+                && (building.IsUnderConstruction || building.IsForSale || building.BaseCapitalDeposited || building.IsAdvertisingActive))
             .ToListAsync())
         {
             building.BaseCapitalDeposited = false;
+            building.IsAdvertisingActive = false;
             (building.IsUnderConstruction, building.ConstructionCompletesAtTick) = (false, null);
             (building.IsForSale, building.AskingPrice, building.ListedAtUtc) = (false, null, null);
         }
@@ -52,6 +54,14 @@ public sealed partial class AppDbInitializer
             .Where(building => building.DestroyedAtUtc != null && building.Type == BuildingType.MediaHouse).ToListAsync())
         {
             await MediaHouseRetirement.NotifyAdvertisersAsync(db, ruin, currentTick);
+        }
+
+        foreach (var ruin in await db.Buildings.AsNoTracking()
+            .Where(building => building.DestroyedAtUtc != null
+                && db.BuildingSaleOffers.Any(offer => offer.BuildingId == building.Id && offer.Status == BuildingSaleOfferStatus.Pending))
+            .ToListAsync())
+        {
+            await BuildingOfferRetirement.RetireAsync(db, ruin, currentTick);
         }
 
         await db.SaveChangesAsync();

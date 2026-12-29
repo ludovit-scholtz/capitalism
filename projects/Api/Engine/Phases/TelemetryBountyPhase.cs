@@ -258,6 +258,7 @@ public sealed class TelemetryBountyPhase(
         {
             // External accounts = accounts linked to this bank building but owned by a different company.
             var bankBuildingIds = bankBuildings
+                .Where(building => building.DestroyedAtUtc == null)
                 .Select(building => building.Id)
                 .ToHashSet();
             var externalDepositBankIds = await context.Db.BankAccounts

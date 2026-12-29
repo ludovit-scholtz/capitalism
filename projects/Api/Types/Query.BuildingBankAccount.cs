@@ -202,10 +202,19 @@ public sealed partial class Query
             .Where(building => bankIds.Contains(building.Id))
             .ToDictionaryAsync(building => building.Id);
 
+        var owedByRuins = new Dictionary<Guid, decimal>();
+        foreach (var ruin in banks.Values.Where(bank => bank.DestroyedAtUtc != null))
+        {
+            owedByRuins[ruin.Id] = await Mutation.OwedByRuinAsync(db, ruin);
+        }
+
         return accounts.Select(a => new PlayerBankAccountSummary
         {
             CanReceiveTransfer = Mutation.CanReceiveTransfer(a, a.BankBuildingId is Guid to ? banks.GetValueOrDefault(to) : null),
-            CanSendTransfer = Mutation.CanSendTransfer(a, a.BankBuildingId is Guid from ? banks.GetValueOrDefault(from) : null),
+            CanSendTransfer = Mutation.CanSendTransfer(
+                a,
+                a.BankBuildingId is Guid from ? banks.GetValueOrDefault(from) : null,
+                owedByRuins.GetValueOrDefault(a.BankBuildingId ?? Guid.Empty)),
             Id = a.Id,
             AccountNumber = a.AccountNumber,
             CurrencyCode = a.CurrencyCode,
