@@ -12,7 +12,7 @@ public sealed partial class Query
 
     private const int HealthyUnitMaxIdleTicks = 5;
 
-    private sealed record UnitMovement(Guid UnitId, long Tick, decimal Inflow, decimal Outflow, decimal Produced);
+    private sealed record UnitMovement(Guid UnitId, long Tick, decimal Inflow, decimal Outflow, decimal Produced, decimal Consumed);
 
     /// <summary>Sales take a share of the remaining stock, so an emptied shelf keeps a remainder below one unit.</summary>
     private static bool IsSoldOut(decimal stock) => stock < 1m;
@@ -32,7 +32,10 @@ public sealed partial class Query
 
     private static int GetIdleTicks(BuildingUnit unit, decimal stock, List<UnitMovement> history, long currentTick)
     {
-        var lastActive = unit.UnitType != UnitType.PublicSales ? history.Select(h => (long?)h.Tick).Max()
+        // A factory is idle while it makes nothing: a delivery too small for a batch does not count as work.
+        var lastActive = unit.UnitType == UnitType.Manufacturing
+                ? history.Where(h => h.Produced > 0m || h.Consumed > 0m).Select(h => (long?)h.Tick).Max()
+            : unit.UnitType != UnitType.PublicSales ? history.Select(h => (long?)h.Tick).Max()
             : IsSoldOut(stock) ? LastTickHoldingAUnit(stock, history)
             : LastSaleOrRestock(stock, history);
 

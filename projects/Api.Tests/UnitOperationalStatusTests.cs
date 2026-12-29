@@ -76,6 +76,8 @@ public sealed class UnitOperationalStatusTests
             for (var tick = 81; tick <= 100; tick++) Moved(shelf, tick, outflow: 0.01m);
             Moved(trickle, 100, outflow: 0.2m);
             Moved(starved, 70, consumed: 4m);
+            // Slivers far below a batch keep arriving; they are not work.
+            for (var tick = 81; tick <= 100; tick++) Moved(starved, tick, inflow: 0.01m);
             // Sold 0.8 a tick until the shelf fell below one unit just now.
             Moved(slow, 99, outflow: 0.8m);
             Moved(slow, 100, outflow: 0.8m);

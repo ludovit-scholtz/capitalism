@@ -27,7 +27,7 @@ This file lists open and proposed work, checked against the code, CI and GitHub 
 - [ ] **Mobile position card for a company**. While a company is acting, the card on the trade screen still shows the person's shares and cash, and after claiming control the exchange list keeps the old actions until refreshed.
 - [x] **Share trades sent without an account** (#770). A trade with no account uses a USD account or is refused, and orders still resting on a bank deposit are cancelled with their cash returned once their order book has a match.
 - [x] **Trade at the resting order's price** (#772). A match trades at the limit of the order that was placed first.
-- [ ] **Idle time of a trickle-fed factory.** Any small delivery restarts a factory's idle clock, so one fed far below a batch reports missing inputs but never reaches the advisor's threshold.
+- [x] **Idle time of a trickle-fed factory** (#774). A factory's idle clock runs since it last made or used something, so small deliveries no longer hide missing inputs from the advisor.
 - [x] **Deposits used as company money (#752).** Normal payments, income and building funding leave customer deposits alone; transfers refuse fractions of a cent; founding a company cannot overdraw the wallet.
 - [ ] **Banks opened with the wrong capital.** Banks that other companies opened before that was blocked have no base capital, and placed banks outside EUR and USD hold a flat 10,000,000. Check and repair them.
 - [ ] **Bank purchase elsewhere.** A failed base deposit after buying a bank lot is swallowed, and the mobile app and the city map still offer bank purchases that ignore the lot price. For any building, the purchase screen adds up all accounts although the server charges one.
