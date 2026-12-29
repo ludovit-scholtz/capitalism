@@ -305,7 +305,7 @@ public sealed partial class Query
 
         var mediaHouses = await db.Buildings
             .Where(b => b.CityId == cityId
-                && b.Type == Data.Entities.BuildingType.MediaHouse
+                && b.Type == Data.Entities.BuildingType.MediaHouse && b.DestroyedAtUtc == null
                 && (normalizedCategory == null || (b.MediaType ?? string.Empty).ToUpper() == normalizedCategory))
             .Include(b => b.Company)
             .Include(b => b.City)

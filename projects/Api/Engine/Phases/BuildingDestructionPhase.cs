@@ -236,6 +236,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
             building.ListedAtUtc = null;
             building.DestroyedAtUtc = DateTime.UtcNow;
             building.DestroyedReason = BuildingDestructionReason.GracePeriodExpired;
+            (building.IsUnderConstruction, building.ConstructionCompletesAtTick) = (false, null);
             // Only what is safe mid-tick: the energy offer and the contracts shipping from the building.
             foreach (var listing in await context.Db.EnergyListings
                 .Where(l => l.BuildingId == building.Id && l.IsActive).ToListAsync())

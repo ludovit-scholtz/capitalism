@@ -107,6 +107,13 @@ public sealed class MarketingPhase : ITickPhase
                 && mh.CityId == building.CityId
                 ? mh : null;
 
+            // A demolished media house carries no campaign, so nothing is paid for one.
+            if (mediaHouse is null
+                && context.EveryBuilding.Any(b => b.Id == unit.MediaHouseBuildingId.Value && b.DestroyedAtUtc is not null))
+            {
+                return;
+            }
+
             if (mediaHouse is not null)
             {
                 channelMultiplier = MediaType.EffectivenessMultiplier(mediaHouse.MediaType);
