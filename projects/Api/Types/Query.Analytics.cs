@@ -21,6 +21,7 @@ public sealed partial class Query
     public async Task<CityPowerBalance> GetCityPowerBalance(Guid cityId, [Service] AppDbContext db)
     {
         var buildings = await db.Buildings
+            .AsNoTracking()
             .Where(b => b.CityId == cityId)
             .ToListAsync();
         buildings.RemoveAll(building => building.DestroyedAtUtc != null);
