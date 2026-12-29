@@ -29,8 +29,15 @@ public sealed class RentPhase : ITickPhase
 
     public async Task ProcessAsync(TickContext context)
     {
-        await ProcessBuildingTypeAsync(context, BuildingType.Apartment);
-        await ProcessBuildingTypeAsync(context, BuildingType.Commercial);
+        var rented = PrepareBuildings(context, BuildingType.Apartment)
+            .Concat(PrepareBuildings(context, BuildingType.Commercial))
+            .ToList();
+        await CoverFromDepositsAsync(context, rented);
+        foreach (var property in rented)
+        {
+            CollectRent(context, property);
+        }
+
         await PruneOldHistoryAsync(context);
     }
 
@@ -57,17 +64,16 @@ public sealed class RentPhase : ITickPhase
         }
     }
 
-    private static async Task ProcessBuildingTypeAsync(TickContext context, string buildingType)
+    /// <summary>A rented building with what it costs and earns this tick.</summary>
+    private sealed record Rented(Building Building, Company Company, City City, decimal Costs, decimal Income);
+
+    private static IEnumerable<Rented> PrepareBuildings(TickContext context, string buildingType)
     {
         if (!context.BuildingsByType.TryGetValue(buildingType, out var buildings))
-            return;
+            yield break;
 
         foreach (var building in buildings)
         {
-            // A demolished or foreclosed building earns and costs nothing.
-            if (building.DestroyedAtUtc is not null)
-                continue;
-
             // Activate pending rent change if the activation tick has been reached.
             if (building.PendingPricePerSqm.HasValue
                 && building.PendingPriceActivationTick.HasValue
@@ -95,16 +101,7 @@ public sealed class RentPhase : ITickPhase
             if (!context.CitiesById.TryGetValue(building.CityId, out var city))
                 continue;
 
-            var cityBaseRate = city.AverageRentPerSqm;
-            if (cityBaseRate <= 0m) continue;
-
-            // Apply the lot's PopulationIndex to derive the location-adjusted market rate.
-            // Buildings in prime locations (high index) have a higher reference rate.
-            var populationIndex = context.LotsByBuildingId.TryGetValue(building.Id, out var lot)
-                && lot.PopulationIndex > 0m ? lot.PopulationIndex : 1m;
-            var adjustedMarketRate = cityBaseRate * populationIndex;
-
-            var fundingAccount = context.GetBuildingFundingAccount(building);
+            if (city.AverageRentPerSqm <= 0m) continue;
 
             // ── Constant operating costs ────────────────────────────────────────────
             // Costs are set equal to rent revenue at 75% occupancy, so the building
@@ -115,85 +112,112 @@ public sealed class RentPhase : ITickPhase
             var rentIncome = building.PricePerSqm.Value
                              * building.TotalAreaSqm.Value
                              * building.OccupancyPercent.Value / 100m;
-            // This tick's rent arrives in the same account, so a deposit only has to cover what the rent does not.
+
+            yield return new Rented(building, company, city, constantCosts, rentIncome);
+        }
+    }
+
+    /// <summary>
+    /// This tick's rent arrives in the accounts that pay the maintenance, so a deposit only has to cover what all the
+    /// buildings on one account do not earn between them.
+    /// </summary>
+    private static async Task CoverFromDepositsAsync(TickContext context, List<Rented> rented)
+    {
+        foreach (var onAccount in rented.GroupBy(property =>
+            (property.Company.Id, Account: context.GetBuildingFundingAccount(property.Building), property.City.CurrencyCode)))
+        {
             await context.CoverChargeAsync(
-                company.Id, constantCosts - rentIncome, city.CurrencyCode, fundingAccount, debitedRegardless: true);
-            fundingAccount = context.GetBuildingFundingAccount(building);
+                onAccount.Key.Id,
+                onAccount.Sum(property => property.Costs - property.Income),
+                onAccount.Key.CurrencyCode,
+                onAccount.Key.Account,
+                debitedRegardless: true);
+        }
+    }
 
-            if (constantCosts > 0m && fundingAccount is not null)
-            {
-                fundingAccount.Balance -= constantCosts;
-                context.Db.LedgerEntries.Add(new LedgerEntry
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = company.Id,
-                    BuildingId = building.Id,
-                    BankAccountId = fundingAccount.Id,
-                    Category = LedgerCategory.PropertyMaintenance,
-                    Description = $"Property maintenance – {building.Name}",
-                    Amount = -constantCosts,
-                    RecordedAtTick = context.CurrentTick,
-                    RecordedAtUtc = DateTime.UtcNow
-                });
-            }
+    private static void CollectRent(TickContext context, Rented property)
+    {
+        var (building, company, city, constantCosts, rentIncome) = property;
+        // Apply the lot's PopulationIndex to derive the location-adjusted market rate.
+        // Buildings in prime locations (high index) have a higher reference rate.
+        var populationIndex = context.LotsByBuildingId.TryGetValue(building.Id, out var lot)
+            && lot.PopulationIndex > 0m ? lot.PopulationIndex : 1m;
+        var adjustedMarketRate = city.AverageRentPerSqm * populationIndex;
+        var fundingAccount = context.GetBuildingFundingAccount(building);
 
-            // ── Rent income ─────────────────────────────────────────────────────────
-            if (rentIncome > 0m)
-            {
-                if (fundingAccount is not null)
-                {
-                    fundingAccount.Balance += rentIncome;
-                }
-
-                context.Db.LedgerEntries.Add(new LedgerEntry
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = company.Id,
-                    BuildingId = building.Id,
-                    BankAccountId = fundingAccount?.Id,
-                    Category = LedgerCategory.RentIncome,
-                    Description = $"Rent income – {building.Name}",
-                    Amount = rentIncome,
-                    RecordedAtTick = context.CurrentTick,
-                    RecordedAtUtc = DateTime.UtcNow
-                });
-            }
-
-            // ── Write RentalIncomeRecord for sparkline history ──────────────────────
-            var currencyCode = city.CurrencyCode ?? "EUR";
-            context.Db.RentalIncomeRecords.Add(new RentalIncomeRecord
+        if (constantCosts > 0m && fundingAccount is not null)
+        {
+            fundingAccount.Balance -= constantCosts;
+            context.Db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(),
+                CompanyId = company.Id,
                 BuildingId = building.Id,
-                Tick = context.CurrentTick,
-                Revenue = rentIncome,
-                Costs = constantCosts,
-                OccupancyPercent = building.OccupancyPercent.Value,
-                RentPerSqm = building.PricePerSqm.Value,
-                CurrencyCode = currencyCode
+                BankAccountId = fundingAccount.Id,
+                Category = LedgerCategory.PropertyMaintenance,
+                Description = $"Property maintenance – {building.Name}",
+                Amount = -constantCosts,
+                RecordedAtTick = context.CurrentTick,
+                RecordedAtUtc = DateTime.UtcNow
             });
+        }
 
-            // ── Occupancy adjustment ────────────────────────────────────────────────
-            var priceRatio = building.PricePerSqm.Value / adjustedMarketRate;
-
-            // Determine the maximum achievable occupancy based on pricing position.
-            decimal maxOccupancy = ComputeMaxOccupancy(priceRatio);
-
-            // Drift toward maxOccupancy at a rate proportional to the price deviation.
-            var gap = maxOccupancy - building.OccupancyPercent.Value;
-            if (Math.Abs(gap) > 0.001m)
+        // ── Rent income ─────────────────────────────────────────────────────────
+        if (rentIncome > 0m)
+        {
+            if (fundingAccount is not null)
             {
-                // The adjustment speed is slower when going up (filling vacancies is slower
-                // than losing tenants due to overpricing).
-                var adjustmentMultiplier = gap > 0m ? 0.5m : 1.0m;
-                var delta = Math.Abs(priceRatio - 1m) * GameConstants.OccupancyAdjustmentRate * adjustmentMultiplier;
-                delta = Math.Max(delta, GameConstants.OccupancyAdjustmentRate * 0.1m); // minimum drift rate
-
-                if (gap > 0m)
-                    building.OccupancyPercent = Math.Min(maxOccupancy, building.OccupancyPercent.Value + delta);
-                else
-                    building.OccupancyPercent = Math.Max(maxOccupancy, building.OccupancyPercent.Value - delta);
+                fundingAccount.Balance += rentIncome;
             }
+
+            context.Db.LedgerEntries.Add(new LedgerEntry
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = company.Id,
+                BuildingId = building.Id,
+                BankAccountId = fundingAccount?.Id,
+                Category = LedgerCategory.RentIncome,
+                Description = $"Rent income – {building.Name}",
+                Amount = rentIncome,
+                RecordedAtTick = context.CurrentTick,
+                RecordedAtUtc = DateTime.UtcNow
+            });
+        }
+
+        // ── Write RentalIncomeRecord for sparkline history ──────────────────────
+        var currencyCode = city.CurrencyCode ?? "EUR";
+        context.Db.RentalIncomeRecords.Add(new RentalIncomeRecord
+        {
+            Id = Guid.NewGuid(),
+            BuildingId = building.Id,
+            Tick = context.CurrentTick,
+            Revenue = rentIncome,
+            Costs = constantCosts,
+            OccupancyPercent = building.OccupancyPercent.Value,
+            RentPerSqm = building.PricePerSqm!.Value,
+            CurrencyCode = currencyCode
+        });
+
+        // ── Occupancy adjustment ────────────────────────────────────────────────
+        var priceRatio = building.PricePerSqm.Value / adjustedMarketRate;
+
+        // Determine the maximum achievable occupancy based on pricing position.
+        decimal maxOccupancy = ComputeMaxOccupancy(priceRatio);
+
+        // Drift toward maxOccupancy at a rate proportional to the price deviation.
+        var gap = maxOccupancy - building.OccupancyPercent.Value;
+        if (Math.Abs(gap) > 0.001m)
+        {
+            // The adjustment speed is slower when going up (filling vacancies is slower
+            // than losing tenants due to overpricing).
+            var adjustmentMultiplier = gap > 0m ? 0.5m : 1.0m;
+            var delta = Math.Abs(priceRatio - 1m) * GameConstants.OccupancyAdjustmentRate * adjustmentMultiplier;
+            delta = Math.Max(delta, GameConstants.OccupancyAdjustmentRate * 0.1m); // minimum drift rate
+
+            if (gap > 0m)
+                building.OccupancyPercent = Math.Min(maxOccupancy, building.OccupancyPercent.Value + delta);
+            else
+                building.OccupancyPercent = Math.Max(maxOccupancy, building.OccupancyPercent.Value - delta);
         }
     }
 

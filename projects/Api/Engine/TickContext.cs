@@ -22,6 +22,9 @@ public sealed partial class TickContext
     // ── Indexed game data ──
 
     public Dictionary<Guid, Building> BuildingsById { get; init; } = [];
+
+    /// <summary>The city of every building, demolished ones included, for figures summed over past ledger rows.</summary>
+    public Dictionary<Guid, Guid> CityByBuildingId { get; init; } = [];
     public Dictionary<string, List<Building>> BuildingsByType { get; init; } = [];
     public Dictionary<Guid, List<BuildingUnit>> UnitsByBuilding { get; init; } = [];
 

@@ -57,9 +57,13 @@ public sealed class EconomicReportPhase(ILogger<EconomicReportPhase> logger) : I
         {
             var buildingId = entry.BuildingId;
             if (buildingId is null) continue;
-            if (!context.BuildingsById.TryGetValue(buildingId.Value, out var building)) continue;
+            // Demolished buildings are no longer in the tick, but what they paid and earned this cycle still counts.
+            Guid cityId;
+            if (context.BuildingsById.TryGetValue(buildingId.Value, out var building))
+                cityId = building.CityId;
+            else if (!context.CityByBuildingId.TryGetValue(buildingId.Value, out cityId))
+                continue;
 
-            var cityId = building.CityId;
             if (entry.Category == LedgerCategory.LaborCost)
             {
                 salariesByCity[cityId] = salariesByCity.GetValueOrDefault(cityId) + Math.Abs(entry.Amount);

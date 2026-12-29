@@ -45,6 +45,42 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(10_000m - shortfall, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance);
     }
 
+    /// <summary>Flats that lose 2,500 and flats that earn 2,500 on one empty account need nothing from the deposit.</summary>
+    [Fact]
+    public async Task RentedBuildingsOnOneAccount_AreCountedTogether()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 973);
+        Guid companyId, depositId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cityId = (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CityId;
+            var (company, deposit) = await AddDepositorAsync(db, world, "Two houses");
+            db.BankAccounts.Add(NewAccount(company.Id, world.CityCurrency, 0m));
+            foreach (var occupancy in new[] { 50, 100 })
+            {
+                db.Buildings.Add(new Building
+                {
+                    Id = Guid.NewGuid(), CompanyId = company.Id, CityId = cityId, Type = BuildingType.Apartment,
+                    Name = $"Flats {occupancy}", TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = occupancy,
+                });
+            }
+
+            (companyId, depositId) = (company.Id, deposit.Id);
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(2, await after.LedgerEntries.CountAsync(
+            e => e.CompanyId == companyId && e.Category == LedgerCategory.PropertyMaintenance));
+        Assert.Equal(10_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance);
+    }
+
     /// <summary>
     /// A closed account stays closed although the company has a deposit in its currency, unless a building there, the lack
     /// of any other everyday account or interest paid on the deposit means income would have nowhere to go.
@@ -72,6 +108,11 @@ public sealed partial class EconomyInvariantTests
                 TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = 70, DestroyedAtUtc = DateTime.UtcNow,
             });
             db.BankAccounts.Add(NewAccount(fifth.Id, world.ForeignCurrency, 0m));
+            var ruin = db.Buildings.Local.Single(b => b.CompanyId == fifth.Id);
+            db.BuildingUnits.Add(new BuildingUnit
+            {
+                Id = Guid.NewGuid(), BuildingId = ruin.Id, UnitType = UnitType.Storage, GridX = 0, GridY = 0, Level = 1,
+            });
             demolished = fifth.Id;
             foreach (var id in new[] { first.Id, second.Id, third.Id, fourth.Id, fifth.Id })
             {
@@ -101,8 +142,10 @@ public sealed partial class EconomyInvariantTests
                 .ToListAsync()).Any(a => !a.IsBankDeposit);
         Assert.False(await HasOrdinaryAsync(banksElsewhere));
         Assert.True(await HasOrdinaryAsync(hasBuilding));
+        Assert.False(await HasOrdinaryAsync(demolished));
         Assert.False(await after.LedgerEntries.AnyAsync(e => e.CompanyId == demolished
-            && (e.Category == LedgerCategory.RentIncome || e.Category == LedgerCategory.PropertyMaintenance)));
+            && (e.Category == LedgerCategory.RentIncome || e.Category == LedgerCategory.PropertyMaintenance
+                || e.Category == LedgerCategory.LaborCost || e.Category == LedgerCategory.EnergyCost)));
         Assert.True(await HasOrdinaryAsync(hasNothing));
         // Interest is income in the deposit's currency, so paying it opens the account again.
         Assert.True(await HasOrdinaryAsync(earnsInterest));
