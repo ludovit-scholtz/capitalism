@@ -62,8 +62,9 @@ public sealed partial class TickProcessor(
             return Math.Max(1, gameState.TickIntervalSeconds);
         }
 
-        // Held until the tick is saved and its stock orders are matched: an order or share trade committing in between
-        // would change a row the tick has loaded, and the whole tick would have to run again.
+        // Both held until the tick is saved and its stock orders are matched. Player actions wait, so none can spend money the
+        // tick is spending or change a row it has loaded. The order-book lock is for readers of the book outside an action.
+        using var actionsHeld = await TickGate.EnterTickAsync(ct);
         using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
 
         gameState.CurrentTick++;

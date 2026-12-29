@@ -1,0 +1,176 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Api.Data;
+using Api.Data.Entities;
+using Api.Engine;
+using Api.Tests.Infrastructure;
+using Api.Utilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Api.Tests;
+
+/// <summary>Player actions wait for a running tick, so money and rows the tick is working on cannot change under it (#782).</summary>
+public sealed class TickGateTests
+{
+    private static readonly TimeSpan Blocked = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30);
+
+    /// <summary>Spends the whole balance of one account and then stays in the tick until the test lets it go.</summary>
+    private sealed class SpendAndWaitPhase(Guid accountId) : ITickPhase
+    {
+        public TaskCompletionSource Spent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string Name => "SpendAndWait";
+        public int Order => 1;
+
+        public async Task ProcessAsync(TickContext context)
+        {
+            var account = await context.Db.BankAccounts.FirstAsync(candidate => candidate.Id == accountId);
+            account.Balance = 0m;
+            Spent.SetResult();
+            await Release.Task;
+        }
+    }
+
+    private static async Task<JsonElement> ExecuteAsync(HttpClient client, string query, object? variables = null, string? token = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = JsonContent.Create(new { query, variables }) };
+        if (token is not null)
+        {
+            request.Headers.Authorization = new("Bearer", token);
+        }
+
+        var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    [Fact]
+    public async Task PaymentDuringATick_WaitsForTheTick_AndCannotSpendTheSameMoneyAgain()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var registered = await ExecuteAsync(
+            client,
+            "mutation($input: RegisterInput!) { register(input: $input) { token player { id } } }",
+            new { input = new { email = $"gate-{Guid.NewGuid():N}@test.com", displayName = "Gate Tester", password = "TestPass123!" } });
+        var auth = registered.GetProperty("data").GetProperty("register");
+        var token = auth.GetProperty("token").GetString()!;
+        var playerId = auth.GetProperty("player").GetProperty("id").GetGuid();
+
+        Guid sourceId, buildingId, buildingAccountId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var city = await db.Cities.FirstAsync(candidate => candidate.Name == "Bratislava");
+            var company = new Company { Id = Guid.NewGuid(), PlayerId = playerId, Name = "Gate Co", FoundedAtUtc = DateTime.UtcNow };
+            BankAccount Account(decimal balance) => new()
+            {
+                Id = Guid.NewGuid(),
+                AccountNumber = Random.Shared.NextInt64(1_000_000_000_000_000L, 9_999_999_999_999_999L).ToString("D16"),
+                CurrencyCode = city.CurrencyCode,
+                Balance = balance,
+                CompanyId = company.Id,
+                CreatedAtUtc = DateTime.UtcNow,
+            };
+
+            var source = Account(100m);
+            var buildingAccount = Account(0m);
+            var building = new Building
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = company.Id,
+                CityId = city.Id,
+                Type = BuildingType.Factory,
+                Name = "Gate Factory",
+                BankAccountId = buildingAccount.Id,
+            };
+            db.AddRange(company, source, buildingAccount, building);
+            await db.SaveChangesAsync();
+            (sourceId, buildingId, buildingAccountId) = (source.Id, building.Id, buildingAccount.Id);
+        }
+
+        var phase = new SpendAndWaitPhase(sourceId);
+        await using var tickScope = factory.Services.CreateAsyncScope();
+        var tickDb = tickScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tickBefore = await tickDb.GameStates.AsNoTracking().Select(state => state.CurrentTick).SingleAsync();
+        var processor = new TickProcessor(tickDb, [phase], NullLogger<TickProcessor>.Instance);
+        var tick = processor.ProcessTickAsync();
+        await phase.Spent.Task.WaitAsync(Deadline);
+
+        var payment = ExecuteAsync(
+            client,
+            "mutation($input: FundBuildingBankAccountInput!) { fundBuildingBankAccount(input: $input) { __typename } }",
+            new { input = new { buildingId, amount = 100m } },
+            token);
+        var waited = payment != await Task.WhenAny(payment, Task.Delay(Blocked));
+
+        // Reading is not held up.
+        var me = await ExecuteAsync(client, "{ me { id } }", token: token).WaitAsync(Deadline);
+        Assert.Equal(playerId, me.GetProperty("data").GetProperty("me").GetProperty("id").GetGuid());
+
+        phase.Release.SetResult();
+        await tick.WaitAsync(Deadline);
+        var result = await payment.WaitAsync(Deadline);
+
+        Assert.True(waited, "The payment ran while the tick was still working.");
+        Assert.Contains("INSUFFICIENT_COMPANY_CASH", result.GetProperty("errors").ToString());
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(0m, (await after.BankAccounts.SingleAsync(account => account.Id == sourceId)).Balance);
+        Assert.Equal(0m, (await after.BankAccounts.SingleAsync(account => account.Id == buildingAccountId)).Balance);
+        Assert.Equal(tickBefore + 1, await after.GameStates.Select(state => state.CurrentTick).SingleAsync());
+    }
+
+    [Fact]
+    public async Task ActionsRunTogether_AWaitingTickComesFirst_AndAnActionCanLeaveEarly()
+    {
+        using var first = await TickGate.EnterActionAsync().WaitAsync(Deadline);
+        using var second = await TickGate.EnterActionAsync().WaitAsync(Deadline);
+
+        var tick = TickGate.EnterTickAsync();
+        var late = TickGate.EnterActionAsync();
+        Assert.False(tick.IsCompleted);
+        Assert.False(late.IsCompleted);
+
+        first.Dispose();
+        first.Dispose(); // a second dispose must not release the other action's hold
+        Assert.NotSame(tick, await Task.WhenAny(tick, Task.Delay(Blocked)));
+
+        TickGate.SetCurrentAction(second);
+        TickGate.LeaveCurrentAction();
+        using (await tick.WaitAsync(Deadline))
+        {
+            Assert.False(late.IsCompleted);
+        }
+
+        using var entered = await late.WaitAsync(Deadline);
+    }
+
+    [Fact]
+    public async Task CancelledWaits_LeaveTheGateUsable()
+    {
+        using var cancel = new CancellationTokenSource();
+        using (await TickGate.EnterTickAsync().WaitAsync(Deadline))
+        {
+            var action = TickGate.EnterActionAsync(cancel.Token);
+            var tick = TickGate.EnterTickAsync(cancel.Token);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => action);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tick);
+        }
+
+        using (await TickGate.EnterActionAsync().WaitAsync(Deadline))
+        {
+            using var waiting = new CancellationTokenSource();
+            var tick = TickGate.EnterTickAsync(waiting.Token);
+            waiting.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tick);
+            using var another = await TickGate.EnterActionAsync().WaitAsync(Deadline);
+        }
+
+        using var last = await TickGate.EnterTickAsync().WaitAsync(Deadline);
+    }
+}

@@ -263,6 +263,10 @@ public class Program
                 options.MaxPageSize = graphQlMaxPageSize;
             })
             .AddAuthorization()
+            .UseRequest(
+                TickGateRequestMiddleware.Create,
+                key: TickGateRequestMiddleware.Key,
+                before: HotChocolate.Execution.WellKnownRequestMiddleware.OperationExecutionMiddleware)
             .AddQueryType<Query>()
             .AddMutationType<Mutation>()
             .AddSubscriptionType<Subscription>()
