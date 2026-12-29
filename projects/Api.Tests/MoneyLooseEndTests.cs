@@ -45,6 +45,8 @@ public sealed class MoneyLooseEndTests
         Assert.Equal(0m, buy.ReservedCashRemaining);
         Assert.Equal(60m, open.Balance);
         Assert.Equal(0m, closed.Balance);
+        Assert.Equal(open.Id, buy.SettlementBankAccountId);
+        Assert.Equal(50m, (await db.LedgerEntries.SingleAsync(e => e.CompanyId == buyer.Id && e.BankAccountId == open.Id)).Amount);
     }
 
     [Fact]

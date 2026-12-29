@@ -96,7 +96,7 @@ public static partial class StockLimitOrderMatchingService
 
             if (!bankAccounts.TryGetValue(buy.SettlementBankAccountId, out var buyerAccount))
             {
-                await CancelBuyOfClosedAccountAsync(db, buy, currentTick, ct);
+                await CancelAndRefundAsync(db, buy, null, currentTick, ct);
                 buyIndex++;
                 continue;
             }
@@ -281,7 +281,7 @@ public static partial class StockLimitOrderMatchingService
         var accounts = await db.BankAccounts.Where(account => accountIds.Contains(account.Id)).ToDictionaryAsync(account => account.Id, ct);
         foreach (var order in orders)
         {
-            CancelOrderAndRelease(db, order, accounts[order.SettlementBankAccountId], currentTick);
+            await CancelAndRefundAsync(db, order, accounts[order.SettlementBankAccountId], currentTick, ct);
         }
     }
 
