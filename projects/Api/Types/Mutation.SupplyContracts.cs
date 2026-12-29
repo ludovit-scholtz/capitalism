@@ -259,7 +259,7 @@ public sealed partial class Mutation
         var hasPurchaseUnit = await db.BuildingUnits
             .Include(unit => unit.Building)
             .AnyAsync(unit =>
-                unit.Building.CompanyId == contract.BuyerCompanyId
+                unit.Building.CompanyId == contract.BuyerCompanyId && unit.Building.DestroyedAtUtc == null
                 && unit.UnitType == UnitType.Purchase
                 && (contract.ResourceTypeId.HasValue ? unit.ResourceTypeId == contract.ResourceTypeId : unit.ProductTypeId == contract.ProductTypeId),
                 cancellationToken);

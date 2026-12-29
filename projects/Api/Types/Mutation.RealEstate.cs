@@ -197,6 +197,8 @@ public sealed partial class Mutation
         building.ListedAtUtc = null;
         building.DestroyedAtUtc = DateTime.UtcNow;
         building.DestroyedReason = BuildingDestructionReason.PlayerDemolished;
+        // What the building sold or arranged ends with it, as it does when it is sold.
+        await RetireSellerArrangementsAsync(db, building.Id);
         foreach (var order in await db.ExchangeOrders.Where(o => o.ExchangeBuildingId == building.Id && o.IsActive).ToListAsync())
         {
             order.IsActive = false;

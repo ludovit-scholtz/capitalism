@@ -40,4 +40,35 @@ public sealed partial class SupplyContractsIntegrationTests
         Assert.True(await after.PlayerNotifications.AnyAsync(
             n => n.PlayerId == buyerPlayerId && n.Type == PlayerNotificationType.SupplyContractEnded));
     }
+
+    [Fact]
+    public async Task DemolishingTheSourceBuilding_EndsAPendingOffer()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var sellerToken = await RegisterAndGetTokenAsync(client, $"supply-offer-seller-{Guid.NewGuid():N}@example.com");
+        var buyerToken = await RegisterAndGetTokenAsync(client, $"supply-offer-buyer-{Guid.NewGuid():N}@example.com");
+        var sellerPlayerId = await GetMeIdAsync(client, sellerToken);
+        var buyerPlayerId = await GetMeIdAsync(client, buyerToken);
+        var seeded = await SeedSupplyContextAsync(factory, sellerPlayerId, buyerPlayerId, withBuyerPurchaseUnit: true, sellerInventoryQuantity: 10m);
+        var contractId = await ProposeContractAsync(client, sellerToken, seeded);
+        Guid buildingId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            buildingId = (await db.BuildingUnits.SingleAsync(u => u.Id == seeded.SellerB2BUnitId)).BuildingId;
+        }
+
+        var result = await ExecuteGraphQlAsync(client,
+            "mutation($input: DestroyBuildingInput!) { destroyBuilding(input: $input) { buildingId } }",
+            new { input = new { buildingId } }, sellerToken);
+        Assert.False(result.TryGetProperty("errors", out _), result.GetRawText());
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var after = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(SupplyContractStatus.Cancelled, (await after.SupplyContracts.SingleAsync(c => c.Id == contractId)).Status);
+        Assert.True(await after.PlayerNotifications.AnyAsync(
+            n => n.PlayerId == buyerPlayerId && n.Type == PlayerNotificationType.SupplyContractEnded));
+    }
 }

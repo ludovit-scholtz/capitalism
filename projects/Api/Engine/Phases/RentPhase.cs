@@ -120,10 +120,13 @@ public sealed class RentPhase : ITickPhase
     /// </summary>
     private static async Task CollectByAccountAsync(TickContext context, List<Rented> rented)
     {
-        foreach (var inCurrency in rented.GroupBy(property => (property.Company.Id, property.City.CurrencyCode)).ToList())
+        // By the currency of the paying account, which is the city's unless the company has no account in it.
+        var funded = rented.Select(property => (Property: property, Account: context.GetBuildingFundingAccount(property.Building))).ToList();
+        foreach (var inCurrency in funded
+            .GroupBy(item => (item.Property.Company.Id, Currency: item.Account?.CurrencyCode ?? item.Property.City.CurrencyCode)).ToList())
         {
             var (companyId, currencyCode) = inCurrency.Key;
-            var accounts = inCurrency.GroupBy(property => context.GetBuildingFundingAccount(property.Building)).ToList();
+            var accounts = inCurrency.GroupBy(item => item.Account, item => item.Property).ToList();
             // A building assigned to its bank's own capital is paid from that capital, which neither side counts.
             var missing = accounts
                     .Where(onAccount => onAccount.Key is not { IsBaseCapitalDeposit: true })
@@ -139,7 +142,7 @@ public sealed class RentPhase : ITickPhase
                         missing, onAccount.Sum(property => property.Costs - property.Income) - Math.Max(0m, account?.Balance ?? 0m));
                     if (shortfall > 0m)
                     {
-                        await context.CoverFromDepositsAsync(companyId, shortfall, account?.CurrencyCode ?? currencyCode, account);
+                        await context.CoverFromDepositsAsync(companyId, shortfall, currencyCode, account);
                         missing -= shortfall;
                     }
                 }
