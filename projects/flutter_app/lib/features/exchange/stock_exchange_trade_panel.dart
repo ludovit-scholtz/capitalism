@@ -4,8 +4,8 @@
 // buying/selling a stock doesn't require navigating to the separate Stock
 // Trading screen (`/stock/trade/:companyId`, still linked from the row for
 // the fuller price-history/shareholders/order-book view). Trimmed from the
-// web: no settlement-account cash preview or company/person context banner
-// — those already live on the full trade screen this panel complements.
+// web: no company/person context banner — that lives on the full trade
+// screen this panel complements.
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -74,16 +74,19 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
   }
 
   int _accountRequest = 0;
+  int _appliedRequest = 0;
 
   Future<void> _loadAccounts() async {
     final request = ++_accountRequest;
     try {
       final accounts = await widget.stockService.fetchMyBankAccounts();
-      if (!mounted || request != _accountRequest) return;
+      // A list is used unless a newer one already has been.
+      if (!mounted || request < _appliedRequest) return;
+      _appliedRequest = request;
       setState(() {
         _bankAccounts = accounts;
         _accountsFailed = false;
-        _accountsLoading = false;
+        if (request == _accountRequest) _accountsLoading = false;
         // Pinned, so that a changed balance order does not move the choice to another account.
         _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
       });

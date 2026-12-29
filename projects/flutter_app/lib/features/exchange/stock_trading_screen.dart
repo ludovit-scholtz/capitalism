@@ -54,6 +54,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   bool _accountsFailed = false;
   String? _actingKey;
   int _accountRequest = 0;
+  int _appliedRequest = 0;
 
   final _quantityController = TextEditingController(text: '1');
   final _limitPriceController = TextEditingController();
@@ -87,13 +88,19 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     } catch (_) {
       // Recorded as a failed load below.
     }
-    if (mounted && request == _accountRequest) setState(() => _takeAccounts(accounts));
+    if (mounted) setState(() => _takeAccounts(request, accounts));
   }
 
-  /// Null is a failed load: the list from before stays.
-  void _takeAccounts(List<Map<String, String>>? accounts) {
-    _accountsFailed = accounts == null;
-    _accounts = accounts ?? _accounts;
+  /// Null is a failed load: the list from before stays. A list is used unless a newer one already has been.
+  void _takeAccounts(int request, List<Map<String, String>>? accounts) {
+    if (accounts == null) {
+      if (request == _accountRequest) _accountsFailed = true;
+      return;
+    }
+    if (request < _appliedRequest) return;
+    _appliedRequest = request;
+    _accountsFailed = false;
+    _accounts = accounts;
     // Pinned, so that a changed balance order does not move the choice to another account.
     _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
   }
@@ -142,7 +149,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         _openOrders = (results[3] as List<OpenOrder>).where((o) => o.stockSymbol == listing.stockSymbol).toList();
         _priceHistory = results[4] as List<StockPriceHistoryPoint>;
         _personAccount = results[5] as PersonAccountStockSummary;
-        if (request == _accountRequest) _takeAccounts(results[6] as List<Map<String, String>>?);
+        _takeAccounts(request, results[6] as List<Map<String, String>>?);
         _loading = false;
       });
     } catch (_) {
