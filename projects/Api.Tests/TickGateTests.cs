@@ -17,8 +17,8 @@ public sealed class TickGateTests
     private static readonly TimeSpan Blocked = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30);
 
-    /// <summary>Spends the whole balance of one account and then stays in the tick until the test lets it go.</summary>
-    private sealed class SpendAndWaitPhase(Guid accountId) : ITickPhase
+    /// <summary>Changes the balance of one account and then stays in the tick until the test lets it go.</summary>
+    private sealed class SetBalanceAndWaitPhase(Guid accountId, decimal balance) : ITickPhase
     {
         public TaskCompletionSource Spent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -28,7 +28,7 @@ public sealed class TickGateTests
         public async Task ProcessAsync(TickContext context)
         {
             var account = await context.Db.BankAccounts.FirstAsync(candidate => candidate.Id == accountId);
-            account.Balance = 0m;
+            account.Balance = balance;
             Spent.SetResult();
             await Release.Task;
         }
@@ -43,7 +43,7 @@ public sealed class TickGateTests
         }
 
         var response = await client.SendAsync(request);
-        response.EnsureSuccessStatusCode();
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
@@ -92,7 +92,7 @@ public sealed class TickGateTests
             (sourceId, buildingId, buildingAccountId) = (source.Id, building.Id, buildingAccount.Id);
         }
 
-        var phase = new SpendAndWaitPhase(sourceId);
+        var phase = new SetBalanceAndWaitPhase(sourceId, 0m);
         await using var tickScope = factory.Services.CreateAsyncScope();
         var tickDb = tickScope.ServiceProvider.GetRequiredService<AppDbContext>();
         var tickBefore = await tickDb.GameStates.AsNoTracking().Select(state => state.CurrentTick).SingleAsync();
@@ -100,19 +100,28 @@ public sealed class TickGateTests
         var tick = processor.ProcessTickAsync();
         await phase.Spent.Task.WaitAsync(Deadline);
 
-        var payment = ExecuteAsync(
-            client,
-            "mutation($input: FundBuildingBankAccountInput!) { fundBuildingBankAccount(input: $input) { __typename } }",
-            new { input = new { buildingId, amount = 100m } },
-            token);
-        var waited = payment != await Task.WhenAny(payment, Task.Delay(Blocked));
+        Task<JsonElement> payment;
+        bool waited;
+        try
+        {
+            payment = ExecuteAsync(
+                client,
+                "mutation($input: FundBuildingBankAccountInput!) { fundBuildingBankAccount(input: $input) { __typename } }",
+                new { input = new { buildingId, amount = 100m } },
+                token);
+            waited = payment != await Task.WhenAny(payment, Task.Delay(Blocked));
 
-        // Reading is not held up.
-        var me = await ExecuteAsync(client, "{ me { id } }", token: token).WaitAsync(Deadline);
-        Assert.Equal(playerId, me.GetProperty("data").GetProperty("me").GetProperty("id").GetGuid());
+            // Reading is not held up.
+            var me = await ExecuteAsync(client, "{ me { id } }", token: token).WaitAsync(Deadline);
+            Assert.Equal(playerId, me.GetProperty("data").GetProperty("me").GetProperty("id").GetGuid());
+        }
+        finally
+        {
+            // A parked tick would hold the gate for every later test.
+            phase.Release.SetResult();
+            await tick.WaitAsync(Deadline);
+        }
 
-        phase.Release.SetResult();
-        await tick.WaitAsync(Deadline);
         var result = await payment.WaitAsync(Deadline);
 
         Assert.True(waited, "The payment ran while the tick was still working.");
@@ -122,6 +131,72 @@ public sealed class TickGateTests
         Assert.Equal(0m, (await after.BankAccounts.SingleAsync(account => account.Id == sourceId)).Balance);
         Assert.Equal(0m, (await after.BankAccounts.SingleAsync(account => account.Id == buildingAccountId)).Balance);
         Assert.Equal(tickBefore + 1, await after.GameStates.Select(state => state.CurrentTick).SingleAsync());
+    }
+
+    [Fact]
+    public async Task ActionThatWaited_SeesWhatTheTickLeftBehind()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var registered = await ExecuteAsync(
+            client,
+            "mutation($input: RegisterInput!) { register(input: $input) { token player { id } } }",
+            new { input = new { email = $"gate-{Guid.NewGuid():N}@test.com", displayName = "Gate Tester", password = "TestPass123!" } });
+        var auth = registered.GetProperty("data").GetProperty("register");
+        var token = auth.GetProperty("token").GetString()!;
+        var playerId = auth.GetProperty("player").GetProperty("id").GetGuid();
+
+        Guid walletId;
+        var savingsId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var wallet = await db.BankAccounts.SingleAsync(account => account.PlayerId == playerId && account.CurrencyCode == "USD");
+            wallet.Balance = 0m;
+            walletId = wallet.Id;
+            db.Add(new BankAccount
+            {
+                Id = savingsId,
+                AccountNumber = Random.Shared.NextInt64(1_000_000_000_000_000L, 9_999_999_999_999_999L).ToString("D16"),
+                CurrencyCode = "USD",
+                PlayerId = playerId,
+                CreatedAtUtc = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // The tick pays 100 into the wallet; a transfer sent meanwhile must be able to use it.
+        var phase = new SetBalanceAndWaitPhase(walletId, 100m);
+        await using var tickScope = factory.Services.CreateAsyncScope();
+        var tickDb = tickScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tick = new TickProcessor(tickDb, [phase], NullLogger<TickProcessor>.Instance).ProcessTickAsync();
+        await phase.Spent.Task.WaitAsync(Deadline);
+        const string transfer = "mutation($input: TransferFundsInput!) { transferFunds(input: $input) { amount } }";
+        var input = new { input = new { fromBankAccountId = walletId, toBankAccountId = savingsId, amount = 100m } };
+        var payment = ExecuteAsync(client, transfer, input, token);
+        await Task.WhenAny(payment, Task.Delay(Blocked));
+        phase.Release.SetResult();
+        await tick.WaitAsync(Deadline);
+
+        var result = await payment.WaitAsync(Deadline);
+        Assert.False(result.TryGetProperty("errors", out var errors), errors.ToString());
+
+        // A tick that ends the game while an action waits: the action must not run.
+        Task<JsonElement> late;
+        using (await TickGate.EnterTickAsync().WaitAsync(Deadline))
+        {
+            late = ExecuteAsync(client, transfer, new { input = new { fromBankAccountId = savingsId, toBankAccountId = walletId, amount = 100m } }, token);
+            await Task.WhenAny(late, Task.Delay(Blocked));
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.GameStates.SingleAsync()).GameEnded = true;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Contains("SHARD_CONCLUDED", (await late.WaitAsync(Deadline)).GetProperty("errors").ToString());
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(100m, (await after.BankAccounts.SingleAsync(account => account.Id == savingsId)).Balance);
     }
 
     [Fact]

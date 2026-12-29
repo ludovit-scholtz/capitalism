@@ -48,10 +48,14 @@ public sealed partial class Query
 
         // Read-time self-heal for local/stale databases: mine lots must always have
         // resource, quality, and quantity, and each city must keep per-resource mine coverage.
-        await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [cityId]);
-        if (db.ChangeTracker.HasChanges())
+        // The tick writes lots too, so the repair waits for it like a player action does.
+        using (await TickGate.EnterActionAsync())
         {
-            await db.SaveChangesAsync();
+            await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [cityId]);
+            if (db.ChangeTracker.HasChanges())
+            {
+                await db.SaveChangesAsync();
+            }
         }
 
         return await db.BuildingLots

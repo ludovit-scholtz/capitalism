@@ -23,5 +23,5 @@ public static class MasterServerHttpClientRegistration
     }
 
     // An admin action checks its access on the master server while it holds off the tick, so a hung master must not be waited on for long.
-    private static void SetTimeout(HttpClient client) => client.Timeout = TimeSpan.FromSeconds(15);
+    private static void SetTimeout(HttpClient client) => client.Timeout = TimeSpan.FromSeconds(10);
 }

@@ -267,6 +267,8 @@ public class Program
                 TickGateRequestMiddleware.Create,
                 key: TickGateRequestMiddleware.Key,
                 before: HotChocolate.Execution.WellKnownRequestMiddleware.OperationExecutionMiddleware)
+            // An action waits for a running tick inside this budget, so it has to outlast a slow tick.
+            .ModifyRequestOptions(options => options.ExecutionTimeout = TimeSpan.FromMinutes(2))
             .AddQueryType<Query>()
             .AddMutationType<Mutation>()
             .AddSubscriptionType<Subscription>()

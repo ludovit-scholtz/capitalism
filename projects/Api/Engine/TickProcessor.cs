@@ -49,6 +49,12 @@ public sealed partial class TickProcessor(
     /// </summary>
     public async Task<int> ProcessTickAsync(CancellationToken ct = default)
     {
+        // Both gates are held until the tick is saved and its stock orders are matched. Player actions wait, so none can spend
+        // money the tick is spending or change a row it has loaded. Entered before reading, as a running action may end the game.
+        // The order-book lock is for readers of the book outside an action.
+        using var actionsHeld = await TickGate.EnterTickAsync(ct);
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
+
         var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync(ct);
         if (gameState is null)
         {
@@ -61,11 +67,6 @@ public sealed partial class TickProcessor(
             logger.LogInformation("Game has ended. Tick processing is frozen.");
             return Math.Max(1, gameState.TickIntervalSeconds);
         }
-
-        // Both held until the tick is saved and its stock orders are matched. Player actions wait, so none can spend money the
-        // tick is spending or change a row it has loaded. The order-book lock is for readers of the book outside an action.
-        using var actionsHeld = await TickGate.EnterTickAsync(ct);
-        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(ct);
 
         gameState.CurrentTick++;
         gameState.LastTickAtUtc = DateTime.UtcNow;
