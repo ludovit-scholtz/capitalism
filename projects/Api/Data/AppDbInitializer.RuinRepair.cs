@@ -34,6 +34,12 @@ public sealed partial class AppDbInitializer
             listing.CancelledAtUtc = DateTime.UtcNow;
         }
 
+        foreach (var building in await db.Buildings
+            .Where(building => building.DestroyedAtUtc != null && building.IsUnderConstruction).ToListAsync())
+        {
+            (building.IsUnderConstruction, building.ConstructionCompletesAtTick) = (false, null);
+        }
+
         var unitIds = await db.BuildingUnits
             .Where(unit => ruins.Contains(unit.BuildingId)).Select(unit => unit.Id).ToListAsync();
         var currentTick = await db.GameStates.AsNoTracking().OrderBy(state => state.Id).Select(state => state.CurrentTick).FirstOrDefaultAsync();

@@ -123,6 +123,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // Demolition ends contracts and orders, which their own mutations change under this lock.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
 
         var building = await db.Buildings
             .Include(b => b.Company)
