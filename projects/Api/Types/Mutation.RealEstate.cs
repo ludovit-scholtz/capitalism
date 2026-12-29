@@ -38,6 +38,12 @@ public sealed partial class Mutation
                 building is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
+        if (building.DestroyedAtUtc is not null)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Building is already destroyed.").SetCode("BUILDING_ALREADY_DESTROYED").Build());
+        }
+
         if (input.IsForSale)
         {
             // Validate asking price is positive
@@ -202,6 +208,7 @@ public sealed partial class Mutation
         (building.IsUnderConstruction, building.ConstructionCompletesAtTick) = (false, null);
         // What the building sold or arranged ends with it, as it does when it is sold.
         await RetireSellerArrangementsAsync(db, building.Id);
+        await MediaHouseRetirement.NotifyAdvertisersAsync(db, building, currentTick);
         foreach (var order in await db.ExchangeOrders.Where(o => o.ExchangeBuildingId == building.Id && o.IsActive).ToListAsync())
         {
             order.IsActive = false;

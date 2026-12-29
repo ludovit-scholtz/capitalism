@@ -248,6 +248,7 @@ public sealed class BuildingDestructionPhase : ITickPhase
             var unitIds = await context.Db.BuildingUnits
                 .Where(unit => unit.BuildingId == building.Id).Select(unit => unit.Id).ToListAsync();
             await SupplyContractRetirement.CancelOpenAsync(context.Db, unitIds, context.CurrentTick);
+            await MediaHouseRetirement.NotifyAdvertisersAsync(context.Db, building, context.CurrentTick);
 
             foreach (var order in await context.Db.ExchangeOrders
                 .Where(o => o.ExchangeBuildingId == building.Id && o.IsActive).ToListAsync())

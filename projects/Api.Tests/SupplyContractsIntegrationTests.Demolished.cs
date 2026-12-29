@@ -42,6 +42,34 @@ public sealed partial class SupplyContractsIntegrationTests
     }
 
     [Fact]
+    public async Task ADemolishedBuilding_CannotBeListedForSale()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var sellerToken = await RegisterAndGetTokenAsync(client, $"supply-relist-seller-{Guid.NewGuid():N}@example.com");
+        var buyerToken = await RegisterAndGetTokenAsync(client, $"supply-relist-buyer-{Guid.NewGuid():N}@example.com");
+        var sellerPlayerId = await GetMeIdAsync(client, sellerToken);
+        var buyerPlayerId = await GetMeIdAsync(client, buyerToken);
+        var seeded = await SeedSupplyContextAsync(factory, sellerPlayerId, buyerPlayerId, withBuyerPurchaseUnit: true, sellerInventoryQuantity: 10m);
+        Guid buildingId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var unit = await db.BuildingUnits.Include(u => u.Building).SingleAsync(u => u.Id == seeded.SellerB2BUnitId);
+            unit.Building.DestroyedAtUtc = DateTime.UtcNow;
+            buildingId = unit.BuildingId;
+            await db.SaveChangesAsync();
+        }
+
+        var result = await ExecuteGraphQlAsync(client,
+            "mutation($input: SetBuildingForSaleInput!) { setBuildingForSale(input: $input) { id } }",
+            new { input = new { buildingId, isForSale = true, askingPrice = 1_000_000m } }, sellerToken);
+
+        Assert.Contains("BUILDING_ALREADY_DESTROYED", result.GetRawText());
+    }
+
+    [Fact]
     public async Task StartupRepair_EndsOffersOfAnEarlierDemolition()
     {
         await using var factory = new ApiWebApplicationFactory();

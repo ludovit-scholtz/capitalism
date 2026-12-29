@@ -33,7 +33,7 @@ public sealed partial class Mutation
             .Include(b => b.City)
             .FirstOrDefaultAsync(b => b.Id == input.BuildingId);
 
-        if (building is null || !building.IsForSale || !building.AskingPrice.HasValue)
+        if (building is null || !building.IsForSale || !building.AskingPrice.HasValue || building.DestroyedAtUtc is not null)
         {
             throw objectAuthorization.Deny(
                 userId,
