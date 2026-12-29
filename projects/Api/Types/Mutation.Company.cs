@@ -295,52 +295,9 @@ public sealed partial class Mutation
         if (input.Type == BuildingType.MediaHouse && !string.IsNullOrWhiteSpace(input.MediaType))
             building.MediaType = input.MediaType;
 
-        // A bank needs its base capital, the same amount in the city's currency as when a bought bank is opened.
         if (input.Type == BuildingType.Bank)
         {
-            var baseCapitalFundingAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
-                db,
-                company.Id,
-                city.CurrencyCode,
-                httpContextAccessor.HttpContext!.RequestAborted);
-            var baseCapital = GetBaseCapitalRequirement(city.CurrencyCode);
-
-            if (baseCapitalFundingAccount.Balance < baseCapital)
-            {
-                throw new GraphQLException(
-                    ErrorBuilder.New()
-                        .SetMessage($"Opening a bank requires a base capital deposit of {baseCapital:N0} {city.CurrencyCode}. Your company bank accounts currently hold {baseCapitalFundingAccount.Balance:N0} {city.CurrencyCode}.")
-                        .SetCode("INSUFFICIENT_FUNDS")
-                        .Build());
-            }
-
-            // Set default interest rates
-            building.DepositInterestRatePercent = 3m;   // 3% deposit rate
-            building.LendingInterestRatePercent = 8m;   // 8% lending rate
-
-            // Create the base-capital deposit account
-            var baseDeposit = new Data.Entities.BankAccount
-            {
-                Id = Guid.NewGuid(),
-                AccountNumber = Guid.NewGuid().ToString("N")[..16],
-                CurrencyCode = city.CurrencyCode,
-                CompanyId = company.Id,
-                BankBuildingId = building.Id,
-                Balance = baseCapital,
-                DepositInterestRatePercent = 0m, // No interest on own base capital
-                IsBaseCapitalDeposit = true,
-                DepositedAtTick = currentTick,
-                CreatedAtUtc = DateTime.UtcNow,
-                TotalInterestPaid = 0m,
-                IsGovernmentAccount = false,
-            };
-
-            db.BankAccounts.Add(baseDeposit);
-
-            baseCapitalFundingAccount.Balance -= baseCapital;
-            AddBaseCapitalRows(db, baseCapitalFundingAccount.Id, baseDeposit, building.Name, currentTick);
-            building.TotalDeposits = baseCapital;
-            building.BaseCapitalDeposited = true;
+            await OpenBankWithBaseCapitalAsync(db, building, city.CurrencyCode, currentTick, httpContextAccessor.HttpContext!.RequestAborted);
         }
 
         await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [city.Id]);

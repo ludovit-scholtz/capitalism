@@ -365,3 +365,8 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - A bought bank is never closed: the buyer paid for a running bank.
 - A bank opened with no capital at all takes no new business until the owner pays it. Deposits, interest, loan repayments and central-bank debt carry on, and the owner can still change the deposit rate.
 - PLN has no scaled requirement and stays at 10,000,000, in the players' favour.
+
+## Buying a bank lot (decided 2026-12, #778)
+
+- purchaseLot of a bank also pays the base capital and opens it. If one company account cannot pay both, nothing is bought, so money never ends up in a bank that cannot open.
+- Screens compare prices with the largest single account: the server charges one account.

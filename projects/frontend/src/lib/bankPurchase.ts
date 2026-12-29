@@ -17,20 +17,9 @@ export interface FundingAccount {
   canSettleTrades?: boolean
 }
 
-/**
- * Whether a company can buy a bank lot and then open the bank. The server takes the lot from the
- * largest account and the base capital from one account afterwards, so after paying for the lot a
- * single account must still hold the whole capital. Deposits are left out: they are not meant to
- * pay, although the server can still pick one (see ROADMAP).
- */
-export function canBuyAndOpenBank(
-  accounts: FundingAccount[],
-  companyId: string,
-  currencyCode: string,
-  lotCost: number,
-  baseCapital: number,
-): boolean {
-  const [largest = 0, second = 0] = accounts
+/** The company's accounts in a currency that can pay, largest first. Deposits are left out. */
+function payingBalances(accounts: FundingAccount[], companyId: string, currencyCode: string) {
+  return accounts
     .filter(
       (a) =>
         a.ownerType === 'COMPANY' &&
@@ -40,5 +29,28 @@ export function canBuyAndOpenBank(
     )
     .map((a) => a.balance)
     .sort((a, b) => b - a)
+}
+
+/** What a purchase can spend: the server charges one account, not the sum of them. */
+export function largestAccountBalance(
+  accounts: FundingAccount[],
+  companyId: string | undefined,
+  currencyCode: string,
+): number {
+  return companyId ? (payingBalances(accounts, companyId, currencyCode)[0] ?? 0) : 0
+}
+
+/**
+ * Whether a company can buy a bank lot, which opens the bank in the same step. The server takes the
+ * lot from the largest account and then the base capital from one account.
+ */
+export function canBuyAndOpenBank(
+  accounts: FundingAccount[],
+  companyId: string,
+  currencyCode: string,
+  lotCost: number,
+  baseCapital: number,
+): boolean {
+  const [largest = 0, second = 0] = payingBalances(accounts, companyId, currencyCode)
   return largest >= lotCost && Math.max(largest - lotCost, second) >= baseCapital
 }

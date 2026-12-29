@@ -2344,7 +2344,7 @@ export default {
     placementGuidanceApartment: 'Wohnzonierung mit stabiler lokaler Nachfrage. Ein Apartmentgebäude erwirtschaftet hier stetige Mieteinnahmen.',
     placementGuidanceResearchDevelopment: 'Professioneller Bezirk mit Zugang zu Fachkräften. Ein FuE-Zentrum kann hier von der Konzentration von Wissensarbeitern profitieren.',
     placementGuidancePowerPlant: 'Energiezone abseits von Wohngebieten. Ein Kraftwerk kann hier Strom für Ihre Produktionsanlagen stadtweit bereitstellen.',
-    placementGuidanceBank: 'Finanzdistrikt ermöglicht wettbewerbsfähige Kapitaloperationen. Eine Bank profitiert hier von der Nähe zu anderen Finanzinstituten.',
+    placementGuidanceBank: 'Eine Bank wird beim Kauf eröffnet: Ein Firmenkonto muss neben Grundstücks- und Baukosten auch das Stammkapital decken (rund 10 Millionen USD in der Stadtwährung).',
     placementGuidanceExchange: 'Zentraler Handelsstandort. Eine Börse ermöglicht hier effizientes Warenrouting.',
     placementGuidanceCommercial: 'Allgemeine gewerbliche Zonierung mit gemischter Nutzung. Geeignet für vielfältige kundenorientierte Betriebe.',
     placementGuidanceMediaHouse: 'Kultur- und Medienbezirk mit hoher öffentlicher Sichtbarkeit. Ein Medienhaus maximiert hier Reichweite und Markenpräsenz.',

@@ -2342,7 +2342,7 @@ export default {
     placementGuidanceApartment: 'Residential zoning with stable local demand. An Apartment building here earns steady rental income and supports the city population index.',
     placementGuidanceResearchDevelopment: 'Located in a professional district. An R&D Centre here can leverage nearby talent and a higher concentration of knowledge workers.',
     placementGuidancePowerPlant: 'Energy-zoned away from residents. A Power Plant here can connect to the grid and supply electricity to your production facilities city-wide.',
-    placementGuidanceBank: 'Financial district location enables competitive capital operations. A Bank here benefits from proximity to other financial institutions.',
+    placementGuidanceBank: 'A bank opens as you buy it: one company account must also hold its base capital (about 10 million USD in the city currency) on top of the lot and construction price.',
     placementGuidanceExchange: 'Central trading location. An Exchange here provides efficient commodity routing due to proximity to commercial and business activity.',
     placementGuidanceCommercial: 'General commercial zoning with mixed-use potential. Good for diversified customer-facing operations.',
     placementGuidanceMediaHouse: 'Cultural and media district with high public visibility. A Media House here maximises reach and brand amplification.',

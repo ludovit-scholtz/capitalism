@@ -123,20 +123,18 @@ public sealed partial class Mutation
             building.MediaType = input.MediaType;
         }
 
-        // Pre-initialize default interest rates for bank buildings so the owner
-        // can see and edit them from the bank management page immediately.
-        if (input.BuildingType == BuildingType.Bank)
-        {
-            building.DepositInterestRatePercent ??= 3m;
-            building.LendingInterestRatePercent ??= 8m;
-        }
-
         try
         {
             var currentTick = await db.GameStates
                 .AsNoTracking()
                 .Select(state => state.CurrentTick)
                 .FirstOrDefaultDeterministicAsync();
+            // A bank is bought open: if the company cannot also pay its base capital, nothing is bought.
+            if (input.BuildingType == BuildingType.Bank)
+            {
+                await OpenBankWithBaseCapitalAsync(db, building, cityCurrencyCode, currentTick, httpContextAccessor.HttpContext.RequestAborted);
+            }
+
             await LandService.EnsureMinimumAvailableLotsAsync(db, currentTick, [lot.CityId]);
             await db.SaveChangesAsync();
         }

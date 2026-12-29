@@ -2337,7 +2337,7 @@ export default {
     placementGuidanceApartment: 'Rezidenčné zónovanie so stabilným dopytom. Bytový dom tu zarába pravidelné nájomné.',
     placementGuidanceResearchDevelopment: 'Profesionálna štvrť umožňuje prístup k talentom. Centrum VaV tu môže využiť koncentráciu odborníkov.',
     placementGuidancePowerPlant: 'Energetická zóna ďaleko od obytných oblastí. Elektráreň tu môže zásobovať celé mesto elektrinou.',
-    placementGuidanceBank: 'Finančná štvrť umožňuje konkurencieschopné kapitálové operácie. Banka tu profituje z blízkosti iných finančných inštitúcií.',
+    placementGuidanceBank: 'Banka sa otvorí hneď pri kúpe: jeden firemný účet musí okrem ceny pozemku a stavby pokryť aj základný kapitál (približne 10 miliónov USD v mene mesta).',
     placementGuidanceExchange: 'Centrálna obchodná poloha. Burza tu umožňuje efektívne smerovanie komodít.',
     placementGuidanceCommercial: 'Všeobecné komerčné zónovanie s kombinovaným využitím. Vhodné pre rôznorodé zákaznícke operácie.',
     placementGuidanceMediaHouse: 'Kultúrna a mediálna štvrť s vysokou viditeľnosťou. Mediálny dom tu maximalizuje dosah.',
