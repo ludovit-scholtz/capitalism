@@ -255,7 +255,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
           selected: _cityId == city.id,
           leading: FaIcon(_cityId == city.id ? AppIcons.radioChecked : AppIcons.radioUnchecked, size: 18),
           title: Text(city.name),
-          onTap: () => setState(() => (_cityId, _selectedLot) = (city.id, null)),
+          onTap: () => setState(() { _cityId = city.id; _selectedLot = null; }),
         ),
       const SizedBox(height: 12),
       FilledButton(
@@ -288,7 +288,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
           leading: FaIcon(_buildingType == type ? AppIcons.radioChecked : AppIcons.radioUnchecked, size: 18),
           title: Text(type),
           onTap: () => setState(() {
-            (_buildingType, _selectedLot) = (type, null);
+            _buildingType = type; _selectedLot = null;
             if (type != 'MEDIA_HOUSE') _selectedMediaType = null;
             if (type != 'POWER_PLANT') _selectedPowerPlantType = null;
           }),

@@ -2213,7 +2213,7 @@ export default {
     purchaseSuccess: 'Construction order placed! Your building site is active.',
     purchaseError: 'Failed to purchase lot',
     purchaseErrorAlreadyOwned: 'This lot was just claimed by another player. Please select a different available lot.',
-    purchaseErrorInsufficientBankFunds: 'One company account must cover the lot, the construction and the bank’s base capital.',
+    purchaseErrorInsufficientBankFunds: 'One company account must cover the lot, the construction and the base capital of the bank.',
     purchaseErrorInsufficientFunds: 'Your company does not have enough cash for this lot. Review your finances on the Dashboard.',
     purchaseErrorUnsuitable: 'This building type is not permitted on this lot. Please choose from the suitable types listed above.',
     noLotsAvailable: 'No building lots available in this city yet.',
