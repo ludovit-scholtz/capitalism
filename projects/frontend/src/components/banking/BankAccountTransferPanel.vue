@@ -47,16 +47,21 @@ const toAccount = computed(() => findAccount(toAccountId.value))
 /** Locked bank capital cannot be moved out, so it is not offered as a source. */
 const sourceAccounts = computed(() => props.accounts.filter((a) => a.canSendTransfer !== false))
 
-// After a reload an account may no longer be offered, such as capital moved down to its locked amount.
-watch(sourceAccounts, (accounts) => {
-  if (fromAccountId.value && !accounts.some((a) => a.id === fromAccountId.value)) {
-    fromAccountId.value = ''
-    toAccountId.value = ''
-  }
-})
-
 /** Destination accounts must share the source account's currency. */
 const destinationAccounts = computed(() => getTransferDestinations(props.accounts, fromAccount.value))
+
+// After a reload an account may no longer be offered, such as capital moved down to its locked amount.
+watch(
+  () => props.accounts,
+  () => {
+    if (fromAccountId.value && !sourceAccounts.value.some((a) => a.id === fromAccountId.value)) {
+      fromAccountId.value = ''
+    }
+    if (!destinationAccounts.value.some((a) => a.id === toAccountId.value)) {
+      toAccountId.value = ''
+    }
+  },
+)
 
 const validationMessage = computed<string | null>(() => {
   if (!fromAccountId.value) return t('bankTransfer.selectSource')

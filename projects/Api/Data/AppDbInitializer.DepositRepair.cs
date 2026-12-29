@@ -20,8 +20,9 @@ public sealed partial class AppDbInitializer
             .Where(row => row.Category == LedgerCategory.DepositInterestReceived && row.BankAccountId != null)
             .Join(
                 db.BankAccounts.Where(account => account.DepositedAtTick != null && account.BankBuildingId != null),
-                row => row.BankAccountId,
-                account => account.Id,
+                // Paid by this deposit's own bank: older rows were filed on any funding account, even a deposit elsewhere.
+                row => new { Account = row.BankAccountId, Bank = row.BuildingId },
+                account => new { Account = (Guid?)account.Id, Bank = account.BankBuildingId },
                 (row, account) => new { row.Amount, account.Id })
             .GroupBy(row => row.Id)
             .Select(group => new { DepositId = group.Key, Amount = group.Sum(row => row.Amount) })
@@ -40,7 +41,8 @@ public sealed partial class AppDbInitializer
             var amount = decimal.Round(interest.Amount, 2, MidpointRounding.ToZero);
             // A closed deposit of a bank that changed hands was charged to its seller, not to the owner now.
             var sellerPaid = deposit.ClosedAtUtc != null && await db.BuildingSaleOffers.AnyAsync(
-                offer => offer.BuildingId == bank.Id && offer.Status == BuildingSaleOfferStatus.Accepted);
+                offer => offer.BuildingId == bank.Id && offer.Status == BuildingSaleOfferStatus.Accepted
+                    && offer.ResolvedAtUtc > deposit.ClosedAtUtc);
             if (bank.IsGovernmentOwned || amount <= 0m || sellerPaid
                 || await db.LedgerEntries.AnyAsync(row => row.BuildingId == bank.Id && row.Description == description))
             {
@@ -49,6 +51,7 @@ public sealed partial class AppDbInitializer
 
             var cash = await CompanyBankingService.EnsurePreferredAccountAsync(db, bank.CompanyId, deposit.CurrencyCode);
             cash.Balance += amount;
+            cash.ConcurrencyToken = Guid.NewGuid();
             db.LedgerEntries.Add(new LedgerEntry
             {
                 Id = Guid.NewGuid(),

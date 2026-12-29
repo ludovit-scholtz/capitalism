@@ -99,6 +99,13 @@ public sealed class DepositLeftoverTests
         Assert.Equal(after, (await db.Buildings.SingleAsync()).TotalDeposits);
     }
 
+    [Theory]
+    [InlineData(100, 5, 100, 1, 3)] // half old money, half new
+    [InlineData(0, 5, 100, 1, 1)] // an emptied deposit starts at the current rate
+    [InlineData(1000000, 5, 1, 0, 5)] // a tiny top-up cannot wipe the rate of what is there
+    public void ToppingUpADeposit_WeighsTheRates(int held, int heldRate, int added, int bankRate, int expected)
+        => Assert.Equal(expected, Math.Round(Mutation.BlendedRate(held, heldRate, added, bankRate)!.Value, 2));
+
     [Fact]
     public void TransferRules_MatchWhatTheMutationRefuses()
     {
