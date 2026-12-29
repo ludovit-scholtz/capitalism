@@ -55,7 +55,7 @@ public sealed partial class EconomyInvariantTests
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
         var world = await SeedWorldAsync(factory, client, 971);
-        Guid banksElsewhere, hasBuilding, hasNothing, earnsInterest;
+        Guid banksElsewhere, hasBuilding, hasNothing, earnsInterest, demolished;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -65,7 +65,15 @@ public sealed partial class EconomyInvariantTests
             var (third, _) = await AddDepositorAsync(db, world, "Has nothing");
             var (fourth, earning) = await AddDepositorAsync(db, world, "Earns interest");
             earning.DepositInterestRatePercent = 100m;
-            foreach (var id in new[] { first.Id, second.Id, third.Id, fourth.Id })
+            var (fifth, _) = await AddDepositorAsync(db, world, "Demolished its building");
+            db.Buildings.Add(new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = fifth.Id, CityId = cityId, Type = BuildingType.Factory, Name = "Ruin",
+                DestroyedAtUtc = DateTime.UtcNow,
+            });
+            db.BankAccounts.Add(NewAccount(fifth.Id, world.ForeignCurrency, 0m));
+            demolished = fifth.Id;
+            foreach (var id in new[] { first.Id, second.Id, third.Id, fourth.Id, fifth.Id })
             {
                 var closed = NewAccount(id, world.CityCurrency, 0m);
                 closed.ClosedAtUtc = DateTime.UtcNow;
@@ -93,6 +101,7 @@ public sealed partial class EconomyInvariantTests
                 .ToListAsync()).Any(a => !a.IsBankDeposit);
         Assert.False(await HasOrdinaryAsync(banksElsewhere));
         Assert.True(await HasOrdinaryAsync(hasBuilding));
+        Assert.False(await HasOrdinaryAsync(demolished));
         Assert.True(await HasOrdinaryAsync(hasNothing));
         // Interest is income in the deposit's currency, so paying it opens the account again.
         Assert.True(await HasOrdinaryAsync(earnsInterest));
