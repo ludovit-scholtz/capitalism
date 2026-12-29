@@ -139,6 +139,7 @@ public sealed class PlayerAccountPurgeServiceTests
         var bank = await db.Buildings.SingleAsync(b => b.Id == bankId);
         Assert.Equal(govCompanyId, bank.CompanyId);
         Assert.True(bank.IsGovernmentOwned);
+        Assert.True(bank.BaseCapitalDeposited);
         Assert.Equal(0m, bank.DepositInterestRatePercent);
         Assert.Equal(20m, bank.LendingInterestRatePercent);
         Assert.Null(bank.PendingDepositInterestRatePercent);

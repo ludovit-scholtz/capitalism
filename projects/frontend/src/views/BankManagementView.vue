@@ -233,7 +233,7 @@ async function submitBaseDeposit() {
   baseDepositSuccess.value = false
   try {
     const result = await gqlRequest<{ initiateBaseDeposit: BankInfoSummary }>(INITIATE_BASE_DEPOSIT_MUTATION, { bankBuildingId: bankBuildingId.value })
-    bankInfo.value = result.initiateBaseDeposit
+    bankInfo.value = { ...bankInfo.value!, ...result.initiateBaseDeposit }
     baseDepositSuccess.value = true
     await loadData(true)
   } catch (err) {

@@ -236,7 +236,8 @@ public sealed partial class PlayerAccountPurgeService(AppDbContext db)
         foreach (var bank in bankBuildings)
         {
             bank.CompanyId = governmentCompanyId.Value;
-            bank.IsGovernmentOwned = true;
+            // Also open: a bank closed for missing capital would otherwise stay shut with its customers in it.
+            bank.IsGovernmentOwned = bank.BaseCapitalDeposited = true;
             // Nobody acts for the government on an offer, so the bank does not stay listed.
             bank.IsForSale = false;
             bank.AskingPrice = null;
