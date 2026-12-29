@@ -126,12 +126,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     return settlementAccountsFor(_accounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
   }
 
-  /// The chosen account while it is still on offer, else the first: what the picker shows is what is sent.
-  String? get _selectedAccountId {
-    final offered = _settlementAccounts;
-    if (offered.any((a) => a['id'] == _chosenAccountId)) return _chosenAccountId;
-    return offered.isEmpty ? null : offered.first['id'];
-  }
+  String? get _selectedAccountId => offeredAccountId(_settlementAccounts, _chosenAccountId);
 
   Future<void> _marketTrade(bool buy) async {
     final listing = _listing;
@@ -217,8 +212,9 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final theme = Theme.of(context);
     final orderBook = _orderBook!;
     final languageCode = context.watch<LocaleState>().languageCode;
-    context.watch<AccountContextState?>();
+    final companyMode = context.watch<AccountContextState?>()?.isCompanyMode ?? false;
     final settlementAccounts = _settlementAccounts;
+    final noAccount = companyMode && settlementAccounts.isEmpty;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -245,10 +241,14 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
               decoration: const InputDecoration(labelText: 'Settlement account'),
               items: [
                 for (final account in settlementAccounts)
-                  DropdownMenuItem(value: account['id'], child: Text(settlementAccountLabel(account))),
+                  DropdownMenuItem(value: account['id'], child: Text(settlementAccountLabel(account, languageCode))),
               ],
               onChanged: (value) => setState(() => _chosenAccountId = value),
             ),
+          ],
+          if (noAccount) ...[
+            const SizedBox(height: 12),
+            Text(noSettlementAccountText, style: TextStyle(color: theme.colorScheme.error)),
           ],
           const SizedBox(height: 12),
           Card(
@@ -263,9 +263,9 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Expanded(child: FilledButton(onPressed: _submitting ? null : () => _marketTrade(true), child: const Text('Buy'))),
+                      Expanded(child: FilledButton(onPressed: _submitting || noAccount ? null : () => _marketTrade(true), child: const Text('Buy'))),
                       const SizedBox(width: 8),
-                      Expanded(child: OutlinedButton(onPressed: _submitting ? null : () => _marketTrade(false), child: const Text('Sell'))),
+                      Expanded(child: OutlinedButton(onPressed: _submitting || noAccount ? null : () => _marketTrade(false), child: const Text('Sell'))),
                     ],
                   ),
                 ],
@@ -291,7 +291,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
                   const SizedBox(height: 8),
                   TextField(controller: _limitPriceController, decoration: const InputDecoration(labelText: 'Limit price'), keyboardType: const TextInputType.numberWithOptions(decimal: true)),
                   const SizedBox(height: 8),
-                  FilledButton(onPressed: _submitting ? null : _placeLimitOrder, child: const Text('Place order')),
+                  FilledButton(onPressed: _submitting || noAccount ? null : _placeLimitOrder, child: const Text('Place order')),
                 ],
               ),
             ),

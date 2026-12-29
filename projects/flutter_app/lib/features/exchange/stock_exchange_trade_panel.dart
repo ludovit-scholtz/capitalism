@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/context/account_context_state.dart';
+import '../../core/i18n/locale_state.dart';
 
 import 'stock_models.dart';
 import 'stock_service.dart';
@@ -30,7 +31,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
   bool _expanded = false;
   bool _accountsLoading = false;
   List<Map<String, String>> _bankAccounts = const [];
-  String? _selectedAccountId;
+  String? _chosenAccountId;
   final _quantityController = TextEditingController(text: '1');
   bool _submitting = false;
   String? _feedback;
@@ -47,27 +48,27 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
   Future<void> _toggleExpanded() async {
     final expanding = !_expanded;
     setState(() => _expanded = expanding);
-    if (expanding && _bankAccounts.isEmpty && !_accountsLoading) {
+    // Fetched on every opening, so that the balances shown are current.
+    if (expanding && !_accountsLoading) {
       setState(() => _accountsLoading = true);
-      try {
-        final all = await widget.stockService.fetchMyBankAccounts();
-        if (mounted) {
-          final acting = context.read<AccountContextState?>();
-          final accounts = settlementAccountsFor(all, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
-          setState(() {
-            _bankAccounts = accounts;
-            _selectedAccountId = accounts.isEmpty ? null : accounts.first['id'];
-          });
-        }
-      } catch (_) {
-        // Non-fatal — the trade mutation still works without a
-        // pre-selected settlement account (the backend falls back to a
-        // sensible default), matching web's tolerant behavior when the
-        // accounts fetch is slow/unavailable.
-      } finally {
-        if (mounted) setState(() => _accountsLoading = false);
-      }
+      await _loadAccounts();
+      if (mounted) setState(() => _accountsLoading = false);
     }
+  }
+
+  Future<void> _loadAccounts() async {
+    try {
+      final accounts = await widget.stockService.fetchMyBankAccounts();
+      if (mounted) setState(() => _bankAccounts = accounts);
+    } catch (_) {
+      // A person can still trade: the server settles from their own wallet. A company cannot, see build.
+    }
+  }
+
+  /// The accounts of whoever is acting now.
+  List<Map<String, String>> get _settlementAccounts {
+    final acting = context.read<AccountContextState?>();
+    return settlementAccountsFor(_bankAccounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
   }
 
   Future<void> _trade({required bool isBuy}) async {
@@ -76,18 +77,19 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
       _submitting = true;
       _feedback = null;
     });
+    final accountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
     try {
       if (isBuy) {
         await widget.stockService.buyShares(
           companyId: widget.listing.companyId,
           shareCount: _quantity,
-          bankAccountId: _selectedAccountId,
+          bankAccountId: accountId,
         );
       } else {
         await widget.stockService.sellShares(
           companyId: widget.listing.companyId,
           shareCount: _quantity,
-          bankAccountId: _selectedAccountId,
+          bankAccountId: accountId,
         );
       }
       if (mounted) {
@@ -97,6 +99,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
               : 'Sold ${_quantity.toStringAsFixed(0)} shares of ${widget.listing.stockSymbol}.';
           _feedbackIsError = false;
         });
+        await _loadAccounts();
       }
     } catch (error) {
       if (mounted) {
@@ -116,6 +119,11 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
     final listing = widget.listing;
     final estimatedBuyCost = _quantity * listing.askPrice;
     final estimatedSellProceeds = _quantity * listing.bidPrice;
+    final companyMode = context.watch<AccountContextState?>()?.isCompanyMode ?? false;
+    final languageCode = context.watch<LocaleState?>()?.languageCode ?? 'en';
+    final accounts = _settlementAccounts;
+    final selectedId = offeredAccountId(accounts, _chosenAccountId);
+    final noAccount = companyMode && accounts.isEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,16 +155,18 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
                 const SizedBox(height: 8),
                 if (_accountsLoading)
                   const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: LinearProgressIndicator())
-                else if (_bankAccounts.isNotEmpty)
+                else if (noAccount)
+                  Text(noSettlementAccountText, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))
+                else if (accounts.isNotEmpty)
                   DropdownButtonFormField<String>(
-                    key: ValueKey('trade-account-${listing.companyId}'),
-                    initialValue: _selectedAccountId,
+                    key: ValueKey('trade-account-${listing.companyId}-$selectedId'),
+                    initialValue: selectedId,
                     decoration: const InputDecoration(labelText: 'Settlement account'),
                     items: [
-                      for (final account in _bankAccounts)
-                        DropdownMenuItem(value: account['id'], child: Text(settlementAccountLabel(account))),
+                      for (final account in accounts)
+                        DropdownMenuItem(value: account['id'], child: Text(settlementAccountLabel(account, languageCode))),
                     ],
-                    onChanged: (value) => setState(() => _selectedAccountId = value),
+                    onChanged: (value) => setState(() => _chosenAccountId = value),
                   ),
                 const SizedBox(height: 8),
                 TextField(
@@ -172,7 +182,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
                     Expanded(
                       child: FilledButton(
                         key: ValueKey('trade-buy-${listing.companyId}'),
-                        onPressed: _submitting ? null : () => _trade(isBuy: true),
+                        onPressed: _submitting || _accountsLoading || noAccount ? null : () => _trade(isBuy: true),
                         child: Text('Buy at ${listing.askPrice.toStringAsFixed(2)}'),
                       ),
                     ),
@@ -180,7 +190,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
                     Expanded(
                       child: OutlinedButton(
                         key: ValueKey('trade-sell-${listing.companyId}'),
-                        onPressed: _submitting ? null : () => _trade(isBuy: false),
+                        onPressed: _submitting || _accountsLoading || noAccount ? null : () => _trade(isBuy: false),
                         child: Text('Sell at ${listing.bidPrice.toStringAsFixed(2)}'),
                       ),
                     ),
