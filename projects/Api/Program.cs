@@ -263,6 +263,14 @@ public class Program
                 options.MaxPageSize = graphQlMaxPageSize;
             })
             .AddAuthorization()
+            .UseRequest(
+                TickGateRequestMiddleware.Create,
+                key: TickGateRequestMiddleware.Key,
+                before: HotChocolate.Execution.WellKnownRequestMiddleware.OperationExecutionMiddleware)
+            // An action waits for a running tick inside this budget, so it has to outlast a slow tick.
+            .ModifyRequestOptions(options => options.ExecutionTimeout = TimeSpan.FromSeconds(60))
+            // Actions waiting for a tick each hold an execution slot; the default of 64 would leave reads queued behind them.
+            .ModifyServerOptions(options => options.MaxConcurrentExecutions = WaitingActions.Total + TickGateRequestMiddleware.MaxRunning + 32)
             .AddQueryType<Query>()
             .AddMutationType<Mutation>()
             .AddSubscriptionType<Subscription>()

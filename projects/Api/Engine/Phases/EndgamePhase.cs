@@ -193,13 +193,13 @@ public sealed class EndgamePhase(
                 context.GameState.GameStartedAtUtc,
                 eurRates);
 
-            await masterGameAdministrationService.UpsertGameNewsEntryAsync(
+            masterGameAdministrationService.UpsertGameNewsEntryAsync(
                 requesterEmail: GameConstants.SystemRequesterEmail,
                 entryId: null,
                 entryType: "CHANGELOG",
                 status: "PUBLISHED",
                 localizations: localizations,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: CancellationToken.None).InBackground(logger, "endgame final newsletter");
         }
         catch (Exception ex)
         {
