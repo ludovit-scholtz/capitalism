@@ -34,6 +34,10 @@ public sealed partial class EconomyInvariantTests
             shopLotId = await FreeLotAsync(db, cityId, BuildingType.SalesShop);
         }
 
+        // Registered before the snapshot: registration itself fills a wallet.
+        var other = await RunAsync(client, null!,
+            "mutation($input: RegisterInput!) { register(input: $input) { token } }",
+            new { input = new { email = $"granted-{Guid.NewGuid():N}@example.com", displayName = "Granted", password = "TestPass123!" } });
         var baseline = await SnapshotAsync(factory);
         await RunAsync(client, token,
             "mutation($input: StartOnboardingCompanyInput!) { startOnboardingCompany(input: $input) { company { id } } }",
@@ -42,12 +46,12 @@ public sealed partial class EconomyInvariantTests
             "mutation($input: FinishOnboardingInput!) { finishOnboarding(input: $input) { company { id } } }",
             new { input = new { productTypeId = productId, shopLotId } });
         await TickAsync(factory);
-        await RunAsync(client, token,
+        await RunAsync(client, other.GetProperty("register").GetProperty("token").GetString()!,
             "mutation($input: CreateCompanyInput!) { createCompany(input: $input) { id } }",
             new { input = new { name = "Second Co" } });
         await TickAsync(factory);
 
-        // The founder's own money goes into the first company; the second one is granted, with a statement row.
+        // The founder's own money goes into the first company; another player's first one is granted, with a statement row.
         var contribution = new Dictionary<(Guid, string), decimal>
         {
             [(playerId, PersonalBankAccountService.SettlementCurrencyCode)] = -200_000m, // the starter founder contribution

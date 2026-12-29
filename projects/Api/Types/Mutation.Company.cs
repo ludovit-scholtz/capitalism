@@ -25,6 +25,20 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        using var founding = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
+        var player = await db.Players.FirstOrDefaultAsync(candidate => candidate.Id == userId)
+            ?? throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Player not found.").SetCode("PLAYER_NOT_FOUND").Build());
+
+        // Further companies are founded through createAdditionalCompany, which has its own conditions and price.
+        if (await db.Companies.AnyAsync(candidate => candidate.PlayerId == userId))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("You already have a company. Found another one from the dashboard once you meet its requirements.")
+                    .SetCode("COMPANY_ALREADY_EXISTS")
+                    .Build());
+        }
         var currentTick = await db.GameStates
             .AsNoTracking()
             .Select(state => state.CurrentTick)
@@ -42,12 +56,13 @@ public sealed partial class Mutation
         };
 
         db.Companies.Add(company);
+        var capital = await CompanyStartingCapitalAsync(db, player, httpContextAccessor.HttpContext!.RequestAborted);
         var fundingAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
             db,
             company.Id,
             "EUR",
             httpContextAccessor.HttpContext!.RequestAborted);
-        fundingAccount.Balance += 1_000_000m;
+        fundingAccount.Balance += capital;
         db.LedgerEntries.Add(new LedgerEntry
         {
             Id = Guid.NewGuid(),
@@ -55,7 +70,7 @@ public sealed partial class Mutation
             BankAccountId = fundingAccount.Id,
             Category = LedgerCategory.FounderContribution,
             Description = "Initial founder company funding",
-            Amount = 1_000_000m,
+            Amount = capital,
             RecordedAtTick = currentTick,
             RecordedAtUtc = DateTime.UtcNow,
         });
@@ -67,12 +82,10 @@ public sealed partial class Mutation
             ShareCount = company.TotalSharesIssued,
         });
 
-        var player = await db.Players.FirstOrDefaultAsync(candidate => candidate.Id == userId);
-        if (player is not null)
-        {
-            player.ActiveAccountType = AccountContextType.Company;
-            player.ActiveCompanyId = company.Id;
-        }
+        // The grant is given once: a player who later has no company pays for the next one.
+        player.OnboardingCompletedAtUtc ??= DateTime.UtcNow;
+        player.ActiveAccountType = AccountContextType.Company;
+        player.ActiveCompanyId = company.Id;
 
         await db.SaveChangesAsync();
 

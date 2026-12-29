@@ -51,7 +51,7 @@ public sealed class BankLotPurchaseTests
         // The second mutation saves: a refused purchase must not be saved along with it.
         var result = await TestHelpers.ExecuteGraphQlAsync(
             client,
-            "mutation($input: PurchaseLotInput!) { purchaseLot(input: $input) { building { id } } createCompany(input: { name: \"Later Co\" }) { id } }",
+            "mutation($input: PurchaseLotInput!) { purchaseLot(input: $input) { building { id } } updateCompanySettings(input: { companyId: \"" + companyId + "\", name: \"Later Co\", citySalarySettings: [] }) { id } }",
             new { input = new { companyId, lotId, buildingType = "BANK", buildingName = "Bought Bank" } },
             token);
 

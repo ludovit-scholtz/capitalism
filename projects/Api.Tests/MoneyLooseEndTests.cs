@@ -66,6 +66,50 @@ public sealed class MoneyLooseEndTests
     }
 
     [Fact]
+    public async Task CreateCompany_GrantsMoneyOnce_AndRefusesAFurtherCompany()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var registered = await TestHelpers.ExecuteGraphQlAsync(
+            client, "mutation($i: RegisterInput!) { register(input: $i) { token player { id } } }",
+            new { i = new { email = $"grant-{Guid.NewGuid():N}@test.com", displayName = "Grantee", password = "TestPass123!" } });
+        var session = registered.GetProperty("data").GetProperty("register");
+        var token = session.GetProperty("token").GetString()!;
+        var playerId = session.GetProperty("player").GetProperty("id").GetGuid();
+        const string create = "mutation { createCompany(input: { name: \"Granted Co\" }) { id } }";
+
+        var race = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => TestHelpers.ExecuteGraphQlAsync(client, create, null, token)));
+        Assert.Single(race, result => !result.TryGetProperty("errors", out _));
+        Assert.Contains("COMPANY_ALREADY_EXISTS", (await TestHelpers.ExecuteGraphQlAsync(client, create, null, token)).GetRawText());
+
+        // With every company gone, the next one is paid for from the wallet.
+        async Task<decimal> LoseCompaniesAsync(decimal wallet)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Companies.RemoveRange(await db.Companies.Where(c => c.PlayerId == playerId).ToListAsync());
+            var account = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, playerId, "USD");
+            var before = account.Balance;
+            account.Balance = wallet;
+            await db.SaveChangesAsync();
+            return before;
+        }
+
+        await LoseCompaniesAsync(0m);
+        Assert.Contains("INSUFFICIENT_PERSONAL_FUNDS", (await TestHelpers.ExecuteGraphQlAsync(client, create, null, token)).GetRawText());
+        await LoseCompaniesAsync(250_000m);
+        var again = await TestHelpers.ExecuteGraphQlAsync(client, create, null, token);
+        Assert.False(again.TryGetProperty("errors", out var errors), errors.ToString());
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var companyId = again.GetProperty("data").GetProperty("createCompany").GetProperty("id").GetGuid();
+        Assert.Equal(50_000m, await after.BankAccounts.Where(a => a.PlayerId == playerId).SumAsync(a => a.Balance));
+        var funded = await after.BankAccounts.Where(a => a.CompanyId == companyId).SumAsync(a => a.Balance);
+        Assert.InRange(funded, 1m, 400_000m);
+    }
+
+    [Fact]
     public async Task SimultaneousFoundingRequests_FoundOneCompany()
     {
         await using var factory = new ApiWebApplicationFactory();
