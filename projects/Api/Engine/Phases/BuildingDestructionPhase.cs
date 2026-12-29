@@ -260,13 +260,6 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 order.IsActive = false;
             }
             building.ConcurrencyToken = Guid.NewGuid();
-            if (building.Type == BuildingType.Bank)
-            {
-                foreach (var account in await CustomerDeposits.ReturnAllAsync(context.Db, building, context.CurrentTick))
-                {
-                    context.BankAccountsById.TryAdd(account.Id, account);
-                }
-            }
 
             // Clear the collateral reference on the loan so we don't reprocess.
             loan.RemainingPrincipal = Math.Max(0m, debtOutstandingLoanCurrency - debtPayoutInLoanCurrency);
@@ -309,6 +302,15 @@ public sealed class BuildingDestructionPhase : ITickPhase
                     borrowerCompany.Id,
                     building.Id,
                     loanId: loan.Id);
+            }
+
+            // Last, so that a failed payout cannot leave the loan and the record of the foreclosure unwritten.
+            if (building.Type == BuildingType.Bank)
+            {
+                foreach (var account in await CustomerDeposits.ReturnAllAsync(context.Db, building, context.CurrentTick))
+                {
+                    context.BankAccountsById.TryAdd(account.Id, account);
+                }
             }
         }
     }

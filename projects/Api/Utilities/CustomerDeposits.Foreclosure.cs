@@ -35,23 +35,31 @@ public static partial class CustomerDeposits
                 continue;
             }
 
+            // An older order settling on the deposit moves to the same account, so that nothing it returns is left behind.
+            var orders = await db.LimitOrders.Where(order => order.SettlementBankAccountId == deposit.Id).ToListAsync(cancellationToken);
+            if (amount <= 0m && orders.Count == 0)
+            {
+                Close(deposit, tick);
+                continue;
+            }
+
             var target = deposit.CompanyId is Guid depositor
                 ? await OrdinaryAccountAsync(db, depositor, deposit.CurrencyCode, cancellationToken)
                 : await PersonalBankAccountService.EnsureTrackedAccountAsync(db, playerId.Value, deposit.CurrencyCode, cancellationToken);
+            if (amount > 0m)
+            {
+                await PayFromBankAsync(db, bank, deposit, amount, tick, owner?.Name ?? "a depositor", cancellationToken);
+            }
 
-            // An older order settling on the deposit moves to the same account, so that nothing it returns is left behind.
-            var orders = await db.LimitOrders.Where(order => order.SettlementBankAccountId == deposit.Id).ToListAsync(cancellationToken);
+            // Closed only once the money is on its way: a failed payout leaves it open for the startup repair.
             orders.ForEach(order => order.SettlementBankAccountId = target.Id);
-            deposit.ClosedAtTick = tick;
-            deposit.ClosedAtUtc = DateTime.UtcNow;
-            deposit.ConcurrencyToken = Guid.NewGuid();
+            deposit.Balance = 0m;
+            Close(deposit, tick);
             if (amount <= 0m)
             {
                 continue;
             }
 
-            await PayFromBankAsync(db, bank, deposit, amount, tick, owner?.Name ?? "a depositor", cancellationToken);
-            deposit.Balance = 0m;
             paidInto.Add(target);
 
             target.Balance += amount;
@@ -75,6 +83,14 @@ public static partial class CustomerDeposits
         }
 
         return paidInto;
+    }
+
+    private static void Close(BankAccount deposit, long tick)
+    {
+        deposit.AlertMinBalanceThreshold = null;
+        deposit.ClosedAtTick = tick;
+        deposit.ClosedAtUtc = DateTime.UtcNow;
+        deposit.ConcurrencyToken = Guid.NewGuid();
     }
 
     private static async Task<BankAccount> OrdinaryAccountAsync(
