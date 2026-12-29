@@ -10,7 +10,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/context/account_context_state.dart';
+import '../../core/graphql/graphql_service.dart';
 import '../../core/i18n/locale_state.dart';
 import '../../l10n/generated/app_localizations.dart';
 
@@ -141,6 +143,10 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
           _feedback = tradeErrorText(context, error, 'Could not complete this trade.');
           _feedbackIsError = true;
         });
+        // Who is acting and what the accounts hold may both have changed.
+        final auth = context.read<AuthState?>();
+        if (auth != null) await refreshActingContext(context.read<AccountContextState?>(), GraphQlService(auth));
+        if (mounted) await _loadAccounts();
       }
     } finally {
       if (mounted) setState(() => _submitting = false);

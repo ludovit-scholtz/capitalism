@@ -1,3 +1,4 @@
+import '../../core/context/account_context_service.dart';
 import '../../core/context/account_context_state.dart';
 import '../../core/graphql/graphql_service.dart';
 import '../../core/utils/app_number_format.dart';
@@ -154,7 +155,7 @@ class StockService {
             'ownerType': (e['ownerType'] as String?) ?? '',
             'companyId': (e['companyId'] as String?) ?? '',
             // What can be spent: the tax reserve is held back.
-            'balance': (((e['spendableBalance'] ?? e['balance']) as num?) ?? 0).toStringAsFixed(2),
+            'balance': (((((e['spendableBalance'] ?? e['balance']) as num?) ?? 0) * 100).floor() / 100).toStringAsFixed(2),
           },
         )
         .toList();
@@ -285,6 +286,11 @@ class StockService {
       },
     );
   }
+}
+
+/// Asks the server again who is acting, for when the app's idea of it may be out of date.
+Future<void> refreshActingContext(AccountContextState? acting, GraphQlService graphQlService) async {
+  await acting?.refresh(AccountContextService(graphQlService));
 }
 
 /// Trades settle in USD from an account of whoever is trading: the company [companyId], or the person when null.

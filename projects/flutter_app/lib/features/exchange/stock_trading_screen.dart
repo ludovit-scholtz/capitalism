@@ -39,6 +39,7 @@ class StockTradingScreen extends StatefulWidget {
 
 class _StockTradingScreenState extends State<StockTradingScreen> {
   late final StockService _service;
+  late final GraphQlService _graphQlService;
 
   bool _loading = true;
   String? _error;
@@ -65,8 +66,8 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   void initState() {
     super.initState();
     final auth = context.read<AuthState>();
-    final graphQlService = widget._injectedGraphQlService ?? GraphQlService(auth);
-    _service = widget._injectedStockService ?? StockService(graphQlService);
+    _graphQlService = widget._injectedGraphQlService ?? GraphQlService(auth);
+    _service = widget._injectedStockService ?? StockService(_graphQlService);
     _load();
   }
 
@@ -166,6 +167,14 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
 
   String? get _selectedAccountId => offeredAccountId(_settlementAccounts, _chosenAccountId);
 
+  Future<void> _refreshActing() => refreshActingContext(context.read<AccountContextState?>(), _graphQlService);
+
+  /// After a refused trade: who is acting and what the accounts hold may both have changed.
+  Future<void> _catchUp() async {
+    await _refreshActing();
+    if (mounted) await _reloadAccounts();
+  }
+
   Future<void> _marketTrade(bool buy) async {
     final listing = _listing;
     if (listing == null) return;
@@ -184,6 +193,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
       if (mounted) {
         final message = tradeErrorText(context, error, 'Trade failed. Please try again.');
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        await _catchUp();
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -211,6 +221,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
       if (mounted) {
         final message = tradeErrorText(context, error, 'Could not place the order.');
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        await _catchUp();
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -258,7 +269,10 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final noAccount = settlementAccounts.isEmpty;
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () async {
+        await _refreshActing();
+        if (mounted) await _load();
+      },
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
