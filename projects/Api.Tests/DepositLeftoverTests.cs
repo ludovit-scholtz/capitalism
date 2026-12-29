@@ -84,6 +84,21 @@ public sealed class DepositLeftoverTests
         Assert.Equal(10_000_500m, (await db.Buildings.SingleAsync()).TotalDeposits);
     }
 
+    [Theory]
+    [InlineData(6_000_000, 10_000_500, 10_000_500)] // capital spent on withdrawals stays counted
+    [InlineData(6_000_000, 500, 6_000_500)] // never counted: at least what is held
+    public async Task DepositTotals_KeepAPlausibleCapitalShare(int capital, int before, int after)
+    {
+        await using var db = CreateDb();
+        var (company, bank) = AddBank(db, before);
+        db.AddRange(Account(company.Id, capital, bank.Id, isCapital: true), Account(Guid.NewGuid(), 500m, bank.Id));
+        await db.SaveChangesAsync();
+
+        await AppDbInitializer.RecountBankDepositTotalsAsync(db);
+
+        Assert.Equal(after, (await db.Buildings.SingleAsync()).TotalDeposits);
+    }
+
     [Fact]
     public void TransferRules_MatchWhatTheMutationRefuses()
     {

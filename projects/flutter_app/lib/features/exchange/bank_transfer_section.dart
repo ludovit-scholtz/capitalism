@@ -53,7 +53,11 @@ class _BankTransferSectionState extends State<BankTransferSection> {
       if (!mounted) return;
       setState(() {
         _accounts = accounts;
-        _fromAccountId ??= accounts.where((a) => a.canSend).firstOrNull?.id;
+        // The account picked before may no longer be offered.
+        if (!accounts.any((a) => a.id == _fromAccountId && a.canSend)) {
+          _fromAccountId = accounts.where((a) => a.canSend).firstOrNull?.id;
+          _toAccountId = null;
+        }
         _toAccountId ??= _destinationsFor(_fromAccountId).firstOrNull?.id;
         _loading = false;
       });

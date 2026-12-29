@@ -373,6 +373,6 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 ## Deposit interest and totals (decided 2026-12, #780)
 
-- Per-tick deposit and central-bank interest is paid in whole cents so that the running total is exact (BankInterestPhase.CentsForTick).
+- Per-tick deposit and central-bank interest is paid in whole cents so that the running total is exact while balance and rate stay the same (BankInterestPhase.CentsForTick).
 - A rate change applies to every open deposit, empty ones too, and money added to a deposit earns the current rate.
-- On startup bank deposit totals are recounted from open accounts, and interest that was both paid from a bank and added to a deposit is returned to the bank; the depositor keeps it.
+- On startup bank deposit totals are recounted from open accounts, and interest that was both paid from a bank and added to a deposit is returned to the bank; the depositor keeps it. Charges from before #717 were filed elsewhere and are not traced.

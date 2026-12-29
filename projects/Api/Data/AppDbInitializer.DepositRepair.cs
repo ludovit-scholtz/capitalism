@@ -38,7 +38,10 @@ public sealed partial class AppDbInitializer
             var bank = deposit.BankBuilding!;
             var description = $"{DoubleInterestRefund} ({deposit.AccountNumber})";
             var amount = decimal.Round(interest.Amount, 2, MidpointRounding.ToZero);
-            if (bank.IsGovernmentOwned || amount <= 0m
+            // A closed deposit of a bank that changed hands was charged to its seller, not to the owner now.
+            var sellerPaid = deposit.ClosedAtUtc != null && await db.BuildingSaleOffers.AnyAsync(
+                offer => offer.BuildingId == bank.Id && offer.Status == BuildingSaleOfferStatus.Accepted);
+            if (bank.IsGovernmentOwned || amount <= 0m || sellerPaid
                 || await db.LedgerEntries.AnyAsync(row => row.BuildingId == bank.Id && row.Description == description))
             {
                 continue;
@@ -63,25 +66,32 @@ public sealed partial class AppDbInitializer
     }
 
     /// <summary>
-    /// Sets every bank's deposit total to what its open accounts hold for it: customers' money, and base capital up to the
-    /// city's requirement. Totals written before the double-counting fixes drifted from that.
+    /// Sets every bank's deposit total to its customers' open accounts plus its capital. Totals written before the
+    /// double-counting fixes drifted from that. The capital share already counted is kept while it is plausible: at least
+    /// what the capital account still holds and at most the city's requirement, because a bank may have paid withdrawals
+    /// out of its capital without that leaving the total.
     /// </summary>
     internal static async Task RecountBankDepositTotalsAsync(AppDbContext db)
     {
         var banks = await db.Buildings.Where(building => building.Type == BuildingType.Bank).ToListAsync();
         var accounts = await db.BankAccounts.AsNoTracking()
-            .Where(account => account.BankBuildingId != null && account.ClosedAtUtc == null
-                && (account.DepositedAtTick != null || account.IsBaseCapitalDeposit))
-            .Select(account => new { BankId = account.BankBuildingId!.Value, account.Balance, account.IsBaseCapitalDeposit, account.CurrencyCode })
+            .Where(account => account.BankBuildingId != null
+                && (account.IsBaseCapitalDeposit || (account.DepositedAtTick != null && account.ClosedAtUtc == null)))
             .ToListAsync();
-        var totals = accounts.GroupBy(account => account.BankId).ToDictionary(
-            group => group.Key,
-            group => group.Sum(account => account.IsBaseCapitalDeposit
-                ? Math.Min(account.Balance, Mutation.GetBaseCapitalRequirement(account.CurrencyCode))
-                : account.Balance));
+        var byBank = accounts.ToLookup(account => account.BankBuildingId!.Value);
         foreach (var bank in banks)
         {
-            bank.TotalDeposits = totals.GetValueOrDefault(bank.Id);
+            var customers = byBank[bank.Id].Where(account => !account.IsBaseCapitalDeposit).Sum(account => account.Balance);
+            var capital = byBank[bank.Id].FirstOrDefault(account => account.IsBaseCapitalDeposit);
+            var share = 0m;
+            if (capital is not null)
+            {
+                var required = Mutation.GetBaseCapitalRequirement(capital.CurrencyCode);
+                var held = capital.ClosedAtUtc is null ? Math.Clamp(capital.Balance, 0m, required) : 0m;
+                share = Math.Clamp(bank.TotalDeposits - customers, held, required);
+            }
+
+            bank.TotalDeposits = customers + share;
         }
 
         await db.SaveChangesAsync();
