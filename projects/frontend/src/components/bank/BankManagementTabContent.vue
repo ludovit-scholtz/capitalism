@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatCurrency, formatPercent } from '@/lib/loanHelpers'
 import BankLiquidityPanel from '@/components/bank/BankLiquidityPanel.vue'
@@ -39,6 +40,15 @@ const emit = defineEmits<{
   (e: 'submit-base-deposit'): void
   (e: 'save-deposit-rate', newRate: number): void
 }>()
+
+// A bank closed for new business still has customers, loans or debt its owner must see.
+const operating = computed(
+  () =>
+    props.bankInfo.baseCapitalDeposited ||
+    !!props.bankInfo.hasCustomerDeposits ||
+    props.bankInfo.centralBankDebt > 0 ||
+    props.issuedLoans.length > 0,
+)
 
 function fmt(amount: number) {
   return formatCurrency(amount, props.cityCurrency)
@@ -165,11 +175,11 @@ function updateLendingRate(value: number) {
   </div>
 
   <!-- Liquidity Health Panel -->
-  <BankLiquidityPanel v-if="bankInfo.baseCapitalDeposited && bankInfo.liquidityStatus" :bank-info="bankInfo" :currency-code="cityCurrency" />
+  <BankLiquidityPanel v-if="operating && bankInfo.liquidityStatus" :bank-info="bankInfo" :currency-code="cityCurrency" />
 
   <!-- Dynamic Deposit Rate Panel (owner only, bank activated) -->
   <BankDepositRatePanel
-    v-if="bankInfo.baseCapitalDeposited"
+    v-if="bankInfo.baseCapitalDeposited || bankInfo.hasCustomerDeposits"
     :current-rate-percent="bankInfo.depositInterestRatePercent"
     :pending-rate-percent="bankInfo.pendingDepositInterestRatePercent ?? null"
     :pending-rate-effective-tick="bankInfo.pendingDepositRateEffectiveTick ?? null"
@@ -183,14 +193,14 @@ function updateLendingRate(value: number) {
   />
 
   <BankManagementTablesPanel
-    v-if="bankInfo.baseCapitalDeposited"
+    v-if="operating"
     :bank-deposits="bankDeposits"
     :issued-loans="issuedLoans"
     :total-issued-capacity="totalIssuedCapacity"
     :expected-monthly-income="expectedMonthlyIncome"
     :overdue-loans="overdueLoans"
     :city-currency="cityCurrency"
-    :base-capital-deposited="bankInfo.baseCapitalDeposited"
+    :operating="operating"
   />
 </template>
 

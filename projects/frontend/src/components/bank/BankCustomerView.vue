@@ -302,7 +302,7 @@ function navigateToForexTransfer() {
           </span>
         </div>
         <div v-if="hasCustomerAccount && myAccountBalance > 0" class="account-actions flex flex-wrap gap-3">
-          <button class="btn btn-secondary btn-sm" @click="navigateToForexTransfer">
+          <button v-if="bankInfo?.baseCapitalDeposited" class="btn btn-secondary btn-sm" @click="navigateToForexTransfer">
             {{ t('bank.addFundsViaForex') }}
           </button>
           <button class="btn btn-outline btn-sm" @click="showWithdrawForm = !showWithdrawForm">
@@ -377,7 +377,7 @@ function navigateToForexTransfer() {
       <div v-if="customerDepositSuccess" class="success-message">{{ t('bank.depositCreated') }}</div>
 
       <!-- First deposit (no account yet) -->
-      <div v-if="!hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
+      <div v-if="bankInfo?.baseCapitalDeposited && !hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
         <p class="account-empty-hint text-sm text-muted sm:text-base">
           {{ t('bank.openAccountHint', { rate: formatPercent(bankInfo?.depositInterestRatePercent ?? 0) }) }}
         </p>

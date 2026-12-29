@@ -13,7 +13,7 @@ const props = defineProps<{
   expectedMonthlyIncome: number
   overdueLoans: LoanSummary[]
   cityCurrency: string
-  baseCapitalDeposited: boolean
+  operating: boolean
 }>()
 
 function fmt(amount: number) {
@@ -23,7 +23,7 @@ function fmt(amount: number) {
 
 <template>
   <!-- Depositors section -->
-  <section v-if="baseCapitalDeposited" class="depositors-section">
+  <section v-if="operating" class="depositors-section">
     <h2 class="section-title">{{ t('bank.bankDepositors') }}</h2>
     <UiStateEmpty v-if="bankDeposits.length === 0">
       {{ t('bank.noBankDepositors') }}
@@ -56,7 +56,7 @@ function fmt(amount: number) {
   </section>
 
   <!-- Overview stats -->
-  <div v-if="baseCapitalDeposited" class="stats-row">
+  <div v-if="operating" class="stats-row">
     <div class="stat-card">
       <span class="stat-label">Active Loans</span>
       <span class="stat-value">{{ issuedLoans.filter((l) => l.status === 'ACTIVE').length }}</span>
@@ -76,7 +76,7 @@ function fmt(amount: number) {
   </div>
 
   <!-- Issued Loans -->
-  <section v-if="baseCapitalDeposited" class="loans-section">
+  <section v-if="operating" class="loans-section">
     <h2 class="section-title">{{ t('bank.issuedLoans') }}</h2>
     <UiStateEmpty v-if="issuedLoans.length === 0">
       {{ t('bank.noIssuedLoans') }}
