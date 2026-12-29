@@ -171,6 +171,18 @@ public static class CompanyBankingService
             .SumAsync(account => account.Balance, cancellationToken);
     }
 
+    /// <summary>
+    /// The balance of the account a building without an assigned one pays from, as the tick picks it: the company's
+    /// preferred account in the city's currency, else its preferred account of any.
+    /// </summary>
+    public static async Task<decimal> GetFundingBalanceAsync(AppDbContext db, Guid companyId, string? currencyCode)
+    {
+        var accounts = await db.BankAccounts.AsNoTracking().Where(account => account.CompanyId == companyId).ToListAsync();
+        var funding = (string.IsNullOrWhiteSpace(currencyCode) ? null : FindPreferredAccount(accounts, currencyCode))
+            ?? FindAnyPreferredAccount(accounts);
+        return funding?.Balance ?? 0m;
+    }
+
     public static async Task<BankAccount?> FindPreferredAccountAsync(
         AppDbContext db,
         Guid companyId,

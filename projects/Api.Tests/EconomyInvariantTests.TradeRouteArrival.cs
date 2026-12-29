@@ -72,6 +72,18 @@ public sealed partial class EconomyInvariantTests
                 })).GetProperty("createTradeRoute");
 
         Assert.Equal("DESTINATION_UPGRADING", (await ShipAsync()).GetProperty("errorCode").GetString());
+
+        // Put off for lack of funds, it is retried next tick and may still be running when the goods arrive.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var planned = await db.BuildingConfigurationPlanUnits.SingleAsync(u => u.BuildingConfigurationPlanId == planId);
+            var now = (await db.GameStates.SingleAsync()).CurrentTick;
+            (planned.StartedAtTick, planned.TicksRequired, planned.AppliesAtTick) = (now - 10, 5, now + 1);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal("DESTINATION_UPGRADING", (await ShipAsync()).GetProperty("errorCode").GetString());
         var calm = await QuoteAsync();
 
         await using (var scope = factory.Services.CreateAsyncScope())

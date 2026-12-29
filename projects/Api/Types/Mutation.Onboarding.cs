@@ -21,6 +21,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // One founding at a time, so a repeated request sees the company the first one made.
+        using var founding = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
         var nowUtc = DateTime.UtcNow;
         var player = await db.Players.FindAsync(userId)
             ?? throw new GraphQLException(
@@ -29,6 +31,16 @@ public sealed partial class Mutation
                     .SetCode("PLAYER_NOT_FOUND")
                     .Build());
         var hasActiveProSubscription = ProductAccessService.HasActiveProSubscription(player, nowUtc);
+
+        if (player.OnboardingCompletedAtUtc is not null || player.OnboardingCompanyId is not null
+            || await db.Companies.AnyAsync(company => company.PlayerId == userId))
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("You already have a company.")
+                    .SetCode("ONBOARDING_ALREADY_COMPLETED")
+                    .Build());
+        }
 
         // Validate company name
         var trimmedCompanyName = input.CompanyName?.Trim() ?? string.Empty;

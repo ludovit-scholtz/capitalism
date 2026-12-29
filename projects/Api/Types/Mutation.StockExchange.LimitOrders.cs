@@ -170,7 +170,7 @@ public sealed partial class Mutation
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("Settlement account not found.").SetCode("BANK_ACCOUNT_NOT_FOUND").Build());
 
         var currentTick = await GetCurrentTickAsync(db);
-        StockLimitOrderMatchingService.CancelOrderAndRelease(db, order, settlementAccount, currentTick);
+        await StockLimitOrderMatchingService.CancelAndRefundAsync(db, order, settlementAccount, currentTick);
         await SaveOrderChangeAsync(db);
 
         return await BuildLimitOrderResultAsync(db, order.Id);
