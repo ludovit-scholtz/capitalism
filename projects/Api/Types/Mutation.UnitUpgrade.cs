@@ -63,6 +63,12 @@ public sealed partial class Mutation
                     .Build());
         }
 
+        if (unit.Building.DestroyedAtUtc != null)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Building is already destroyed.").SetCode("BUILDING_ALREADY_DESTROYED").Build());
+        }
+
         if (await IsPledgedCollateralWithUnpaidLoanAsync(db, unit.BuildingId))
         {
             throw new GraphQLException(

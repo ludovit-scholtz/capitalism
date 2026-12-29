@@ -50,6 +50,12 @@ public sealed partial class Mutation
                 building is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
+        if (building.DestroyedAtUtc != null)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Building is already destroyed.").SetCode("BUILDING_ALREADY_DESTROYED").Build());
+        }
+
         if (await IsPledgedCollateralWithUnpaidLoanAsync(db, building.Id))
         {
             throw new GraphQLException(
@@ -125,6 +131,12 @@ public sealed partial class Mutation
                 "building",
                 input.BuildingId,
                 building is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
+        }
+
+        if (building.DestroyedAtUtc != null)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Building is already destroyed.").SetCode("BUILDING_ALREADY_DESTROYED").Build());
         }
 
         if (building.PendingConfiguration is null)

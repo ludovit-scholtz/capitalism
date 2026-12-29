@@ -146,8 +146,22 @@ public sealed partial class EconomyInvariantTests
             await db.SaveChangesAsync();
         }
 
-        // A demolished bank holds nothing back.
+        // A demolished bank keeps back what customers are still owed, until they have taken it out.
+        var depositor = world.Players[1];
+        var deposit = NewAccount(depositor.CompanyId, world.CityCurrency, 200m);
+        (deposit.BankBuildingId, deposit.DepositedAtTick) = (world.BankBuildingId, 0);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.BankAccounts.Add(deposit);
+            await db.SaveChangesAsync();
+        }
+
         await SetDemolishedAsync(DateTime.UtcNow);
+        Assert.Contains("BASE_CAPITAL_LOCKED", DescribeError(await TransferAsync(required - 200m + 1m)));
+        Assert.Null(DescribeError(await TestHelpers.ExecuteGraphQlAsync(
+            client, TransferMutation,
+            new { input = new { fromBankAccountId = deposit.Id, toBankAccountId = depositor.AccountA, amount = 200m } }, depositor.Token)));
         Assert.Null(DescribeError(await TransferAsync(1m)));
         await SetDemolishedAsync(null);
 

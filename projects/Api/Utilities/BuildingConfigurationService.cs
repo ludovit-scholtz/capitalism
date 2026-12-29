@@ -161,6 +161,15 @@ public static partial class BuildingConfigurationService
             var appliedRemovalCount = 0;
             var appliedUnitCount = 0;
 
+            // A change planned before the building was demolished is dropped, not applied or charged.
+            if (plan.Building.DestroyedAtUtc != null)
+            {
+                db.BuildingConfigurationPlanRemovals.RemoveRange(plan.Removals);
+                db.BuildingConfigurationPlanUnits.RemoveRange(plan.Units);
+                db.BuildingConfigurationPlans.Remove(plan);
+                continue;
+            }
+
             var liveUnitsByPosition = plan.Building.Units.DistinctBy(unit => (unit.GridX, unit.GridY)).ToDictionary(unit => (unit.GridX, unit.GridY));
 
             foreach (var removal in plan.Removals.Where(removal => removal.AppliesAtTick <= currentTick).ToList())

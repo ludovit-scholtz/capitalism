@@ -126,6 +126,12 @@ public sealed partial class Mutation
                 building is null ? ObjectAuthorizationService.NotFoundReason : ObjectAuthorizationService.NotOwnedReason);
         }
 
+        if (building.DestroyedAtUtc != null)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Building is already destroyed.").SetCode("BUILDING_ALREADY_DESTROYED").Build());
+        }
+
         if (building.Type != BuildingType.MediaHouse)
         {
             throw new GraphQLException(

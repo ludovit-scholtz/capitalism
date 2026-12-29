@@ -73,7 +73,8 @@ public sealed class EconomicReportPhase(ILogger<EconomicReportPhase> logger) : I
 
         // ── 2. Aggregate public-sales quality per city from current inventory ──
         var salesInventory = await context.Db.Inventories
-            .Where(inv => inv.BuildingUnit != null && inv.BuildingUnit.UnitType == UnitType.PublicSales)
+            .Where(inv => inv.BuildingUnit != null && inv.BuildingUnit.UnitType == UnitType.PublicSales
+                && inv.BuildingUnit.Building.DestroyedAtUtc == null)
             .Include(inv => inv.BuildingUnit)
             .ThenInclude(u => u!.Building)
             .ToListAsync();
