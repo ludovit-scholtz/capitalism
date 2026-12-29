@@ -36,7 +36,7 @@ public sealed class PowerDistributionPhase : ITickPhase
 
     public Task ProcessAsync(TickContext context)
     {
-        var buildingsByCity = context.BuildingsById.Values
+        var buildingsByCity = context.StandingBuildings
             .GroupBy(b => b.CityId);
 
         foreach (var cityGroup in buildingsByCity)

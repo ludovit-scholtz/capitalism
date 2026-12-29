@@ -25,7 +25,7 @@ public sealed class PowerGridEconomicsPhase : ITickPhase
 
     public async Task ProcessAsync(TickContext context)
     {
-        var buildingsByCity = context.BuildingsById.Values
+        var buildingsByCity = context.StandingBuildings
             .GroupBy(b => b.CityId);
 
         foreach (var cityGroup in buildingsByCity)

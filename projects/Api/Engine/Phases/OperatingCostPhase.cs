@@ -29,11 +29,9 @@ public sealed class OperatingCostPhase : ITickPhase
         var assetValues = context.ComputeAllCompanyAssetValues();
         var maxCompanyAssetValue = assetValues.Values.DefaultIfEmpty(0m).Max();
 
-        foreach (var building in context.BuildingsById.Values)
+        foreach (var building in context.StandingBuildings)
         {
-            // A demolished bank is still in the tick for its loans and deposits, but runs nothing.
-            if (building.DestroyedAtUtc is not null
-                || !context.UnitsByBuilding.TryGetValue(building.Id, out var units) || units.Count == 0)
+            if (!context.UnitsByBuilding.TryGetValue(building.Id, out var units) || units.Count == 0)
             {
                 continue;
             }

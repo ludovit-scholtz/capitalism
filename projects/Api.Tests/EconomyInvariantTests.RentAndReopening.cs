@@ -81,27 +81,29 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(10_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == depositId)).Balance);
     }
 
-    /// <summary>Two accounts that both fall short do not count on the same money.</summary>
-    [Fact]
-    public async Task RentedBuildingsOnTwoAccounts_DoNotCountTheSameMoneyTwice()
+    /// <summary>Two accounts that both fall short do not count on the same money, whichever is handled first.</summary>
+    [Theory]
+    [InlineData(2_500, 0)]
+    [InlineData(0, 2_500)]
+    public async Task RentedBuildingsOnTwoAccounts_DoNotCountTheSameMoneyTwice(int first, int second)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
-        var world = await SeedWorldAsync(factory, client, 974);
+        var world = await SeedWorldAsync(factory, client, 974 + first);
         Guid depositId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var cityId = (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CityId;
             var (company, deposit) = await AddDepositorAsync(db, world, "Two tills");
-            foreach (var balance in new[] { 2_500m, 0m })
+            foreach (var balance in new decimal[] { first, second })
             {
                 var account = NewAccount(company.Id, world.CityCurrency, balance);
                 db.BankAccounts.Add(account);
                 db.Buildings.Add(new Building
                 {
                     Id = Guid.NewGuid(), CompanyId = company.Id, CityId = cityId, Type = BuildingType.Apartment,
-                    Name = $"Flats {balance}", TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = 50,
+                    Name = $"Flats {balance:F0}", TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = 50,
                     BankAccountId = account.Id,
                 });
             }

@@ -226,7 +226,7 @@ public static class CityUnlockService
         IReadOnlyDictionary<string, decimal> eurRates,
         string primaryCurrencyCode)
     {
-        var buildingIds = company.Buildings.Select(building => building.Id).ToHashSet();
+        var buildingIds = company.Buildings.Where(building => building.DestroyedAtUtc is null).Select(building => building.Id).ToHashSet();
         var bankBalanceUsd = company.BankAccounts
             .Where(account => account.ClosedAtUtc == null)
             .Sum(account => FxRateHelper.ConvertToUsd(account.Balance, account.CurrencyCode, eurRates));

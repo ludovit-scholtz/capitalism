@@ -1,4 +1,5 @@
 using Api.Data.Entities;
+using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Engine.Phases;
@@ -114,33 +115,38 @@ public sealed class RentPhase : ITickPhase
     }
 
     /// <summary>
-    /// This tick's rent arrives in the accounts that pay the maintenance, so a deposit only has to cover what all the
-    /// buildings on one account do not earn between them. Accounts are handled one at a time, those that earn most first,
-    /// so that no two count on the same money.
+    /// This tick's rent arrives in the accounts that pay the maintenance, so a deposit is drawn on only when the company's
+    /// ordinary accounts and these buildings' rent cannot meet it, and then only for the accounts that would end short.
     /// </summary>
     private static async Task CollectByAccountAsync(TickContext context, List<Rented> rented)
     {
-        var accounts = rented
-            .GroupBy(property =>
-                (property.Company.Id, Account: context.GetBuildingFundingAccount(property.Building), property.City.CurrencyCode))
-            .OrderBy(onAccount => onAccount.Sum(property => property.Costs - property.Income))
-            .ToList();
-        foreach (var onAccount in accounts)
+        foreach (var inCurrency in rented.GroupBy(property => (property.Company.Id, property.City.CurrencyCode)).ToList())
         {
-            await context.CoverChargeAsync(
-                onAccount.Key.Id,
-                onAccount.Sum(property => property.Costs - property.Income),
-                onAccount.Key.CurrencyCode,
-                onAccount.Key.Account,
-                debitedRegardless: true);
-            foreach (var property in onAccount)
+            var (companyId, currencyCode) = inCurrency.Key;
+            var accounts = inCurrency.GroupBy(property => context.GetBuildingFundingAccount(property.Building)).ToList();
+            var owed = inCurrency.Sum(property => property.Costs - property.Income);
+            var held = CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(companyId).ToList(), currencyCode);
+
+            foreach (var onAccount in accounts)
             {
-                CollectRent(context, property);
+                var account = onAccount.Key;
+                // A building assigned to its bank's own capital is paid from that capital.
+                if (owed > held && account is not { IsBaseCapitalDeposit: true })
+                {
+                    var shortfall = onAccount.Sum(property => property.Costs - property.Income) - Math.Max(0m, account?.Balance ?? 0m);
+                    await context.CoverFromDepositsAsync(companyId, shortfall, account?.CurrencyCode ?? currencyCode, account);
+                }
+
+                account ??= context.GetBuildingFundingAccount(onAccount.First().Building);
+                foreach (var property in onAccount)
+                {
+                    CollectRent(context, property, account);
+                }
             }
         }
     }
 
-    private static void CollectRent(TickContext context, Rented property)
+    private static void CollectRent(TickContext context, Rented property, BankAccount? fundingAccount)
     {
         var (building, company, city, constantCosts, rentIncome) = property;
         // Apply the lot's PopulationIndex to derive the location-adjusted market rate.
@@ -148,7 +154,6 @@ public sealed class RentPhase : ITickPhase
         var populationIndex = context.LotsByBuildingId.TryGetValue(building.Id, out var lot)
             && lot.PopulationIndex > 0m ? lot.PopulationIndex : 1m;
         var adjustedMarketRate = city.AverageRentPerSqm * populationIndex;
-        var fundingAccount = context.GetBuildingFundingAccount(building);
 
         if (constantCosts > 0m && fundingAccount is not null)
         {

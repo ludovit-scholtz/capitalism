@@ -23,6 +23,9 @@ public sealed partial class TickContext
 
     public Dictionary<Guid, Building> BuildingsById { get; init; } = [];
 
+    /// <summary>What can run: a demolished bank is in <see cref="BuildingsById"/> only to be looked up.</summary>
+    public IEnumerable<Building> StandingBuildings => BuildingsById.Values.Where(building => building.DestroyedAtUtc is null);
+
     /// <summary>The city of every building, demolished ones included, for figures summed over past ledger rows.</summary>
     public Dictionary<Guid, Guid> CityByBuildingId { get; init; } = [];
     public Dictionary<string, List<Building>> BuildingsByType { get; init; } = [];

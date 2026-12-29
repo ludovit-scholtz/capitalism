@@ -168,7 +168,7 @@ public sealed partial class Query
             {
                 var buildingValue = c.Buildings
                     .Sum(b => WealthCalculator.GetBuildingValue(b));
-                var inventoryValue = c.Buildings
+                var inventoryValue = c.Buildings.Where(b => b.DestroyedAtUtc is null)
                     .Sum(b => inventoryByBuilding.TryGetValue(b.Id, out var inv)
                         ? inv.Sum(i => i.Quantity * WealthCalculator.GetItemBasePrice(i))
                         : 0m);

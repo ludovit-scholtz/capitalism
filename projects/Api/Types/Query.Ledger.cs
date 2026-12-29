@@ -138,7 +138,7 @@ public sealed partial class Query
         var propertyValue = ownedLots.Sum(WealthCalculator.GetLandValue);
         var buildingValue = company.Buildings.Sum(b => WealthCalculator.GetBuildingValue(b));
 
-        var buildingIds = company.Buildings.Select(b => b.Id).ToList();
+        var buildingIds = company.Buildings.Where(b => b.DestroyedAtUtc is null).Select(b => b.Id).ToList();
         var inventories = await db.Inventories
             .AsNoTracking()
             .Where(i => buildingIds.Contains(i.BuildingId))
