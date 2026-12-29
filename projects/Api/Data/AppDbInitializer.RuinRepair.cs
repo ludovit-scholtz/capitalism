@@ -1,0 +1,44 @@
+using Api.Data.Entities;
+using Api.Utilities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Api.Data;
+
+public sealed partial class AppDbInitializer
+{
+    /// <summary>
+    /// Buildings demolished before #787 kept their sell orders, energy offers and supply contracts, which would now be
+    /// shown to buyers and never filled. They end once; demolition ends them itself since.
+    /// </summary>
+    internal static async Task RetireRuinSalesAsync(AppDbContext db)
+    {
+        var ruins = await db.Buildings.AsNoTracking()
+            .Where(building => building.DestroyedAtUtc != null)
+            .Select(building => building.Id)
+            .ToListAsync();
+        if (ruins.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var order in await db.ExchangeOrders
+            .Where(order => order.IsActive && ruins.Contains(order.ExchangeBuildingId)).ToListAsync())
+        {
+            order.IsActive = false;
+        }
+
+        foreach (var listing in await db.EnergyListings
+            .Where(listing => listing.IsActive && ruins.Contains(listing.BuildingId)).ToListAsync())
+        {
+            listing.IsActive = false;
+            listing.CancelledAtUtc = DateTime.UtcNow;
+        }
+
+        var unitIds = await db.BuildingUnits
+            .Where(unit => ruins.Contains(unit.BuildingId)).Select(unit => unit.Id).ToListAsync();
+        var currentTick = await db.GameStates.AsNoTracking().OrderBy(state => state.Id).Select(state => state.CurrentTick).FirstOrDefaultAsync();
+        await SupplyContractRetirement.CancelOpenAsync(db, unitIds, currentTick);
+
+        await db.SaveChangesAsync();
+    }
+}

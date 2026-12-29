@@ -23,6 +23,7 @@ public sealed partial class Query
         var buildings = await db.Buildings
             .Where(b => b.CityId == cityId)
             .ToListAsync();
+        buildings.RemoveAll(building => building.DestroyedAtUtc != null);
 
         var powerPlants = buildings.Where(b => b.Type == Data.Entities.BuildingType.PowerPlant).ToList();
         var consumers = buildings.Where(b => b.Type != Data.Entities.BuildingType.PowerPlant).ToList();
@@ -85,6 +86,7 @@ public sealed partial class Query
             .AsNoTracking()
             .Where(b => b.CityId == cityId)
             .ToListAsync();
+        buildings.RemoveAll(building => building.DestroyedAtUtc != null);
 
         var powerPlants = buildings.Where(b => b.Type == Data.Entities.BuildingType.PowerPlant).ToList();
         var consumers = buildings.Where(b => b.Type != Data.Entities.BuildingType.PowerPlant).ToList();

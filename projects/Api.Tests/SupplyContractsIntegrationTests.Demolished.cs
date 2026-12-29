@@ -42,6 +42,33 @@ public sealed partial class SupplyContractsIntegrationTests
     }
 
     [Fact]
+    public async Task StartupRepair_EndsOffersOfAnEarlierDemolition()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var sellerToken = await RegisterAndGetTokenAsync(client, $"supply-old-seller-{Guid.NewGuid():N}@example.com");
+        var buyerToken = await RegisterAndGetTokenAsync(client, $"supply-old-buyer-{Guid.NewGuid():N}@example.com");
+        var sellerPlayerId = await GetMeIdAsync(client, sellerToken);
+        var buyerPlayerId = await GetMeIdAsync(client, buyerToken);
+        var seeded = await SeedSupplyContextAsync(factory, sellerPlayerId, buyerPlayerId, withBuyerPurchaseUnit: true, sellerInventoryQuantity: 10m);
+        var contractId = await ProposeContractAsync(client, sellerToken, seeded);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var unit = await db.BuildingUnits.Include(u => u.Building).SingleAsync(u => u.Id == seeded.SellerB2BUnitId);
+        unit.Building.DestroyedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+
+        await AppDbInitializer.RetireRuinSalesAsync(db);
+        await AppDbInitializer.RetireRuinSalesAsync(db);
+
+        Assert.Equal(SupplyContractStatus.Cancelled, (await db.SupplyContracts.SingleAsync(c => c.Id == contractId)).Status);
+        Assert.Equal(1, await db.PlayerNotifications.CountAsync(
+            n => n.PlayerId == buyerPlayerId && n.Type == PlayerNotificationType.SupplyContractEnded));
+    }
+
+    [Fact]
     public async Task DemolishingTheSourceBuilding_EndsAPendingOffer()
     {
         await using var factory = new ApiWebApplicationFactory();
