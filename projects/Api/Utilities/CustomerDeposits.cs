@@ -8,7 +8,7 @@ namespace Api.Utilities;
 /// Money in a customer deposit is lent to the bank. Charges never take it directly: it is withdrawn first, the bank
 /// paying the cash and lowering its deposit total.
 /// </summary>
-public static class CustomerDeposits
+public static partial class CustomerDeposits
 {
     /// <summary>
     /// Withdraws up to <paramref name="shortfall"/> of the company's deposits so that a charge it cannot avoid can be paid,

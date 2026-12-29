@@ -260,6 +260,10 @@ public sealed class BuildingDestructionPhase : ITickPhase
                 order.IsActive = false;
             }
             building.ConcurrencyToken = Guid.NewGuid();
+            if (building.Type == BuildingType.Bank)
+            {
+                await CustomerDeposits.ReturnAllAsync(context.Db, building, context.CurrentTick);
+            }
 
             // Clear the collateral reference on the loan so we don't reprocess.
             loan.RemainingPrincipal = Math.Max(0m, debtOutstandingLoanCurrency - debtPayoutInLoanCurrency);
