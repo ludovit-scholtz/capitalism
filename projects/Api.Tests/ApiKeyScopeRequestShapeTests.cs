@@ -135,6 +135,20 @@ public sealed class ApiKeyScopeRequestShapeTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, buy.Status);
     }
 
+    [Theory]
+    [InlineData("id")]
+    [InlineData("documentId")]
+    public async Task ARequestByDocumentId_IsRefused_WithAndWithoutAKey(string property)
+    {
+        var body = new Dictionary<string, object> { [property] = "0123456789abcdef", ["query"] = "{ me { id } }" };
+
+        var keyed = await SendAsync(JsonContent.Create(body), new("ApiKey", _readOnlyKey));
+        var anonymous = await SendAsync(JsonContent.Create(body), null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, keyed.Status);
+        Assert.Contains("STORED_DOCUMENT_NOT_SUPPORTED", anonymous.Body.ToString());
+    }
+
     [Fact]
     public async Task OtherWaysOfSendingARequest_AreCheckedToo()
     {

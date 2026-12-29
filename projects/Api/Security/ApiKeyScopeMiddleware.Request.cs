@@ -18,6 +18,11 @@ public sealed partial class ApiKeyScopeMiddleware
 
     private static ScopeDecision Unreadable() => new(false, "unknown", "unknown", "none", "API_KEY_SCOPE_FORBIDDEN");
 
+    /// <summary>Only these say what runs. Anything else, a stored document's id above all, could run something unchecked.</summary>
+    private static bool HasOnlyKnownMembers(JsonElement request) =>
+        request.ValueKind == JsonValueKind.Object
+        && request.EnumerateObject().All(property => property.Name is "query" or "variables" or "operationName");
+
     /// <summary>A repeated JSON key could be read one way here and another way by the GraphQL server.</summary>
     private static bool HasRepeatedKeys(JsonElement element)
     {

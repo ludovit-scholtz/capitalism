@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Utilities;
 using HotChocolate;
 using HotChocolate.Language;
 using Microsoft.EntityFrameworkCore;
@@ -67,6 +68,36 @@ public sealed partial class ApiKeyScopeMiddleware
         AddGuidIfPresent(accountIds, variables, "input", "fromBankAccountId");
         AddGuidIfPresent(accountIds, variables, "input", "toBankAccountId");
         AddGuidIfPresent(accountIds, variables, "bankAccountId");
+        return await ResolveAccountOwnersAsync(accountIds, db, cancellationToken);
+    }
+
+    private static ValueTask<IReadOnlyCollection<Guid>> ResolveDepositorCompanyIdsAsync(
+        JsonElement variables,
+        AppDbContext _,
+        Guid __,
+        CancellationToken ___)
+    {
+        var ids = new List<Guid>();
+        AddGuidIfPresent(ids, variables, "input", "depositorCompanyId");
+        return ValueTask.FromResult<IReadOnlyCollection<Guid>>(ids);
+    }
+
+    private static async ValueTask<IReadOnlyCollection<Guid>> ResolveDepositCompanyIdsAsync(
+        JsonElement variables,
+        AppDbContext db,
+        Guid _,
+        CancellationToken cancellationToken)
+    {
+        var depositIds = new List<Guid>();
+        AddGuidIfPresent(depositIds, variables, "input", "depositId");
+        return await ResolveAccountOwnersAsync(depositIds, db, cancellationToken);
+    }
+
+    private static async ValueTask<IReadOnlyCollection<Guid>> ResolveAccountOwnersAsync(
+        List<Guid> accountIds,
+        AppDbContext db,
+        CancellationToken cancellationToken)
+    {
 
         if (accountIds.Count == 0)
         {
@@ -99,6 +130,12 @@ public sealed partial class ApiKeyScopeMiddleware
         if (ids.Count > 0 && GetGuidPath(variables, "input", "companyId") is Guid named)
         {
             ids.Add(named);
+        }
+
+        // The older form names the paying company by its stock symbol.
+        if (ids.Count > 0 && GetStringPath(variables, "input", "stockSymbol") is { } symbol)
+        {
+            ids.Add(StockSymbolCodec.TryParseCompanyId(symbol, out var symbolCompany) ? symbolCompany : Guid.Empty);
         }
 
         return ids.ToList();
@@ -271,7 +308,7 @@ public sealed partial class ApiKeyScopeMiddleware
         }
 
         var ids = new HashSet<Guid>(actor);
-        ids.UnionWith(await ResolveDirectCompanyIdsAsync(variables, db, playerId, cancellationToken));
+        // input.companyId is the company whose shares are traded, not one that pays.
         ids.UnionWith(await ResolveBankAccountCompanyIdsAsync(variables, db, playerId, cancellationToken));
         return ids.ToList();
     }

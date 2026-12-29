@@ -41,6 +41,18 @@ public sealed class GraphQlRequestSecurityMiddleware(
             return;
         }
 
+        // The server runs a stored document named by id in place of the query beside it, which every check here and in the
+        // other guards reads. Stored operations are not used, so such a request is refused.
+        if (NamesAStoredDocument(requestBody))
+        {
+            await RejectAsync(
+                context,
+                code: "STORED_DOCUMENT_NOT_SUPPORTED",
+                message: "Send the operation as a query; requests by document id are not supported.",
+                violationType: "StoredDocumentRequested");
+            return;
+        }
+
         var maxDepth = Math.Max(1, options.Value.MaxDepth);
         var maxComplexity = Math.Max(1, options.Value.MaxComplexity);
         for (var index = 0; index < requestItems.Count; index++)
@@ -149,6 +161,19 @@ public sealed class GraphQlRequestSecurityMiddleware(
                     }
                 }
             }));
+    }
+
+    private static bool NamesAStoredDocument(string requestBody)
+    {
+        using var document = JsonDocument.Parse(requestBody);
+        var items = document.RootElement.ValueKind == JsonValueKind.Array
+            ? document.RootElement.EnumerateArray().ToList()
+            : [document.RootElement];
+        return items.Any(item => item.ValueKind == JsonValueKind.Object
+            && item.EnumerateObject().Any(property => property.Name is "id" or "documentId"
+                || (property.Name == "extensions"
+                    && property.Value.ValueKind == JsonValueKind.Object
+                    && property.Value.TryGetProperty("persistedQuery", out _))));
     }
 
     private static async Task<string> ReadRequestBodyAsync(HttpRequest request)

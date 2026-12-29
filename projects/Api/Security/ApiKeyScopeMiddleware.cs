@@ -45,16 +45,18 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             ["replaceCEO"] = new(ApiKeyScopes.TradingOnly, true, ResolveDirectCompanyIdsAsync),
             ["placeLimitOrder"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
             ["cancelLimitOrder"] = new(ApiKeyScopes.TradingOnly, true, ResolveLimitOrderOwnerCompanyIdsAsync),
-            ["createGoldAmmPool"] = new(ApiKeyScopes.TradingOnly, false),
-            ["addGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, false),
-            ["removeGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, false),
-            ["executeGoldAmmSwap"] = new(ApiKeyScopes.TradingOnly, false),
+            // A rule that binds but names no resolver spends the person's own money or makes something no listed company owns:
+            // a company-bound key may not run it.
+            ["createGoldAmmPool"] = new(ApiKeyScopes.TradingOnly, true),
+            ["addGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, true),
+            ["removeGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, true),
+            ["executeGoldAmmSwap"] = new(ApiKeyScopes.TradingOnly, true),
             ["proposeDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
-            ["voteDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
+            ["voteDividend"] = new(ApiKeyScopes.TradingOnly, true), // votes the person's own shares
             ["voteDividendProposal"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
 
             // Bot-only automation / company management operations.
-            ["createCompany"] = new(ApiKeyScopes.BotOnly, false),
+            ["createCompany"] = new(ApiKeyScopes.BotOnly, true),
             ["updateCompanySettings"] = new(ApiKeyScopes.BotOnly, true, ResolveDirectCompanyIdsAsync),
             ["switchAccountContext"] = new(ApiKeyScopes.BotOnly, true, ResolveSwitchContextCompanyIdsAsync),
             ["storeBuildingConfiguration"] = new(ApiKeyScopes.BotOnly, true, ResolveBuildingCompanyIdsAsync),
@@ -74,10 +76,10 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             ["createCompanyBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveDirectCompanyIdsAsync),
             ["closeCompanyBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveBankAccountCompanyIdsAsync),
             ["transferFunds"] = new(ApiKeyScopes.BotOnly, true, ResolveTransferFundsCompanyIdsAsync),
-            ["openBankAccount"] = new(ApiKeyScopes.BotOnly, false),
-            ["closeBankAccount"] = new(ApiKeyScopes.BotOnly, false),
-            ["unlockCity"] = new(ApiKeyScopes.BotOnly, false),
-            ["createPersonalBankAccount"] = new(ApiKeyScopes.BotOnly, false),
+            ["openBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveDepositorCompanyIdsAsync),
+            ["closeBankAccount"] = new(ApiKeyScopes.BotOnly, true, ResolveDepositCompanyIdsAsync),
+            ["unlockCity"] = new(ApiKeyScopes.BotOnly, true),
+            ["createPersonalBankAccount"] = new(ApiKeyScopes.BotOnly, true),
 
             // Explicit deny-by-default gates for privileged or dangerous operations.
             ["placeBuilding"] = new(null, true),
@@ -136,11 +138,19 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         if (deniedDecision is not null)
         {
             await PersistAuditLogsAsync(context, db, apiKeyContext, [deniedDecision], context.RequestAborted);
-            await WriteForbiddenAsync(context, deniedDecision.DenialCode ?? "API_KEY_SCOPE_FORBIDDEN");
+            await WriteForbiddenAsync(
+                context,
+                deniedDecision.DenialCode ?? "API_KEY_SCOPE_FORBIDDEN",
+                deniedDecision.DenialReason == ArgumentShapeReason
+                    ? "Forbidden. A company-bound key passes every argument as a variable with the argument's name."
+                    : "Forbidden.");
             return;
         }
 
         await next(context);
+
+        // A resolver that failed may have left changes tracked; saving the audit rows must not save those with them.
+        db.ChangeTracker.Clear();
         await PersistAuditLogsAsync(context, db, apiKeyContext, scopeDecisions, context.RequestAborted);
     }
 
@@ -205,7 +215,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         BotOwnershipGuard ownershipGuard,
         CancellationToken cancellationToken)
     {
-        if (requestRoot.ValueKind != JsonValueKind.Object
+        if (!HasOnlyKnownMembers(requestRoot)
             || !requestRoot.TryGetProperty("query", out var queryElement)
             || queryElement.ValueKind != JsonValueKind.String)
         {
@@ -418,7 +428,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static async Task WriteForbiddenAsync(HttpContext context, string code)
+    private static async Task WriteForbiddenAsync(HttpContext context, string code, string message)
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         context.Response.ContentType = "application/json";
@@ -431,7 +441,7 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 {
                     new
                     {
-                        message = "Forbidden.",
+                        message,
                         extensions = new { code }
                     }
                 }

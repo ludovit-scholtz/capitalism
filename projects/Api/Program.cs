@@ -341,6 +341,8 @@ public class Program
 
         app.MapGraphQL().WithOptions(options =>
         {
+            // No upload exists, and the HTTP guards read JSON only: a multipart request would pass them unread.
+            options.EnableMultipartRequests = false;
             options.EnableSchemaRequests = builder.Environment.IsDevelopment();
             options.Tool.Enable = builder.Environment.IsDevelopment();
         });
