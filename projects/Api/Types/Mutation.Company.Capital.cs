@@ -10,29 +10,22 @@ public sealed partial class Mutation
 
     /// <summary>
     /// The EUR a company founded by createCompany starts with. A player's first ever company gets the starter grant. One
-    /// who has lost every company since is not given money again: they put in the founder contribution from their wallet.
+    /// who was funded before and has no company left is not given money again: they put in what their wallet can spend, up
+    /// to the founder contribution. A small wallet founds a small company, so nobody is left unable to start again.
     /// </summary>
     private static async Task<(decimal Eur, string Description)> CompanyStartingCapitalAsync(AppDbContext db, Player player, CancellationToken ct)
     {
-        if (player.OnboardingCompletedAtUtc is null)
+        if (player.OnboardingCompletedAtUtc is null && player.OnboardingCompanyId is null && player.OnboardingCurrentStep is null)
         {
             return (FirstCompanyGrantEur, "Initial founder company funding");
         }
 
-        var wallet = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, player.Id, "USD", ct);
-        if (wallet.Balance - player.PersonalTaxReserve < StarterFounderContribution)
-        {
-            throw new GraphQLException(
-                ErrorBuilder.New()
-                    .SetMessage($"Founding a company again takes ${StarterFounderContribution:N0} USD from your personal account.")
-                    .SetCode("INSUFFICIENT_PERSONAL_FUNDS")
-                    .Build());
-        }
-
-        wallet.Balance -= StarterFounderContribution;
-        wallet.ConcurrencyToken = Guid.NewGuid();
         var rate = await Query.ComputeForexRateAsync(db, "USD", "EUR");
-        var eur = Math.Round(StarterFounderContribution * rate, 2);
-        return (eur, $"Founder contribution: {StarterFounderContribution:N0} USD → {eur:N0} EUR (FX {rate:F4})");
+        var wallet = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, player.Id, "USD", ct);
+        var contribution = Math.Clamp(wallet.Balance - player.PersonalTaxReserve, 0m, StarterFounderContribution);
+        wallet.Balance -= contribution;
+        wallet.ConcurrencyToken = Guid.NewGuid();
+        var eur = Math.Round(contribution * rate, 2);
+        return (eur, $"Founder contribution: {contribution:N0} USD → {eur:N0} EUR (FX {rate:F4})");
     }
 }

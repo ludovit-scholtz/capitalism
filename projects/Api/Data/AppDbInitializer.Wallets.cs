@@ -7,7 +7,8 @@ public sealed partial class AppDbInitializer
 {
     /// <summary>
     /// The starter grant is given once, which is read from <c>OnboardingCompletedAtUtc</c>. createCompany did not set it
-    /// before, so players who own a company without it, and are not mid-onboarding, are marked here.
+    /// before, so players who own a company without it, and are not mid-onboarding, are marked here. The date is their first
+    /// company's founding, so that an old account does not start a first-week campaign again.
     /// </summary>
     internal static async Task MarkStarterGrantsUsedAsync(AppDbContext db)
     {
@@ -20,7 +21,11 @@ public sealed partial class AppDbInitializer
             return;
         }
 
-        players.ForEach(player => player.OnboardingCompletedAtUtc = DateTime.UtcNow);
+        foreach (var player in players)
+        {
+            player.OnboardingCompletedAtUtc = await db.Companies.Where(company => company.PlayerId == player.Id)
+                .MinAsync(company => company.FoundedAtUtc);
+        }
         await db.SaveChangesAsync();
     }
 

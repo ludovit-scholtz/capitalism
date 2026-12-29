@@ -30,7 +30,7 @@ public sealed partial class Mutation
             ?? throw new GraphQLException(
                 ErrorBuilder.New().SetMessage("Player not found.").SetCode("PLAYER_NOT_FOUND").Build());
 
-        // Further companies are founded through createAdditionalCompany, which has its own conditions and price.
+        // Further companies are founded through startAdditionalCompany, which has its own conditions and price.
         if (await db.Companies.AnyAsync(candidate => candidate.PlayerId == userId))
         {
             throw new GraphQLException(

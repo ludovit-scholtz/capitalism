@@ -587,7 +587,7 @@ export default {
     controlledCompanies: 'Ovládané firmy',
     controlledCompaniesTitle: 'Vaše firmy',
     createCompanyTitle: 'Založiť novú firmu',
-    createCompanyBody: 'Po založení firmy sa automaticky prepnete do jej firemného účtu a môžete hneď začať stavať. Nový začiatok po strate všetkých firiem stojí 200 000 USD z vášho osobného účtu.',
+    createCompanyBody: 'Po založení firmy sa automaticky prepnete do jej firemného účtu a môžete hneď začať stavať. Nový začiatok po strate všetkých firiem stojí najviac 200 000 USD z vášho osobného účtu.',
     companyNameLabel: 'Názov novej firmy',
     companyNamePlaceholder: 'Zadajte názov novej firmy',
     companyNameRequired: 'Zadajte názov firmy, ktorú chcete založiť.',

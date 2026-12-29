@@ -95,25 +95,24 @@ public sealed class MoneyLooseEndTests
             return before;
         }
 
+        // An empty wallet still founds a company, with nothing in it.
         await LoseCompaniesAsync(0m);
-        // A second field that saves must not persist anything the refused one prepared.
-        var refused = await TestHelpers.ExecuteGraphQlAsync(
-            client,
-            "mutation { a: createCompany(input: { name: \"Unpaid\" }) { id } b: createCompany(input: { name: \"Unpaid too\" }) { id } }",
-            null, token);
-        Assert.Contains("INSUFFICIENT_PERSONAL_FUNDS", refused.GetRawText());
+        var broke = await TestHelpers.ExecuteGraphQlAsync(client, create, null, token);
+        Assert.False(broke.TryGetProperty("errors", out var brokeErrors), brokeErrors.ToString());
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Assert.False(await db.Companies.AnyAsync(c => c.PlayerId == playerId));
-            // A company owner from before the grant was recorded is marked at startup.
+            Assert.Equal(0m, await db.BankAccounts.Where(a => a.CompanyId != null
+                && db.Companies.Any(c => c.Id == a.CompanyId && c.PlayerId == playerId)).SumAsync(a => a.Balance));
+            // A company owner from before the grant was recorded is marked at startup, as of that company's founding.
             var player = await db.Players.SingleAsync(p => p.Id == playerId);
             player.OnboardingCompletedAtUtc = null;
-            db.Companies.Add(new Company { Id = Guid.NewGuid(), PlayerId = playerId, Name = "Older Co" });
+            var founded = await db.Companies.Where(c => c.PlayerId == playerId).Select(c => c.FoundedAtUtc).SingleAsync();
             await db.SaveChangesAsync();
             await AppDbInitializer.MarkStarterGrantsUsedAsync(db);
-            Assert.NotNull(player.OnboardingCompletedAtUtc);
+            Assert.Equal(founded, player.OnboardingCompletedAtUtc);
         }
+
         await LoseCompaniesAsync(250_000m);
         var again = await TestHelpers.ExecuteGraphQlAsync(client, create, null, token);
         Assert.False(again.TryGetProperty("errors", out var errors), errors.ToString());

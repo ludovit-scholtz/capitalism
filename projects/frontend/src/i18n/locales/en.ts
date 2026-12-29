@@ -587,7 +587,7 @@ export default {
     controlledCompanies: 'Controlled companies',
     controlledCompaniesTitle: 'Your companies',
     createCompanyTitle: 'Start a new company',
-    createCompanyBody: 'Creating a company automatically switches you into that company account so you can start building immediately. Starting again after losing every company takes 200,000 USD from your personal account.',
+    createCompanyBody: 'Creating a company automatically switches you into that company account so you can start building immediately. Starting again after losing every company takes up to 200,000 USD from your personal account.',
     companyNameLabel: 'New company name',
     companyNamePlaceholder: 'Enter a new company name',
     companyNameRequired: 'Enter a company name to create a new company.',
