@@ -49,9 +49,9 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             ["addGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, false),
             ["removeGoldAmmLiquidity"] = new(ApiKeyScopes.TradingOnly, false),
             ["executeGoldAmmSwap"] = new(ApiKeyScopes.TradingOnly, false),
-            ["proposeDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
-            ["voteDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
-            ["voteDividendProposal"] = new(ApiKeyScopes.TradingOnly, true, ResolveActiveTradingCompanyIdsAsync),
+            ["proposeDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
+            ["voteDividend"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
+            ["voteDividendProposal"] = new(ApiKeyScopes.TradingOnly, true, ResolveDividendCompanyIdsAsync),
 
             // Bot-only automation / company management operations.
             ["createCompany"] = new(ApiKeyScopes.BotOnly, false),
@@ -187,7 +187,8 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 results.AddRange(singleResult);
             }
         }
-        catch (Exception ex)
+        // Only an unreadable request is a refusal. A fault of the server stays a server error, which a client retries.
+        catch (Exception ex) when (ex is JsonException or SyntaxException)
         {
             _logger.LogDebug(ex, "Unable to parse GraphQL request payload while checking API key scopes.");
             return [Unreadable()];
@@ -283,10 +284,17 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
             if (rule.RequiresCompanyBinding
                 && normalizedScopes.Contains(ApiKeyScopes.CompanyBound, StringComparer.Ordinal))
             {
+                var bound = fields.Where(field => field.Name.Value == rootField).ToList();
+                if (!ArgumentsAreTheCheckedVariables(bound, variables))
+                {
+                    decisions.Add(new ScopeDecision(
+                        false, rootField, "mutation", ApiKeyScopes.CompanyBound, "API_KEY_SCOPE_FORBIDDEN", ArgumentShapeReason));
+                    continue;
+                }
+
                 var companyIds = rule.CompanyResolver is null
-                    || !ArgumentsAreTheCheckedVariables(fields.Where(field => field.Name.Value == rootField), variables)
                     ? []
-                    : await rule.CompanyResolver(variables, db, apiKeyContext.PlayerId, cancellationToken);
+                    : await rule.CompanyResolver(OnlyArguments(bound, variables), db, apiKeyContext.PlayerId, cancellationToken);
 
                 if (companyIds.Count == 0
                     || companyIds.Any(companyId => !apiKeyContext.CompanyIds.Contains(companyId)))

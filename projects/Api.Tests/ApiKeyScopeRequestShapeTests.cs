@@ -17,6 +17,7 @@ public sealed class ApiKeyScopeRequestShapeTests : IAsyncLifetime
     private HttpClient _client = null!;
     private string _readOnlyKey = null!;
     private string _boundKey = null!;
+    private string _token = null!;
 
     public async Task InitializeAsync()
     {
@@ -25,6 +26,7 @@ public sealed class ApiKeyScopeRequestShapeTests : IAsyncLifetime
             "mutation($input: RegisterInput!) { register(input: $input) { token player { id } } }",
             new { input = new { email = $"shape-{Guid.NewGuid():N}@test.com", displayName = "Shape", password = "TestPass123!" } });
         var token = registered.Body.GetProperty("data").GetProperty("register").GetProperty("token").GetString()!;
+        _token = token;
         var playerId = registered.Body.GetProperty("data").GetProperty("register").GetProperty("player").GetProperty("id").GetGuid();
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
@@ -91,6 +93,46 @@ public sealed class ApiKeyScopeRequestShapeTests : IAsyncLifetime
 
         var honest = await PostAsync("mutation($input: UpdateCompanySettingsInput!) { " + Rename + " }", new { input = Settings(_allowedCompany) }, auth);
         Assert.Equal(HttpStatusCode.OK, honest.Status);
+    }
+
+    [Fact]
+    public async Task CompanyBinding_DoesNotReachPersonalMoney()
+    {
+        Guid wallet, savings, companyAccount;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Api.Data.AppDbContext>();
+            var playerId = (await db.Companies.FindAsync(_allowedCompany))!.PlayerId;
+            Api.Data.Entities.BankAccount Account(Guid? player, Guid? company) => new()
+            {
+                Id = Guid.NewGuid(),
+                AccountNumber = Random.Shared.NextInt64(1_000_000_000_000_000L, 9_999_999_999_999_999L).ToString("D16"),
+                CurrencyCode = "USD",
+                PlayerId = player,
+                CompanyId = company,
+                Balance = 100m,
+                CreatedAtUtc = DateTime.UtcNow,
+            };
+            var accounts = new[] { Account(playerId, null), Account(playerId, null), Account(null, _allowedCompany) };
+            db.BankAccounts.AddRange(accounts);
+            await db.SaveChangesAsync();
+            (wallet, savings, companyAccount) = (accounts[0].Id, accounts[1].Id, accounts[2].Id);
+        }
+
+        var auth = new AuthenticationHeaderValue("ApiKey", _boundKey);
+        const string transfer = "mutation($input: TransferFundsInput!) { transferFunds(input: $input) { amount } }";
+
+        // Both accounts are personal; an unused variable naming a company account must not stand in for them.
+        var unused = new { input = new { fromBankAccountId = wallet, toBankAccountId = savings, amount = 1m }, bankAccountId = companyAccount };
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(transfer, unused, auth)).Status);
+
+        var mixed = new { input = new { fromBankAccountId = wallet, toBankAccountId = companyAccount, amount = 1m } };
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(transfer, mixed, auth)).Status);
+
+        var trading = new AuthenticationHeaderValue("ApiKey", await KeyAsync(_token, [ApiKeyScopes.TradingOnly, ApiKeyScopes.CompanyBound], [_allowedCompany]));
+        var personalBuy = new { input = new { companyId = _allowedCompany, shareCount = 1m, tradeAccountType = "PERSON" } };
+        var buy = await PostAsync("mutation($input: BuySharesInput!) { buyShares(input: $input) { __typename } }", personalBuy, trading);
+        Assert.Equal(HttpStatusCode.Forbidden, buy.Status);
     }
 
     [Fact]

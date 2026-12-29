@@ -24,7 +24,7 @@ public sealed class GraphQlRequestSecurityMiddleware(
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!context.Request.Path.Equals("/graphql", StringComparison.OrdinalIgnoreCase)
+        if (!context.Request.Path.StartsWithSegments("/graphql", StringComparison.OrdinalIgnoreCase)
             || !HttpMethods.IsPost(context.Request.Method))
         {
             await next(context);
