@@ -148,7 +148,7 @@ function onFromChanged(newId: string) {
     </h2>
     <p class="text-sm text-muted mb-4">{{ t('bankTransfer.subtitle') }}</p>
 
-    <div v-if="!sourceAccounts.some((source) => getTransferDestinations(accounts, source).length)" class="text-sm text-muted italic">
+    <div v-if="accounts.length < 2" class="text-sm text-muted italic">
       {{ t('bankTransfer.needTwoAccounts') }}
     </div>
 
