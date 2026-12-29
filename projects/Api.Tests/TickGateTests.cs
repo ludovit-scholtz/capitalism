@@ -257,19 +257,16 @@ public sealed class TickGateTests
         {
             using (await TickGate.EnterTickAsync().WaitAsync(Deadline))
             {
-                actions = Enumerable.Range(0, 80).Select(_ => ExecuteAsync(client, "mutation { markAllNotificationsRead }")).ToList();
+                actions = Enumerable.Range(0, 20).Select(_ => ExecuteAsync(client, "mutation { markAllNotificationsRead }")).ToList();
                 await Task.Delay(Blocked);
                 await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
-                var early = actions.FirstOrDefault(action => action.IsCompleted);
-                Assert.True(early is null, early is null ? "" : early.IsFaulted ? early.Exception!.ToString() : early.Result.ToString());
-
                 // Past the bound an action is turned away instead of queued, and reads still run.
                 actions.AddRange(Enumerable.Range(0, 60).Select(_ => ExecuteAsync(client, "mutation { markAllNotificationsRead }")));
                 await Task.Delay(Blocked);
                 await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
-                Assert.Equal(actions.Count - TickGateRequestMiddleware.MaxWaiting, actions.Count(action => action.IsCompleted));
+                Assert.Equal(actions.Count - WaitingActions.Anonymous, actions.Count(action => action.IsCompleted));
 
-                var mixed = await ExecuteAsync(client, "mutation { markAllGameNewsRead markAllNotificationsRead }").WaitAsync(Deadline);
+                var mixed = await ExecuteAsync(client, "mutation { ... on Mutation { markAllGameNewsRead } ...Rest } fragment Rest on Mutation { markAllNotificationsRead }").WaitAsync(Deadline);
                 Assert.Contains("MIXED_MUTATION", mixed.GetProperty("errors").ToString());
             }
         }
@@ -277,6 +274,46 @@ public sealed class TickGateTests
         {
             await Task.WhenAll(actions).WaitAsync(Deadline);
         }
+    }
+
+    [Fact]
+    public void WaitingPlaces_AreSharedOut()
+    {
+        List<IDisposable> places = [];
+        IDisposable? Join(string? player, bool fromMaster = false)
+        {
+            var place = WaitingActions.TryJoin(player, fromMaster);
+            if (place is not null)
+            {
+                places.Add(place);
+            }
+
+            return place;
+        }
+
+        try
+        {
+            for (var player = 0; player < WaitingActions.Total / WaitingActions.PerPlayer; player++)
+            {
+                for (var index = 0; index < WaitingActions.PerPlayer; index++)
+                {
+                    Assert.NotNull(Join($"player-{player}"));
+                }
+
+                Assert.Null(Join($"player-{player}"));
+            }
+
+            // The queue is full for players, not for the master server.
+            Assert.Null(Join("newcomer"));
+            Assert.NotNull(Join(null, fromMaster: true));
+        }
+        finally
+        {
+            places.ForEach(place => place.Dispose());
+        }
+
+        using var free = WaitingActions.TryJoin("newcomer", fromMaster: false);
+        Assert.NotNull(free);
     }
 
     [Fact]

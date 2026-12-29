@@ -1,5 +1,6 @@
 using Api.Data;
 using System.Diagnostics;
+using System.Security.Claims;
 using HotChocolate.Execution;
 using HotChocolate.Language;
 using Microsoft.EntityFrameworkCore;
@@ -11,10 +12,8 @@ namespace Api.Utilities;
 public static class TickGateRequestMiddleware
 {
     public const string Key = "TickGate";
-    public const int MaxWaiting = 128;
     private const string BusyMessage = "The server was busy processing a tick. Nothing was changed, please try again.";
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
-    private static int _waiting;
 
     public static RequestDelegate Create(RequestDelegate next) => async context =>
     {
@@ -32,23 +31,26 @@ public static class TickGateRequestMiddleware
             return;
         }
 
-        if (AllAre(mutation, MasterOnlyMutations))
+        var fields = RootFields(context, mutation.SelectionSet, []).Where(name => name != "__typename").ToList();
+        if (fields.Count > 0 && fields.All(MasterOnlyMutations.Contains))
         {
             await next(context);
             return;
         }
 
         // A request mixing the two would hold off the tick for as long as the master server takes.
-        if (mutation.SelectionSet.Selections.Any(selection => selection is FieldNode field && MasterOnlyMutations.Contains(field.Name.Value)))
+        if (fields.Any(MasterOnlyMutations.Contains))
         {
             Refuse(context, "Send this change in a request of its own.", "MIXED_MUTATION");
             return;
         }
 
-        // Each waiting action holds an execution slot and they are all released together, so their number is bounded.
-        if (Interlocked.Increment(ref _waiting) > MaxWaiting)
+        var fromMaster = fields.Count > 0 && fields.All(FromMasterServer.Contains);
+        var user = context.RequestServices.GetService<IHttpContextAccessor>()?.HttpContext?.User;
+        var playerId = user?.Identity?.IsAuthenticated == true ? user.FindFirstValue(ClaimTypes.NameIdentifier) : null;
+        var place = WaitingActions.TryJoin(playerId, fromMaster);
+        if (place is null)
         {
-            Interlocked.Decrement(ref _waiting);
             Refuse(context, BusyMessage, "TICK_BUSY");
             return;
         }
@@ -61,14 +63,14 @@ public static class TickGateRequestMiddleware
         }
         finally
         {
-            Interlocked.Decrement(ref _waiting);
+            place.Dispose();
         }
 
         using var lease = entered;
         TickGate.MarkHeldByCurrentAction();
 
         // The wait counts against the execution timeout. Refuse before anything runs rather than be cut off half done.
-        if (waited.Elapsed > LongestWait && !AllAre(mutation, FromMasterServer))
+        if (waited.Elapsed > LongestWait && !fromMaster)
         {
             Refuse(context, BusyMessage, "TICK_BUSY");
             return;
@@ -115,8 +117,28 @@ public static class TickGateRequestMiddleware
         "syncPersonalAccountNameFromMaster", "purgePlayerAccountFromMaster",
     ];
 
-    private static bool AllAre(OperationDefinitionNode mutation, HashSet<string> names) =>
-        mutation.SelectionSet.Selections.All(selection => selection is FieldNode field && names.Contains(field.Name.Value));
+    /// <summary>The names of the fields the mutation runs, with fragments expanded.</summary>
+    private static IEnumerable<string> RootFields(RequestContext context, SelectionSetNode selections, HashSet<string> spread)
+    {
+        foreach (var selection in selections.Selections)
+        {
+            var nested = selection switch
+            {
+                InlineFragmentNode inline => RootFields(context, inline.SelectionSet, spread),
+                FragmentSpreadNode reference when spread.Add(reference.Name.Value) => context.OperationDocumentInfo.Document!.Definitions
+                    .OfType<FragmentDefinitionNode>()
+                    .Where(fragment => fragment.Name.Value == reference.Name.Value)
+                    .SelectMany(fragment => RootFields(context, fragment.SelectionSet, spread)),
+                FieldNode field => [field.Name.Value],
+                _ => [],
+            };
+
+            foreach (var name in nested)
+            {
+                yield return name;
+            }
+        }
+    }
 
     private static OperationDefinitionNode? FindMutation(RequestContext context)
     {

@@ -270,7 +270,7 @@ public class Program
             // An action waits for a running tick inside this budget, so it has to outlast a slow tick.
             .ModifyRequestOptions(options => options.ExecutionTimeout = TimeSpan.FromSeconds(60))
             // Actions waiting for a tick each hold an execution slot; the default of 64 would leave reads queued behind them.
-            .ModifyServerOptions(options => options.MaxConcurrentExecutions = TickGateRequestMiddleware.MaxWaiting + 64)
+            .ModifyServerOptions(options => options.MaxConcurrentExecutions = WaitingActions.Total + WaitingActions.FromMaster + 64)
             .AddQueryType<Query>()
             .AddMutationType<Mutation>()
             .AddSubscriptionType<Subscription>()
