@@ -55,6 +55,6 @@ public sealed class BankCurrencyCoverTests
         await BankCurrencyCover.ConvertAsync(db, company, [deposit, eur, czk], "CZK", 0.05m, Rates, 1);
 
         Assert.Equal(10_000m, deposit.Balance);
-        Assert.Equal((499.99m, 0.05m), (eur.Balance, czk.Balance));
+        Assert.Equal((499.99m, 0.24m), (eur.Balance, czk.Balance)); // the whole cent, less the fee
     }
 }

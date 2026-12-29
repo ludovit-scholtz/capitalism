@@ -59,15 +59,18 @@ public static class BankCurrencyCover
                     FxRateHelper.ConvertAmount(take, currencyCode, source.CurrencyCode, rates) / afterFee * 100m) / 100m);
             target ??= await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(
                 db, companyId, currencyCode, cancellationToken);
+            // A source cent can be worth many cents of the target: all of it arrives.
+            var received = Math.Floor(
+                FxRateHelper.ConvertAmount(cost * afterFee, source.CurrencyCode, currencyCode, rates) * 100m) / 100m;
             source.Balance -= cost;
             source.ConcurrencyToken = Guid.NewGuid();
-            target.Balance += take;
+            target.Balance += received;
             target.ConcurrencyToken = Guid.NewGuid();
-            converted += take;
+            converted += received;
 
             var description = $"{source.CurrencyCode} converted to {currencyCode} for a bank payment";
             db.LedgerEntries.Add(Row(companyId, source.Id, LedgerCategory.ForexSwapOut, -cost, description, tick));
-            db.LedgerEntries.Add(Row(companyId, target.Id, LedgerCategory.ForexSwapIn, take, description, tick));
+            db.LedgerEntries.Add(Row(companyId, target.Id, LedgerCategory.ForexSwapIn, received, description, tick));
         }
 
         return target;
