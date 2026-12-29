@@ -298,7 +298,10 @@ public sealed class BankInterestPhase : ITickPhase
         }
     }
 
-    /// <summary>The depositor's ordinary account in the deposit's currency, which <see cref="DepositorAccountPhase"/> keeps open.</summary>
+    /// <summary>
+    /// The depositor's ordinary account in the deposit's currency. One the player closed is opened again here: interest is
+    /// income in that currency and is neither converted nor added to the deposit.
+    /// </summary>
     private static async Task<BankAccount> ReceivingAccountAsync(TickContext context, Guid companyId, string currencyCode)
     {
         var ordinary = CompanyBankingService.FindPreferredAccount(

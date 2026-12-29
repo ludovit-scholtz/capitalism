@@ -57,6 +57,7 @@ public sealed class LoanRepaymentPhase : ITickPhase
                 var totalPayment = principalPayment + interestPerPayment;
 
                 await CoverInstalmentAsync(context, loan, borrower.Id, totalPayment);
+                await EnsureLenderAccountAsync(context, loan, borrower.Id, lender.Id, totalPayment);
                 ProcessSinglePayment(context, loan, borrower, lender, totalPayment, principalPayment, interestPerPayment, paymentTick, isLastPayment);
 
                 // Stop processing further payments if the loan was closed or defaulted.
@@ -86,6 +87,24 @@ public sealed class LoanRepaymentPhase : ITickPhase
         var currency = LoanCurrencyOf(context, loan);
         var account = SettlementAccountOf(context, loan, borrowerId, currency);
         await context.CoverChargeAsync(borrowerId, payment, currency, account);
+    }
+
+    /// <summary>
+    /// A lender that closed its account in the loan's currency gets one back when an instalment is about to be paid: the
+    /// money would otherwise reach no account.
+    /// </summary>
+    private static async Task EnsureLenderAccountAsync(
+        TickContext context, Loan loan, Guid borrowerId, Guid lenderId, decimal payment)
+    {
+        var currency = LoanCurrencyOf(context, loan);
+        if ((SettlementAccountOf(context, loan, borrowerId, currency)?.Balance ?? 0m) < payment
+            || CompanyBankingService.FindPreferredAccount(context.GetCompanyBankAccounts(lenderId), currency) is not null)
+        {
+            return;
+        }
+
+        var opened = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, lenderId, currency);
+        context.BankAccountsById.TryAdd(opened.Id, opened);
     }
 
     private static int ComputePaymentsDue(Loan loan, long currentTick)
