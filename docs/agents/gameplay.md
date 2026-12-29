@@ -384,5 +384,5 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Mutations that only forward to the master server are listed in `TickGateRequestMiddleware` and skip the gate; every master administration and news call has a 10 s limit (an access lookup made under the gate 3 s; publishing outside the gate 60 s).
 - A mutation that waited more than 30 s for a tick is refused (`TICK_BUSY`) before it changes anything.
 - Mutations are refused over a WebSocket, which is for subscriptions only.
-- At most 128 actions wait for a tick (8 per player, 32 anonymous, calls from the master have 32 of their own); more are refused as `TICK_BUSY`. A request mixing a master-only mutation with another is refused.
+- At most 128 actions wait for a tick (8 per player, 16 per address without a session, 32 per address for calls from the master); more are refused as `TICK_BUSY`. A request mixing a master-only mutation with another is refused.
 - Accepted limit: a gate wait past the 60 s execution timeout cancels the request, calls from the master included. A tick that long is a fault in itself.

@@ -354,7 +354,7 @@ public sealed partial class MasterGameAdministrationService(
                 })
             },
             cancellationToken,
-            PublishLimit); // publishing is not idempotent and nothing retries it, so it gets time to finish
+            PublishLimit); // publishing is not idempotent, so it gets time to finish
 
         return payload.UpsertGameNewsEntry;
     }

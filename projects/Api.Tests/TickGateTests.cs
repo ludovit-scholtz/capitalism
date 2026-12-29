@@ -264,7 +264,7 @@ public sealed class TickGateTests
                 actions.AddRange(Enumerable.Range(0, 60).Select(_ => ExecuteAsync(client, "mutation { markAllNotificationsRead }")));
                 await Task.Delay(Blocked);
                 await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
-                Assert.Equal(actions.Count - WaitingActions.Anonymous, actions.Count(action => action.IsCompleted));
+                Assert.Equal(actions.Count - WaitingActions.PerAddress, actions.Count(action => action.IsCompleted));
 
                 var mixed = await ExecuteAsync(client, "mutation { ... on Mutation { markAllGameNewsRead } ...Rest } fragment Rest on Mutation { markAllNotificationsRead }").WaitAsync(Deadline);
                 Assert.Contains("MIXED_MUTATION", mixed.GetProperty("errors").ToString());
@@ -280,9 +280,9 @@ public sealed class TickGateTests
     public void WaitingPlaces_AreSharedOut()
     {
         List<IDisposable> places = [];
-        IDisposable? Join(string? player, bool fromMaster = false)
+        IDisposable? Join(string? player, bool fromMaster = false, string address = "a")
         {
-            var place = WaitingActions.TryJoin(player, fromMaster);
+            var place = WaitingActions.TryJoin(player, address, fromMaster);
             if (place is not null)
             {
                 places.Add(place);
@@ -306,13 +306,20 @@ public sealed class TickGateTests
             // The queue is full for players, not for the master server.
             Assert.Null(Join("newcomer"));
             Assert.NotNull(Join(null, fromMaster: true));
+            for (var index = 0; index < WaitingActions.FromMaster; index++)
+            {
+                Join(null, fromMaster: true, address: "stranger");
+            }
+
+            Assert.Null(Join(null, fromMaster: true, address: "stranger"));
+            Assert.NotNull(Join(null, fromMaster: true));
         }
         finally
         {
             places.ForEach(place => place.Dispose());
         }
 
-        using var free = WaitingActions.TryJoin("newcomer", fromMaster: false);
+        using var free = WaitingActions.TryJoin("newcomer", "a", fromMaster: false);
         Assert.NotNull(free);
     }
 

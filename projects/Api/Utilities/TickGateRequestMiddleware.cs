@@ -46,9 +46,10 @@ public static class TickGateRequestMiddleware
         }
 
         var fromMaster = fields.Count > 0 && fields.All(FromMasterServer.Contains);
-        var user = context.RequestServices.GetService<IHttpContextAccessor>()?.HttpContext?.User;
+        var http = context.RequestServices.GetService<IHttpContextAccessor>()?.HttpContext;
+        var user = http?.User;
         var playerId = user?.Identity?.IsAuthenticated == true ? user.FindFirstValue(ClaimTypes.NameIdentifier) : null;
-        var place = WaitingActions.TryJoin(playerId, fromMaster);
+        var place = WaitingActions.TryJoin(playerId, http?.Connection.RemoteIpAddress?.ToString() ?? "unknown", fromMaster);
         if (place is null)
         {
             Refuse(context, BusyMessage, "TICK_BUSY");
