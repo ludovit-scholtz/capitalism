@@ -24,7 +24,7 @@ public sealed class UnitOperationalStatusTests
         var token = payload.GetProperty("token").GetString()!;
         var playerId = payload.GetProperty("player").GetProperty("id").GetGuid();
 
-        Guid buildingId, shelfId, trickleId, factoryId, neverId, marketingId, slowId, newId, restockedId, starvedShelfId, toppedUpId;
+        Guid buildingId, shelfId, trickleId, factoryId, neverId, marketingId, slowId, newId, restockedId, starvedShelfId, toppedUpId, busyId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -59,6 +59,10 @@ public sealed class UnitOperationalStatusTests
             starvedShelf.GridY = 2;
             var toppedUp = Unit(UnitType.PublicSales, 1, product.Id);
             toppedUp.GridY = 2;
+            var busy = Unit(UnitType.Manufacturing, 2, product.Id);
+            busy.GridY = 2;
+            db.Add(busy);
+            busyId = busy.Id;
             db.AddRange(company, building, shelf, trickle, starved, never, marketing, slow, restocked, starvedShelf, toppedUp);
             db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = toppedUp.Id, ProductTypeId = product.Id, Quantity = 100m });
             // Empty for thirty ticks, restocked this tick after sales had run.
@@ -66,16 +70,18 @@ public sealed class UnitOperationalStatusTests
             // Stock left below one unit, still selling tiny amounts every tick.
             db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = shelf.Id, ProductTypeId = product.Id, Quantity = 0.3m });
             db.Add(new Inventory { Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = trickle.Id, ProductTypeId = product.Id, Quantity = 50m });
-            void Moved(BuildingUnit unit, long tick, decimal inflow = 0m, decimal outflow = 0m, decimal consumed = 0m) =>
+            void Moved(BuildingUnit unit, long tick, decimal inflow = 0m, decimal outflow = 0m, decimal consumed = 0m, decimal produced = 0m) =>
                 db.BuildingUnitResourceHistories.Add(new BuildingUnitResourceHistory
                 {
                     Id = Guid.NewGuid(), BuildingId = building.Id, BuildingUnitId = unit.Id, ProductTypeId = product.Id, Tick = tick,
-                    InflowQuantity = inflow, OutflowQuantity = outflow, ConsumedQuantity = consumed,
+                    InflowQuantity = inflow, OutflowQuantity = outflow, ConsumedQuantity = consumed, ProducedQuantity = produced,
                 });
             Moved(shelf, 80, outflow: 5m);
             for (var tick = 81; tick <= 100; tick++) Moved(shelf, tick, outflow: 0.01m);
             Moved(trickle, 100, outflow: 0.2m);
             Moved(starved, 70, consumed: 4m);
+            Moved(busy, 90, produced: 1m);
+            Moved(busy, 99, inflow: 0.01m);
             // Slivers far below a batch keep arriving; they are not work.
             for (var tick = 81; tick <= 100; tick++) Moved(starved, tick, inflow: 0.01m);
             // Sold 0.8 a tick until the shelf fell below one unit just now.
@@ -116,6 +122,7 @@ public sealed class UnitOperationalStatusTests
         Assert.Equal(("NO_INVENTORY", 20), statuses[shelfId]);
         Assert.Equal(0, statuses[trickleId].Idle); // a slow shop with stock is not idle
         Assert.Equal(("NO_INPUTS", 30), statuses[factoryId]);
+        Assert.Equal(("NO_INPUTS", 10), statuses[busyId]); // idle since it last produced
         Assert.Equal(("NO_INVENTORY", 48), statuses[neverId]);
         Assert.Equal(1, statuses[slowId].Idle); // slow sales count until the last whole unit is gone
         Assert.Equal(("NO_INVENTORY", 3), statuses[newId]); // not two days old
