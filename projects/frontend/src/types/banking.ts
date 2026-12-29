@@ -117,6 +117,7 @@ export interface BankInfoSummary {
   outstandingLoanPrincipal: number
   availableLendingCapacity: number
   baseCapitalDeposited: boolean
+  hasCustomerDeposits?: boolean
   // Liquidity / central-bank fields
   centralBankDebt: number
   centralBankInterestRatePercent: number

@@ -52,6 +52,8 @@ public sealed class BankInfoSummary
     public decimal AvailableLendingCapacity { get; set; }
     /// <summary>Whether the bank has met the base-capital deposit requirement.</summary>
     public bool BaseCapitalDeposited { get; set; }
+    /// <summary>Whether another company still has money deposited here (only filled for a single bank).</summary>
+    public bool HasCustomerDeposits { get; set; }
 
     // ── Liquidity / Central-Bank fields (owner view) ─────────────────────────
 

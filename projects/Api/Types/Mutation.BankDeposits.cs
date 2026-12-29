@@ -290,6 +290,7 @@ public sealed partial class Mutation
             OutstandingLoanPrincipal = outstandingPrincipal,
             AvailableLendingCapacity = available,
             BaseCapitalDeposited = bank.BaseCapitalDeposited,
+            HasCustomerDeposits = await HasCustomerDepositsAsync(db, bank),
             CentralBankDebt = bank.CentralBankDebt,
             CentralBankInterestRatePercent = centralBankRate,
             ReserveRequirement = reserveRequirement,

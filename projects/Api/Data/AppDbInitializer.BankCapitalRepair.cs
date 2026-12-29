@@ -18,7 +18,7 @@ public sealed partial class AppDbInitializer
     /// </summary>
     internal static async Task RepairBankBaseCapitalAsync(AppDbContext db)
     {
-        var tick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultAsync();
+        var tick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultDeterministicAsync();
         await RefundExcessBaseCapitalAsync(db, tick);
         await CloseBanksWithoutBaseCapitalAsync(db, tick);
     }
@@ -60,7 +60,9 @@ public sealed partial class AppDbInitializer
             .Include(bank => bank.Company)
             .Where(bank => bank.Type == BuildingType.Bank && bank.BaseCapitalDeposited && !bank.IsGovernmentOwned
                 && bank.DestroyedAtUtc == null
-                && !db.BankAccounts.Any(account => account.BankBuildingId == bank.Id && account.IsBaseCapitalDeposit))
+                && !db.BankAccounts.Any(account => account.BankBuildingId == bank.Id && account.IsBaseCapitalDeposit)
+                // A bought bank's capital row stays with the seller and goes when that account is purged.
+                && !db.BuildingSaleOffers.Any(offer => offer.BuildingId == bank.Id && offer.Status == BuildingSaleOfferStatus.Accepted))
             .ToListAsync();
         if (banks.Count == 0)
         {

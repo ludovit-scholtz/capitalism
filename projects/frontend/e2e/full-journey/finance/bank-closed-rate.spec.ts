@@ -15,7 +15,7 @@ for (const totalDeposits of [5_000, 0]) {
     })
     player.activeAccountType = 'COMPANY'
     player.activeCompanyId = 'lender-company-1'
-    const bank: MockBankInfo = {
+    const bank: MockBankInfo & { hasCustomerDeposits: boolean } = {
       bankBuildingId: 'bank-building-1',
       bankBuildingName: 'City Bank',
       cityId: 'city-ba',
@@ -25,6 +25,7 @@ for (const totalDeposits of [5_000, 0]) {
       depositInterestRatePercent: 3,
       lendingInterestRatePercent: 8,
       totalDeposits,
+      hasCustomerDeposits: totalDeposits > 0,
       lendableCapacity: 0,
       outstandingLoanPrincipal: 0,
       availableLendingCapacity: 0,
@@ -46,5 +47,6 @@ for (const totalDeposits of [5_000, 0]) {
 
     await expect(page.getByRole('heading', { name: 'Base Capital Deposit Required' })).toBeVisible()
     await expect(page.locator('.drate-panel')).toHaveCount(totalDeposits ? 1 : 0)
+    await expect(page.locator('.depositors-section')).toHaveCount(totalDeposits ? 1 : 0)
   })
 }

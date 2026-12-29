@@ -1,8 +1,10 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
 using Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Api.Tests;
 
@@ -75,6 +77,24 @@ public sealed class BankCapitalRepairTests
         Assert.Empty(db.PlayerNotifications);
     }
 
+    [Fact]
+    public async Task BoughtBank_IsNotClosedWhenTheSellersCapitalRowIsGone()
+    {
+        await using var db = CreateDb();
+        var (company, bank) = AddBank(db, "EUR", capital: null);
+        db.Add(new BuildingSaleOffer
+        {
+            Id = Guid.NewGuid(), BuildingId = bank.Id, BuyerCompanyId = company.Id, BuyerPlayerId = company.PlayerId,
+            Status = BuildingSaleOfferStatus.Accepted,
+        });
+        await db.SaveChangesAsync();
+
+        await AppDbInitializer.RepairBankBaseCapitalAsync(db);
+
+        Assert.True((await db.Buildings.SingleAsync(b => b.Id == bank.Id)).BaseCapitalDeposited);
+        Assert.Empty(db.PlayerNotifications);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -117,6 +137,19 @@ public sealed class BankCapitalRepairTests
         if (hasCustomer)
         {
             Assert.False(result.TryGetProperty("errors", out var errors), errors.ToString());
+            // The tick still applies the rate and keeps charging the debt of a closed bank.
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Buildings.SingleAsync(b => b.Id == bankId)).CentralBankDebt = 1_000_000m;
+            var state = await db.GameStates.SingleAsync();
+            state.CurrentTick += 100;
+            await db.SaveChangesAsync();
+            var processor = new TickProcessor(
+                db, scope.ServiceProvider.GetServices<ITickPhase>(), scope.ServiceProvider.GetRequiredService<ILogger<TickProcessor>>());
+            await processor.ProcessTickAsync();
+            var after = await db.Buildings.AsNoTracking().SingleAsync(b => b.Id == bankId);
+            Assert.Equal(0m, after.DepositInterestRatePercent);
+            Assert.True(after.CentralBankDebt > 1_000_000m);
             return;
         }
 

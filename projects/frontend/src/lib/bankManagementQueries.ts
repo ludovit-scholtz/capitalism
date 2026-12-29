@@ -56,6 +56,7 @@ export const BANK_INFO_QUERY = `
       outstandingLoanPrincipal
       availableLendingCapacity
       baseCapitalDeposited
+      hasCustomerDeposits
       centralBankDebt
       centralBankInterestRatePercent
       reserveRequirement
