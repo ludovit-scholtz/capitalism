@@ -9,39 +9,36 @@ public static class WaitingActions
     public const int Total = 128;
     public const int PerPlayer = 8;
 
-    /// <summary>Calls without a session are counted by client address, login and registration among them.</summary>
-    public const int PerAddress = 16;
-
     /// <summary>
-    /// Server-to-server calls, which the master does not resend. Counted by address too, so that somebody else calling them with
-    /// a wrong key cannot use up the master's places.
+    /// Calls without a session are counted by client address, login and registration among them. Behind a proxy that is not
+    /// trusted to forward addresses they all share one, so the share is generous.
     /// </summary>
-    public const int FromMaster = 32;
+    public const int PerAddress = 64;
 
     private static readonly Dictionary<string, int> Waiting = [];
     private static int _queued;
 
     /// <summary>Takes a place in the queue, or returns null when the caller's share or the queue is full.</summary>
-    public static IDisposable? TryJoin(string? playerId, string address, bool fromMaster)
+    public static IDisposable? TryJoin(string? playerId, string address)
     {
-        var key = fromMaster ? $"master:{address}" : playerId ?? $"address:{address}";
-        var share = fromMaster ? FromMaster : playerId is null ? PerAddress : PerPlayer;
+        var key = playerId ?? $"address:{address}";
+        var share = playerId is null ? PerAddress : PerPlayer;
         lock (Waiting)
         {
             var mine = Waiting.GetValueOrDefault(key);
-            if (mine >= share || (!fromMaster && _queued >= Total))
+            if (mine >= share || _queued >= Total)
             {
                 return null;
             }
 
             Waiting[key] = mine + 1;
-            _queued += fromMaster ? 0 : 1;
+            _queued++;
         }
 
-        return new TickGate.Lease(() => Leave(key, fromMaster));
+        return new TickGate.Lease(() => Leave(key));
     }
 
-    private static void Leave(string key, bool fromMaster)
+    private static void Leave(string key)
     {
         lock (Waiting)
         {
@@ -50,7 +47,7 @@ public static class WaitingActions
                 Waiting.Remove(key);
             }
 
-            _queued -= fromMaster ? 0 : 1;
+            _queued--;
         }
     }
 }

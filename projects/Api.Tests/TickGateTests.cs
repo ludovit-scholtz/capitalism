@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using Api.Configuration;
 using Api.Data;
 using Api.Data.Entities;
 using Api.Engine;
@@ -10,6 +11,7 @@ using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Api.Tests;
 
@@ -280,9 +282,9 @@ public sealed class TickGateTests
     public void WaitingPlaces_AreSharedOut()
     {
         List<IDisposable> places = [];
-        IDisposable? Join(string? player, bool fromMaster = false, string address = "a")
+        IDisposable? Join(string? player)
         {
-            var place = WaitingActions.TryJoin(player, address, fromMaster);
+            var place = WaitingActions.TryJoin(player, "a");
             if (place is not null)
             {
                 places.Add(place);
@@ -303,24 +305,53 @@ public sealed class TickGateTests
                 Assert.Null(Join($"player-{player}"));
             }
 
-            // The queue is full for players, not for the master server.
+            // The queue is full.
             Assert.Null(Join("newcomer"));
-            Assert.NotNull(Join(null, fromMaster: true));
-            for (var index = 0; index < WaitingActions.FromMaster; index++)
-            {
-                Join(null, fromMaster: true, address: "stranger");
-            }
-
-            Assert.Null(Join(null, fromMaster: true, address: "stranger"));
-            Assert.NotNull(Join(null, fromMaster: true));
         }
         finally
         {
             places.ForEach(place => place.Dispose());
         }
 
-        using var free = WaitingActions.TryJoin("newcomer", "a", fromMaster: false);
+        using var free = WaitingActions.TryJoin("newcomer", "a");
         Assert.NotNull(free);
+    }
+
+    [Theory]
+    [InlineData("the-registration-key", false)]
+    [InlineData("somebody-elses-key", true)]
+    public async Task CallFromTheMaster_PassesAFullQueueOnlyWithItsKey(string key, bool refused)
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
+        factory.Services.GetRequiredService<IOptions<MasterServerRegistrationOptions>>().Value.RegistrationKey = "the-registration-key";
+
+        List<IDisposable> places = [];
+        for (var index = 0; index < WaitingActions.Total; index++)
+        {
+            places.Add(Assert.IsAssignableFrom<IDisposable>(WaitingActions.TryJoin($"player-{index}", "a")));
+        }
+
+        try
+        {
+            Task<JsonElement> call;
+            using (await TickGate.EnterTickAsync().WaitAsync(Deadline))
+            {
+                call = ExecuteAsync(
+                    client,
+                    "mutation($input: SyncPersonalAccountNameFromMasterInput!) { syncPersonalAccountNameFromMaster(input: $input) { __typename } }",
+                    new { input = new { registrationKey = key, serverKey = "server", playerEmail = "a@b.test", personalAccountName = "A" } });
+                await Task.WhenAny(call, Task.Delay(Blocked));
+                Assert.Equal(refused, call.IsCompleted);
+            }
+
+            Assert.Equal(refused, (await call.WaitAsync(Deadline)).ToString().Contains("TICK_BUSY", StringComparison.Ordinal));
+        }
+        finally
+        {
+            places.ForEach(place => place.Dispose());
+        }
     }
 
     [Fact]

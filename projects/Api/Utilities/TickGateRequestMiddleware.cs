@@ -1,9 +1,11 @@
+using Api.Configuration;
 using Api.Data;
 using System.Diagnostics;
 using System.Security.Claims;
 using HotChocolate.Execution;
 using HotChocolate.Language;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using RequestDelegate = HotChocolate.Execution.RequestDelegate;
 
 namespace Api.Utilities;
@@ -45,12 +47,14 @@ public static class TickGateRequestMiddleware
             return;
         }
 
-        var fromMaster = fields.Count > 0 && fields.All(FromMasterServer.Contains);
+        // Calls from the master are not queued or refused, as it does not resend them. Only with the registration key: the field
+        // name alone would let anybody past the bounds.
+        var fromMaster = fields.Count > 0 && fields.All(FromMasterServer.Contains) && CarriesRegistrationKey(context, mutation);
         var http = context.RequestServices.GetService<IHttpContextAccessor>()?.HttpContext;
         var user = http?.User;
         var playerId = user?.Identity?.IsAuthenticated == true ? user.FindFirstValue(ClaimTypes.NameIdentifier) : null;
-        var place = WaitingActions.TryJoin(playerId, http?.Connection.RemoteIpAddress?.ToString() ?? "unknown", fromMaster);
-        if (place is null)
+        var place = fromMaster ? null : WaitingActions.TryJoin(playerId, http?.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        if (!fromMaster && place is null)
         {
             Refuse(context, BusyMessage, "TICK_BUSY");
             return;
@@ -64,7 +68,7 @@ public static class TickGateRequestMiddleware
         }
         finally
         {
-            place.Dispose();
+            place?.Dispose();
         }
 
         using var lease = entered;
@@ -139,6 +143,17 @@ public static class TickGateRequestMiddleware
                 yield return name;
             }
         }
+    }
+
+    private static bool CarriesRegistrationKey(RequestContext context, OperationDefinitionNode mutation)
+    {
+        var key = context.RequestServices.GetRequiredService<IOptions<MasterServerRegistrationOptions>>().Value.RegistrationKey?.Trim();
+        return !string.IsNullOrEmpty(key)
+            && context.VariableValues
+                .SelectMany(variables => variables)
+                .Select(variable => variable.Value.ToString())
+                .Append(mutation.ToString())
+                .Any(text => text?.Contains($"\"{key}\"", StringComparison.Ordinal) == true);
     }
 
     private static OperationDefinitionNode? FindMutation(RequestContext context)
