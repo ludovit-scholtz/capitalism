@@ -96,7 +96,24 @@ public sealed class MoneyLooseEndTests
         }
 
         await LoseCompaniesAsync(0m);
-        Assert.Contains("INSUFFICIENT_PERSONAL_FUNDS", (await TestHelpers.ExecuteGraphQlAsync(client, create, null, token)).GetRawText());
+        // A second field that saves must not persist anything the refused one prepared.
+        var refused = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation { a: createCompany(input: { name: \"Unpaid\" }) { id } b: createCompany(input: { name: \"Unpaid too\" }) { id } }",
+            null, token);
+        Assert.Contains("INSUFFICIENT_PERSONAL_FUNDS", refused.GetRawText());
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.False(await db.Companies.AnyAsync(c => c.PlayerId == playerId));
+            // A company owner from before the grant was recorded is marked at startup.
+            var player = await db.Players.SingleAsync(p => p.Id == playerId);
+            player.OnboardingCompletedAtUtc = null;
+            db.Companies.Add(new Company { Id = Guid.NewGuid(), PlayerId = playerId, Name = "Older Co" });
+            await db.SaveChangesAsync();
+            await AppDbInitializer.MarkStarterGrantsUsedAsync(db);
+            Assert.NotNull(player.OnboardingCompletedAtUtc);
+        }
         await LoseCompaniesAsync(250_000m);
         var again = await TestHelpers.ExecuteGraphQlAsync(client, create, null, token);
         Assert.False(again.TryGetProperty("errors", out var errors), errors.ToString());

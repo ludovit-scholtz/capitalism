@@ -44,11 +44,20 @@ public sealed partial class Mutation
             .Select(state => state.CurrentTick)
             .FirstOrDefaultDeterministicAsync();
 
+        var name = input.Name?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New().SetMessage("Company name cannot be empty.").SetCode("INVALID_COMPANY_NAME").Build());
+        }
+
+        // Before anything is added: a refusal here must leave nothing for a later field of the request to save.
+        var (capital, capitalDescription) = await CompanyStartingCapitalAsync(db, player, httpContextAccessor.HttpContext!.RequestAborted);
         var company = new Company
         {
             Id = Guid.NewGuid(),
             PlayerId = userId,
-            Name = input.Name,
+            Name = name,
             TotalSharesIssued = DefaultCompanyShareCount,
             DividendPayoutRatio = DefaultDividendPayoutRatio,
             FoundedAtUtc = DateTime.UtcNow,
@@ -56,7 +65,6 @@ public sealed partial class Mutation
         };
 
         db.Companies.Add(company);
-        var capital = await CompanyStartingCapitalAsync(db, player, httpContextAccessor.HttpContext!.RequestAborted);
         var fundingAccount = await CompanyBankingService.EnsurePreferredAccountAsync(
             db,
             company.Id,
@@ -69,7 +77,7 @@ public sealed partial class Mutation
             CompanyId = company.Id,
             BankAccountId = fundingAccount.Id,
             Category = LedgerCategory.FounderContribution,
-            Description = "Initial founder company funding",
+            Description = capitalDescription,
             Amount = capital,
             RecordedAtTick = currentTick,
             RecordedAtUtc = DateTime.UtcNow,

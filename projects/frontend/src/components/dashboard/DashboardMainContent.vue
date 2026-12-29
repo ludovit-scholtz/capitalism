@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watchEffect } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -75,7 +75,7 @@ const personAccountTabs = computed(() => [
   { key: 'ledger', label: t('dashboard.personTabLedger') },
   { key: 'settings', label: t('dashboard.personTabSettings') },
 ])
-if (props.companies.length && personAccountTab.value === 'create-company') personAccountTab.value = 'overview'
+watchEffect(() => { if (props.companies.length && personAccountTab.value === 'create-company') personAccountTab.value = 'overview' })
 
 // ── Computed helpers ──────────────────────────────────────────────────────────
 const activeCompany = computed(() => getActiveCompany(auth.player, props.companies))
