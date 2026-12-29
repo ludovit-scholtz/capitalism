@@ -124,7 +124,20 @@ public static class CustomerDeposits
                 .ToListAsync(cancellationToken))
             .Where(account => !account.IsCustomerDeposit && (!account.IsBaseCapitalDeposit || (account.BankBuildingId == bank.Id && !ownDeposit)))
             .ToList();
-        // Only cash in the deposit's currency can be paid out; the central bank covers the rest.
+        if (useBankCash)
+        {
+            var shortOfCurrency = amount
+                - Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id));
+            var credited = await BankCurrencyCover.ConvertAsync(
+                db, bank.CompanyId, bankAccounts, deposit.CurrencyCode, shortOfCurrency,
+                await CompanyMoney.LoadRatesAsync(db), tick, cancellationToken);
+            if (credited is not null && !bankAccounts.Contains(credited))
+            {
+                bankAccounts.Add(credited);
+            }
+        }
+
+        // Only cash in the deposit's currency can be paid out, its own or just converted; the central bank covers the rest.
         var actualBankPay = useBankCash
             ? Math.Min(amount, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)))
             : 0m;

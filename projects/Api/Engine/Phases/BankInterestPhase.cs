@@ -123,6 +123,7 @@ public sealed class BankInterestPhase : ITickPhase
 
                 // Pay what the bank can from own cash; central bank covers the rest
                 var bankAccounts = context.GetCompanyBankAccounts(bankCompany.Id);
+                await ConvertForPaymentAsync(context, bankCompany.Id, deposit.CurrencyCode, interestThisTick);
                 var actualPaid = Math.Min(interestThisTick, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode)));
                 var shortfall = interestThisTick - actualPaid;
 
@@ -208,6 +209,11 @@ public sealed class BankInterestPhase : ITickPhase
 
             if (cbInterest > 0m)
             {
+                if (debtCurrency is not null)
+                {
+                    await ConvertForPaymentAsync(context, bankCompany.Id, debtCurrency, cbInterest);
+                }
+
                 // Interest compounds onto the debt if bank can't afford it
                 var interestPaid = Math.Min(cbInterest, Math.Max(0m, CompanyBankingService.GetAvailableBalance(accounts, debtCurrency)));
                 var interestFrom = CompanyBankingService.DebitByAccount(
@@ -274,6 +280,19 @@ public sealed class BankInterestPhase : ITickPhase
                     });
                 }
             }
+        }
+    }
+
+    /// <summary>Converts what the bank's company holds in other currencies when it is short for a payment.</summary>
+    private static async Task ConvertForPaymentAsync(TickContext context, Guid companyId, string currencyCode, decimal payment)
+    {
+        var accounts = context.GetCompanyBankAccounts(companyId).ToList();
+        var needed = payment - Math.Max(0m, CompanyBankingService.GetAvailableBalance(accounts, currencyCode));
+        var credited = await BankCurrencyCover.ConvertAsync(
+            context.Db, companyId, accounts, currencyCode, needed, context.EurFxRates, context.CurrentTick);
+        if (credited is not null)
+        {
+            context.BankAccountsById.TryAdd(credited.Id, credited);
         }
     }
 

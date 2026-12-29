@@ -339,3 +339,8 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 - A `GOODS_SALE` row (bought by another company through its purchasing unit) is the seller's revenue: taxed, operating profit, in building and city figures. The buyer deducts the same money.
 - It keeps its own category, so the admin public-sales figure stays public sales only.
+
+## Bank currency cover (decided 2026-12, #764)
+
+- Before borrowing for deposit interest, central bank interest or a withdrawal, a bank converts its company's ordinary accounts in other currencies (`BankCurrencyCover`): mid rate, no fee, at least 100 USD worth at a time, never a deposit or base capital.
+- A purge covers what customers are owed in one currency from the owner's cash in others before anything is lost.
