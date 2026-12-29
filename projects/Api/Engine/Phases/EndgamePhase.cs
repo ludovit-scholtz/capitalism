@@ -55,7 +55,7 @@ public sealed class EndgamePhase(
             .ToListAsync();
 
         var companies = context.CompaniesById.Values.ToList();
-        var buildings = context.BuildingsById.Values.ToList();
+        var buildings = context.EveryBuilding;
         var lots = context.LotsByCompany.Values.SelectMany(list => list).DistinctBy(lot => lot.Id).ToList();
         var inventories = context.InventoryByBuilding.Values.SelectMany(list => list).DistinctBy(item => item.Id).ToList();
 

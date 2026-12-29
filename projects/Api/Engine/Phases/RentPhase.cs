@@ -124,17 +124,24 @@ public sealed class RentPhase : ITickPhase
         {
             var (companyId, currencyCode) = inCurrency.Key;
             var accounts = inCurrency.GroupBy(property => context.GetBuildingFundingAccount(property.Building)).ToList();
-            var owed = inCurrency.Sum(property => property.Costs - property.Income);
-            var held = CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(companyId).ToList(), currencyCode);
+            // A building assigned to its bank's own capital is paid from that capital, which neither side counts.
+            var missing = accounts
+                    .Where(onAccount => onAccount.Key is not { IsBaseCapitalDeposit: true })
+                    .Sum(onAccount => onAccount.Sum(property => property.Costs - property.Income))
+                - CompanyBankingService.GetOrdinaryBalance(context.GetCompanyBankAccounts(companyId).ToList(), currencyCode);
 
             foreach (var onAccount in accounts)
             {
                 var account = onAccount.Key;
-                // A building assigned to its bank's own capital is paid from that capital.
-                if (owed > held && account is not { IsBaseCapitalDeposit: true })
+                if (missing > 0m && account is not { IsBaseCapitalDeposit: true })
                 {
-                    var shortfall = onAccount.Sum(property => property.Costs - property.Income) - Math.Max(0m, account?.Balance ?? 0m);
-                    await context.CoverFromDepositsAsync(companyId, shortfall, account?.CurrencyCode ?? currencyCode, account);
+                    var shortfall = Math.Min(
+                        missing, onAccount.Sum(property => property.Costs - property.Income) - Math.Max(0m, account?.Balance ?? 0m));
+                    if (shortfall > 0m)
+                    {
+                        await context.CoverFromDepositsAsync(companyId, shortfall, account?.CurrencyCode ?? currencyCode, account);
+                        missing -= shortfall;
+                    }
                 }
 
                 account ??= context.GetBuildingFundingAccount(onAccount.First().Building);

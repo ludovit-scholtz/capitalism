@@ -169,7 +169,7 @@ public static class SourcingComparisonService
             ?? 1.0m;
         var query = db.BuildingUnits
             .Where(u => u.UnitType == UnitType.B2BSales
-                     && u.Building.CityId == building.CityId
+                     && u.Building.CityId == building.CityId && u.Building.DestroyedAtUtc == null
                      && u.BuildingId != building.Id)
             .Include(u => u.Building)
             .ThenInclude(b => b.Company)

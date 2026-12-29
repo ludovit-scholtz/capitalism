@@ -48,7 +48,7 @@ public sealed class VictoryCheckPhase(
             .ToListAsync();
 
         var companies = context.CompaniesById.Values.ToList();
-        var buildings = context.BuildingsById.Values.ToList();
+        var buildings = context.EveryBuilding;
         var lots = context.LotsByCompany.Values.SelectMany(list => list).DistinctBy(l => l.Id).ToList();
         var inventories = context.InventoryByBuilding.Values.SelectMany(list => list).DistinctBy(i => i.Id).ToList();
 

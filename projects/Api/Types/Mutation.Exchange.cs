@@ -61,7 +61,7 @@ public sealed partial class Mutation
                 .ThenInclude(b => b.City)
             .Include(u => u.Building)
                 .ThenInclude(b => b.Company)
-            .FirstOrDefaultAsync(u => u.Id == input.TargetBuildingUnitId);
+            .FirstOrDefaultAsync(u => u.Id == input.TargetBuildingUnitId && u.Building.DestroyedAtUtc == null);
 
         if (targetUnit is null || targetUnit.Building.Company.PlayerId != userId)
         {
@@ -284,7 +284,7 @@ public sealed partial class Mutation
                 .ThenInclude(b => b.City)
             .Include(u => u.Building)
                 .ThenInclude(b => b.Company)
-            .FirstOrDefaultAsync(u => u.Id == input.SourceBuildingUnitId);
+            .FirstOrDefaultAsync(u => u.Id == input.SourceBuildingUnitId && u.Building.DestroyedAtUtc == null);
 
         if (sourceUnit is null || sourceUnit.Building.Company.PlayerId != userId)
         {

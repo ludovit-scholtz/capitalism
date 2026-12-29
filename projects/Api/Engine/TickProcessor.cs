@@ -435,7 +435,7 @@ public sealed partial class TickProcessor(
             Db = db,
             GameState = gameState,
             BuildingsById = buildings.ToDictionary(b => b.Id),
-            CityByBuildingId = buildingCityLookup,
+            EveryBuilding = allBuildings,
             BuildingsByType = buildings
                 .GroupBy(b => b.Type)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase),
