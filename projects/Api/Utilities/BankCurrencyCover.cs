@@ -1,17 +1,15 @@
 using Api.Data;
 using Api.Data.Entities;
+using Api.Engine;
 
 namespace Api.Utilities;
 
 /// <summary>
 /// A bank short of one currency converts what its company holds in others before it borrows: at the exchange rate and
-/// without a fee, so it pays no central bank interest on money it has.
+/// for the usual forex fee, so it pays no central bank interest on money it has.
 /// </summary>
 public static class BankCurrencyCover
 {
-    /// <summary>At least this much is converted at once, so cents of interest do not convert cents of another currency.</summary>
-    private const decimal MinimumLotUsd = 100m;
-
     /// <summary>
     /// Converts enough of <paramref name="accounts"/>' other currencies to add <paramref name="needed"/> to the currency,
     /// or as much as they hold. Deposits are never touched. Returns the account credited, or null when nothing was.
@@ -32,7 +30,7 @@ public static class BankCurrencyCover
         }
 
         needed = Math.Ceiling(needed * 100m) / 100m;
-        var wanted = Math.Max(needed, CompanyMoney.FromUsd(MinimumLotUsd, currencyCode, rates));
+        var afterFee = 1m - GameConstants.ForexFeePercent / 100m;
         var sources = accounts
             .Where(account => !account.IsBankDeposit && account.ClosedAtUtc == null && account.Balance > 0m
                 && !string.Equals(account.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase))
@@ -48,8 +46,8 @@ public static class BankCurrencyCover
                 break;
             }
 
-            var worth = Math.Floor(FxRateHelper.ConvertAmount(source.Balance, source.CurrencyCode, currencyCode, rates) * 100m) / 100m;
-            var take = Math.Min(wanted - converted, worth);
+            var worth = Math.Floor(FxRateHelper.ConvertAmount(source.Balance * afterFee, source.CurrencyCode, currencyCode, rates) * 100m) / 100m;
+            var take = Math.Min(needed - converted, worth);
             if (take <= 0m)
             {
                 continue;
@@ -58,7 +56,7 @@ public static class BankCurrencyCover
             var cost = take == worth
                 ? source.Balance
                 : Math.Min(source.Balance, Math.Ceiling(
-                    FxRateHelper.ConvertAmount(take, currencyCode, source.CurrencyCode, rates) * 100m) / 100m);
+                    FxRateHelper.ConvertAmount(take, currencyCode, source.CurrencyCode, rates) / afterFee * 100m) / 100m);
             target ??= await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(
                 db, companyId, currencyCode, cancellationToken);
             source.Balance -= cost;

@@ -287,7 +287,8 @@ public sealed class BankInterestPhase : ITickPhase
     private static async Task ConvertForPaymentAsync(TickContext context, Guid companyId, string currencyCode, decimal payment)
     {
         var accounts = context.GetCompanyBankAccounts(companyId).ToList();
-        var needed = payment - Math.Max(0m, CompanyBankingService.GetAvailableBalance(accounts, currencyCode));
+        // Base capital is the last resort, and an overdraft has to be filled too.
+        var needed = payment - CompanyBankingService.GetOrdinaryBalance(accounts, currencyCode);
         var credited = await BankCurrencyCover.ConvertAsync(
             context.Db, companyId, accounts, currencyCode, needed, context.EurFxRates, context.CurrentTick);
         if (credited is not null)

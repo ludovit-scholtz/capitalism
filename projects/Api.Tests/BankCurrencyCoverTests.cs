@@ -19,14 +19,14 @@ public sealed class BankCurrencyCoverTests
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
     [Theory]
-    [InlineData(2_500, 1_000, 100, 900)] // converts just what is needed
-    [InlineData(5_000, 1_000, 200, 800)]
-    [InlineData(100_000, 1_000, 1_000, 0)] // all there is, the rest is the central bank's
-    public async Task ConvertsWhatIsNeededFromOtherCurrencies(int needed, int euros, int spentEuros, int leftEuros)
+    [InlineData(2_475, 2_475, 100)] // converts just what is needed, plus the 1% fee
+    [InlineData(4_950, 4_950, 200)]
+    [InlineData(100_000, 24_750, 1_000)] // all there is, the rest is the central bank's
+    public async Task ConvertsWhatIsNeededFromOtherCurrencies(int needed, int received, int spentEuros)
     {
         await using var db = NewContext();
         var company = Guid.NewGuid();
-        var eur = Account(company, "EUR", euros);
+        var eur = Account(company, "EUR", 1_000m);
         var czk = Account(company, "CZK", 0m);
         db.BankAccounts.AddRange(eur, czk);
         await db.SaveChangesAsync();
@@ -34,14 +34,14 @@ public sealed class BankCurrencyCoverTests
         var target = await BankCurrencyCover.ConvertAsync(db, company, [eur, czk], "CZK", needed, Rates, 1);
 
         Assert.Same(czk, target);
-        Assert.Equal((leftEuros, spentEuros * 25m), (eur.Balance, czk.Balance));
+        Assert.Equal((1_000m - spentEuros, (decimal)received), (eur.Balance, czk.Balance));
         var rows = db.LedgerEntries.Local.ToList();
         Assert.Equal(-spentEuros, rows.Single(row => row.BankAccountId == eur.Id).Amount);
-        Assert.Equal(spentEuros * 25m, rows.Single(row => row.BankAccountId == czk.Id).Amount);
+        Assert.Equal(received, rows.Single(row => row.BankAccountId == czk.Id).Amount);
     }
 
     [Fact]
-    public async Task ASmallNeed_ConvertsALot_AndDepositsAreNeverConverted()
+    public async Task ASmallNeed_ConvertsCentsOnly_AndDepositsAreNeverConverted()
     {
         await using var db = NewContext();
         var company = Guid.NewGuid();
@@ -55,6 +55,6 @@ public sealed class BankCurrencyCoverTests
         await BankCurrencyCover.ConvertAsync(db, company, [deposit, eur, czk], "CZK", 0.05m, Rates, 1);
 
         Assert.Equal(10_000m, deposit.Balance);
-        Assert.Equal((420m, 2_000m), (eur.Balance, czk.Balance)); // 100 USD = 80 EUR = 2,000 CZK
+        Assert.Equal((499.99m, 0.05m), (eur.Balance, czk.Balance));
     }
 }

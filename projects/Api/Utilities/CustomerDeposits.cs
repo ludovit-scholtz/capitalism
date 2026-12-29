@@ -126,11 +126,13 @@ public static class CustomerDeposits
             .ToList();
         if (useBankCash)
         {
-            var shortOfCurrency = amount
-                - Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id));
-            var credited = await BankCurrencyCover.ConvertAsync(
-                db, bank.CompanyId, bankAccounts, deposit.CurrencyCode, shortOfCurrency,
-                await CompanyMoney.LoadRatesAsync(db), tick, cancellationToken);
+            // Base capital is the last resort, and an overdraft has to be filled too.
+            var shortOfCurrency = amount - CompanyBankingService.GetOrdinaryBalance(bankAccounts, deposit.CurrencyCode);
+            var credited = shortOfCurrency <= 0m
+                ? null
+                : await BankCurrencyCover.ConvertAsync(
+                    db, bank.CompanyId, bankAccounts, deposit.CurrencyCode, shortOfCurrency,
+                    await CompanyMoney.LoadRatesAsync(db), tick, cancellationToken);
             if (credited is not null && !bankAccounts.Contains(credited))
             {
                 bankAccounts.Add(credited);
