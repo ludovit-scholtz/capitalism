@@ -25,7 +25,7 @@ public sealed partial class Mutation
             db.ChangeTracker.Clear();
             throw new GraphQLException(
                 ErrorBuilder.New()
-                    .SetMessage($"Opening a bank requires a base capital deposit of {baseCapital:N0} {currencyCode} from one account, on top of the price of the lot and building. After those, the account would hold {funding.Balance:N0} {currencyCode}.")
+                    .SetMessage($"Opening a bank requires a base capital deposit of {baseCapital:N0} {currencyCode} from one account, on top of the price of the lot and building. After those, the largest account would hold {funding.Balance:N0} {currencyCode}.")
                     .SetCode("INSUFFICIENT_FUNDS")
                     .Build());
         }

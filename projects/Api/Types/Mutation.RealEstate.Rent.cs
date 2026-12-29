@@ -141,7 +141,8 @@ public sealed partial class Mutation
         }
         catch (DbUpdateConcurrencyException ex) when (!ex.IsAboutBankAccount())
         {
-            // The lot went to someone else. The failed save charged nothing, so there is nothing to give back.
+            // The lot went to someone else. The failed save charged nothing; drop its pending changes.
+            db.ChangeTracker.Clear();
             throw new GraphQLException(
                 ErrorBuilder.New()
                     .SetMessage("This lot has already been purchased.")

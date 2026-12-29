@@ -655,7 +655,7 @@ async function buyBuilding() {
 
       <!-- Company balance banner -->
       <div v-if="selectedCompany" class="flex justify-between items-center mt-1 px-4 py-3 border border-divider rounded-lg bg-page">
-        <span class="font-medium">{{ selectedCompany.name }}</span>
+        <span class="font-medium">{{ selectedCompany.name }} · {{ t('buildings.largestAccount') }}</span>
         <strong class="text-good">{{ formatCurrency(companyBankBalanceInCityCurrency) }}</strong>
       </div>
 
