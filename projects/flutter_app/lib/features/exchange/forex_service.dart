@@ -6,7 +6,7 @@ const _ratesQuery = r'''
 ''';
 
 const _balancesQuery = r'''
-  query ForexBalances { playerCurrencyBalances { currencyCode currencySymbol balance } }
+  query ForexBalances { playerCurrencyBalances { currencyCode currencySymbol balance spendableBalance } }
 ''';
 
 const _historyQuery = r'''
@@ -44,7 +44,7 @@ const _activeMarketEventsQuery = r'''
 
 const _myBankAccountsQuery = r'''
   query ForexMyBankAccounts {
-    myBankAccounts { id accountNumber currencyCode currencySymbol balance ownerDisplayName ownerType isDepositAccount }
+    myBankAccounts { id accountNumber currencyCode currencySymbol balance spendableBalance ownerDisplayName ownerType isDepositAccount }
   }
 ''';
 

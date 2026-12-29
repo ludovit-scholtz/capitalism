@@ -409,7 +409,7 @@ onMounted(() => {
               <span>{{ t('stockExchange.settlementAccountLabel') }}</span>
               <select v-model="selectedSettlementBankAccountId" class="rounded-xl border border-divider bg-background px-3 py-2">
                 <option value="">{{ t('stockExchange.selectSettlementAccount') }}</option>
-                <option v-for="account in activeSettlementAccounts" :key="account.id" :value="account.id">{{ account.accountNumber }} · {{ formatCurrency(account.balance) }}</option>
+                <option v-for="account in activeSettlementAccounts" :key="account.id" :value="account.id">{{ account.accountNumber }} · {{ formatCurrency(account.spendableBalance ?? account.balance) }}</option>
               </select>
             </label>
             <p v-if="activeSettlementAccounts.length === 0" class="text-sm text-warning">{{ t('stockExchange.noUsdSettlementAccount') }}</p>

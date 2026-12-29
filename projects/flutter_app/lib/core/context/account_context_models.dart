@@ -6,6 +6,8 @@
 /// `AccountContextType` (`"PERSON"` / `"COMPANY"`).
 library;
 
+import 'dart:math' as math;
+
 /// One of the player's companies, as offered in the account-switcher list.
 /// [buildingCityIds] has one entry per building (not deduplicated), so
 /// callers can count occurrences to drive the "which city has the most of
@@ -54,7 +56,8 @@ class ActiveAccountInfo {
   factory ActiveAccountInfo.fromJson(Map<String, dynamic> json) => ActiveAccountInfo(
     playerId: json['id'] as String,
     displayName: (json['displayName'] as String?) ?? '',
-    availableCash: (json['personalCash'] as num?)?.toDouble() ?? 0,
+    // Money reserved for tax cannot be spent, so it is not shown as available.
+    availableCash: math.max(0, ((json['personalCash'] as num?) ?? 0) - ((json['personalTaxReserve'] as num?) ?? 0)).toDouble(),
     activeAccountType: (json['activeAccountType'] as String?) ?? 'PERSON',
     activeCompanyId: json['activeCompanyId'] as String?,
   );
