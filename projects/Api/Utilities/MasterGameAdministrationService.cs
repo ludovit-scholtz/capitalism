@@ -50,7 +50,8 @@ public sealed partial class MasterGameAdministrationService(
         PropertyNameCaseInsensitive = true,
     };
 
-    private static readonly TimeSpan AccessLookupLimit = TimeSpan.FromSeconds(10);
+    // Master calls are made by actions that hold off the tick, so a hung master must not be waited on for long.
+    private static readonly TimeSpan MasterCallLimit = TimeSpan.FromSeconds(10);
     private readonly ConcurrentDictionary<string, Task<MasterGameAdministrationAccessSnapshot>> _accessLookups = new(StringComparer.OrdinalIgnoreCase);
 
     // An admin action holds off the tick while it asks, so one request asks once, however many fields repeat it.
@@ -66,34 +67,24 @@ public sealed partial class MasterGameAdministrationService(
             return new MasterGameAdministrationAccessSnapshot(false, false, false);
         }
 
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(AccessLookupLimit);
-        GetGameAdministrationAccessResponse payload;
-        try
-        {
-            payload = await SendGraphQlAsync<GetGameAdministrationAccessResponse>(
-                """
-                query Access($input: GetGameAdministrationAccessInput!) {
-                  gameAdministrationAccess(input: $input) {
-                    hasGlobalAdminRole
-                    isRootAdministrator
-                    canAccessEveryGameDashboard
-                  }
-                }
-                """,
-                new
+        var payload = await SendGraphQlAsync<GetGameAdministrationAccessResponse>(
+            """
+            query Access($input: GetGameAdministrationAccessInput!) {
+              gameAdministrationAccess(input: $input) {
+                hasGlobalAdminRole
+                isRootAdministrator
+                canAccessEveryGameDashboard
+              }
+            }
+            """,
+            new
+            {
+                input = BuildServiceInput(new
                 {
-                    input = BuildServiceInput(new
-                    {
-                        email,
-                    })
-                },
-                limit.Token);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new HttpRequestException("The master server did not answer in time.");
-        }
+                    email,
+                })
+            },
+            cancellationToken);
 
         return new MasterGameAdministrationAccessSnapshot(
             payload.GameAdministrationAccess.HasGlobalAdminRole,
@@ -406,19 +397,30 @@ public sealed partial class MasterGameAdministrationService(
         CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient("master-server");
-        using var response = await client.PostAsJsonAsync(
-            options.Value.ApiUrl,
-            new GraphQlRequest
-            {
-                Query = query,
-                Variables = variables,
-            },
-            cancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(MasterCallLimit);
+        GraphQlResponse<TData> graphQlResponse;
+        try
+        {
+            using var response = await client.PostAsJsonAsync(
+                options.Value.ApiUrl,
+                new GraphQlRequest
+                {
+                    Query = query,
+                    Variables = variables,
+                },
+                limit.Token);
 
-        response.EnsureSuccessStatusCode();
+            response.EnsureSuccessStatusCode();
 
-        var graphQlResponse = await response.Content.ReadFromJsonAsync<GraphQlResponse<TData>>(JsonOptions, cancellationToken)
-            ?? throw new InvalidOperationException("Master API returned an empty response.");
+            graphQlResponse = await response.Content.ReadFromJsonAsync<GraphQlResponse<TData>>(JsonOptions, limit.Token)
+                ?? throw new InvalidOperationException("Master API returned an empty response.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Callers treat this like an unreachable master.
+            throw new HttpRequestException("The master server did not answer in time.");
+        }
 
         if (graphQlResponse.Errors is { Count: > 0 })
         {

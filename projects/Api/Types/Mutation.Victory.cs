@@ -210,7 +210,7 @@ public sealed partial class Mutation
                 entryType: "CHANGELOG",
                 status: "PUBLISHED",
                 localizations: newsLocalizations,
-                cancellationToken: new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token); // the gate is held
+                cancellationToken: ct);
         }
         catch (Exception ex)
         {

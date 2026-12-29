@@ -199,7 +199,7 @@ public sealed class EndgamePhase(
                 entryType: "CHANGELOG",
                 status: "PUBLISHED",
                 localizations: localizations,
-                cancellationToken: new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token); // the gate is held
+                cancellationToken: CancellationToken.None);
         }
         catch (Exception ex)
         {
