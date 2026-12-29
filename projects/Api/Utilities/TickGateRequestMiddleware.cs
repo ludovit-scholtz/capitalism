@@ -11,7 +11,10 @@ namespace Api.Utilities;
 public static class TickGateRequestMiddleware
 {
     public const string Key = "TickGate";
+    public const int MaxWaiting = 128;
+    private const string BusyMessage = "The server was busy processing a tick. Nothing was changed, please try again.";
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
+    private static int _waiting;
 
     public static RequestDelegate Create(RequestDelegate next) => async context =>
     {
@@ -35,14 +38,39 @@ public static class TickGateRequestMiddleware
             return;
         }
 
+        // A request mixing the two would hold off the tick for as long as the master server takes.
+        if (mutation.SelectionSet.Selections.Any(selection => selection is FieldNode field && MasterOnlyMutations.Contains(field.Name.Value)))
+        {
+            Refuse(context, "Send this change in a request of its own.", "MIXED_MUTATION");
+            return;
+        }
+
+        // Each waiting action holds an execution slot and they are all released together, so their number is bounded.
+        if (Interlocked.Increment(ref _waiting) > MaxWaiting)
+        {
+            Interlocked.Decrement(ref _waiting);
+            Refuse(context, BusyMessage, "TICK_BUSY");
+            return;
+        }
+
         var waited = Stopwatch.StartNew();
-        using var lease = await TickGate.EnterActionAsync(context.RequestAborted);
+        TickGate.Lease entered;
+        try
+        {
+            entered = await TickGate.EnterActionAsync(context.RequestAborted);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _waiting);
+        }
+
+        using var lease = entered;
         TickGate.MarkHeldByCurrentAction();
 
         // The wait counts against the execution timeout. Refuse before anything runs rather than be cut off half done.
         if (waited.Elapsed > LongestWait && !AllAre(mutation, FromMasterServer))
         {
-            Refuse(context, "The server was busy processing a tick. Nothing was changed, please try again.", "TICK_BUSY");
+            Refuse(context, BusyMessage, "TICK_BUSY");
             return;
         }
 

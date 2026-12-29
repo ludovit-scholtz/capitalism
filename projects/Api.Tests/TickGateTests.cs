@@ -262,6 +262,15 @@ public sealed class TickGateTests
                 await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
                 var early = actions.FirstOrDefault(action => action.IsCompleted);
                 Assert.True(early is null, early is null ? "" : early.IsFaulted ? early.Exception!.ToString() : early.Result.ToString());
+
+                // Past the bound an action is turned away instead of queued, and reads still run.
+                actions.AddRange(Enumerable.Range(0, 60).Select(_ => ExecuteAsync(client, "mutation { markAllNotificationsRead }")));
+                await Task.Delay(Blocked);
+                await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
+                Assert.Equal(actions.Count - TickGateRequestMiddleware.MaxWaiting, actions.Count(action => action.IsCompleted));
+
+                var mixed = await ExecuteAsync(client, "mutation { markAllGameNewsRead markAllNotificationsRead }").WaitAsync(Deadline);
+                Assert.Contains("MIXED_MUTATION", mixed.GetProperty("errors").ToString());
             }
         }
         finally
