@@ -146,7 +146,7 @@ onUnmounted(() => {
         </span>
         <span class="account-option-meta">
           <span v-if="option.accountType === 'PERSON' && auth.player?.personalCash != null" class="account-option-cash">
-            {{ formatCurrency(auth.player.personalCash) }}
+            {{ formatCurrency(Math.max(0, auth.player.personalCash - (auth.player.personalTaxReserve ?? 0))) }}
           </span>
           <span v-else-if="option.cash != null" class="account-option-cash">
             {{ formatCurrency(option.cash) }}

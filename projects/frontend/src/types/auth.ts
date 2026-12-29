@@ -17,6 +17,7 @@ export interface Player {
   createdAtUtc: string
   lastLoginAtUtc: string | null
   personalCash: number
+  personalTaxReserve?: number
   activeAccountType: AccountContextType
   activeCompanyId: string | null
   onboardingCompletedAtUtc: string | null

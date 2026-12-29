@@ -99,7 +99,7 @@
                   @change="emit('update:settlement-bank-account-id', ($event.target as HTMLSelectElement).value)"
                 >
                   <option value="">{{ t('stockExchange.selectSettlementAccount') }}</option>
-                  <option v-for="account in activeSettlementAccounts" :key="account.id" :value="account.id">{{ account.accountNumber }} · {{ formatCurrency(account.balance) }}</option>
+                  <option v-for="account in activeSettlementAccounts" :key="account.id" :value="account.id">{{ account.accountNumber }} · {{ formatCurrency(account.spendableBalance ?? account.balance) }}</option>
                 </select>
                 <p v-if="activeSettlementAccounts.length === 0" class="trade-order-hint mt-1">{{ t('stockExchange.noUsdSettlementAccount') }}</p>
               </div>

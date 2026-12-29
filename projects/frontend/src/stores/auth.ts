@@ -26,6 +26,7 @@ const PLAYER_SELECTION = `
   createdAtUtc
   lastLoginAtUtc
   personalCash
+  personalTaxReserve
   activeAccountType
   activeCompanyId
   onboardingCompletedAtUtc

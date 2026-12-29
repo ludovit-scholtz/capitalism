@@ -753,7 +753,7 @@ export default {
     ownedBy: 'Owned by {name}',
     cashLabel: 'Cash',
     cashExplain: 'Liquid funds held in all company accounts.',
-    personalCashExplain: 'Cash held in the personal account, matching the balance shown in the account switcher.',
+    personalCashExplain: 'Cash held in the personal account, including money reserved for tax.',
     buildingsLabel: 'Buildings',
     buildingsExplain: 'Asset value of owned buildings, calculated as base cost × level.',
     inventoryLabel: 'Inventory',
