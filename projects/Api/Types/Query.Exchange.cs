@@ -55,8 +55,7 @@ public sealed partial class Query
     }
 
     // Read-time self-heal for local/stale databases: mine lots must always have resource, quality, and quantity, and each
-    // city must keep per-resource mine coverage. The tick writes lots too, so a repair that is needed waits for it like a
-    // player action does; a city that needs none is read without waiting.
+    // city must keep per-resource mine coverage. The tick writes lots too, so the repair is skipped while one runs, and a read never waits.
     private static async Task RepairCityLotsAsync(Guid cityId, AppDbContext db, CancellationToken ct)
     {
         if (!await StageAsync())
@@ -65,7 +64,12 @@ public sealed partial class Query
         }
 
         db.ChangeTracker.Clear();
-        using var hold = await TickGate.EnterActionAsync(ct);
+        using var hold = TickGate.TryEnterAction();
+        if (hold is null)
+        {
+            return; // a tick is running; the stored rows are shown and a later read repairs them
+        }
+
         if (await StageAsync())
         {
             await db.SaveChangesAsync(ct);

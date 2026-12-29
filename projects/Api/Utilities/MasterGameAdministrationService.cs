@@ -139,7 +139,6 @@ public sealed partial class MasterGameAdministrationService(
         string targetEmail,
         CancellationToken cancellationToken = default)
     {
-        TickGate.LeaveCurrentAction(); // nothing is written here, so a slow master server must not hold up the tick
         EnsureConfigured();
 
         var payload = await SendGraphQlAsync<AssignGlobalGameAdminResponse>(
@@ -172,7 +171,6 @@ public sealed partial class MasterGameAdministrationService(
         string targetEmail,
         CancellationToken cancellationToken = default)
     {
-        TickGate.LeaveCurrentAction(); // nothing is written here, so a slow master server must not hold up the tick
         EnsureConfigured();
 
         await SendGraphQlAsync<RemoveGlobalGameAdminResponse>(
@@ -248,7 +246,6 @@ public sealed partial class MasterGameAdministrationService(
         IReadOnlyCollection<Guid> entryIds,
         CancellationToken cancellationToken = default)
     {
-        TickGate.LeaveCurrentAction(); // nothing is written here, so a slow master server must not hold up the tick
         if (!options.Value.IsConfigured() || entryIds.Count == 0)
         {
             return;
@@ -275,7 +272,6 @@ public sealed partial class MasterGameAdministrationService(
         string playerEmail,
         CancellationToken cancellationToken = default)
     {
-        TickGate.LeaveCurrentAction(); // nothing is written here, so a slow master server must not hold up the tick
         if (!options.Value.IsConfigured())
         {
             return 0;
@@ -307,7 +303,6 @@ public sealed partial class MasterGameAdministrationService(
         IReadOnlyList<GameNewsLocalizationInput> localizations,
         CancellationToken cancellationToken = default)
     {
-        TickGate.LeaveCurrentAction(); // nothing is written here, so a slow master server must not hold up the tick
         EnsureConfigured();
 
         var payload = await SendGraphQlAsync<UpsertGameNewsEntryResponse>(

@@ -381,4 +381,4 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 - A GraphQL mutation waits while a tick is processed (`TickGate`); mutations still run alongside each other and queries are never held up. A player waits a few seconds rather than having the action accepted and the money spent twice.
 - A new writer of balances, loans, buildings or lots outside GraphQL (REST endpoint, hosted service) must take `TickGate.EnterActionAsync` too.
-- A mutation that only calls another server after its last database write calls `TickGate.LeaveCurrentAction()` first, so a slow server cannot hold up the tick.
+- Mutations that only forward to the master server are listed in `TickGateRequestMiddleware` and skip the gate; a master call made under the gate gets a 10 s limit.

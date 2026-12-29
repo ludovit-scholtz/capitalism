@@ -12,7 +12,6 @@ public static class TickGate
     private static readonly SemaphoreSlim Turnstile = new(1, 1);
     private static readonly SemaphoreSlim Room = new(1, 1);
     private static readonly SemaphoreSlim ReaderCountLock = new(1, 1);
-    private static readonly AsyncLocal<Lease?> CurrentActionLease = new();
     private static int _actions;
 
     /// <summary>Waits until no tick is running or waiting, then holds ticks off until the lease is disposed.</summary>
@@ -60,14 +59,41 @@ public static class TickGate
         });
     }
 
-    /// <summary>Remembers the lease of the action running on this async flow, for <see cref="LeaveCurrentAction"/>.</summary>
-    public static void SetCurrentAction(Lease lease) => CurrentActionLease.Value = lease;
+    /// <summary>Like <see cref="EnterActionAsync"/>, but returns null instead of waiting while a tick runs or waits.</summary>
+    public static Lease? TryEnterAction()
+    {
+        if (!Turnstile.Wait(0))
+        {
+            return null;
+        }
 
-    /// <summary>
-    /// Lets ticks run again before the current action has returned. Only for an action that has nothing left to write to the
-    /// game database and is about to wait for another server.
-    /// </summary>
-    public static void LeaveCurrentAction() => CurrentActionLease.Value?.Dispose();
+        try
+        {
+            if (!ReaderCountLock.Wait(0))
+            {
+                return null;
+            }
+
+            try
+            {
+                if (_actions == 0 && !Room.Wait(0))
+                {
+                    return null;
+                }
+
+                _actions++;
+                return new Lease(ExitAction);
+            }
+            finally
+            {
+                ReaderCountLock.Release();
+            }
+        }
+        finally
+        {
+            Turnstile.Release();
+        }
+    }
 
     private static void ExitAction()
     {

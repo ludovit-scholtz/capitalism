@@ -207,7 +207,7 @@ public sealed class TickGateTests
     }
 
     [Fact]
-    public async Task ActionsRunTogether_AWaitingTickComesFirst_AndAnActionCanLeaveEarly()
+    public async Task ActionsRunTogether_AndAWaitingTickComesFirst()
     {
         using var first = await TickGate.EnterActionAsync().WaitAsync(Deadline);
         using var second = await TickGate.EnterActionAsync().WaitAsync(Deadline);
@@ -221,8 +221,8 @@ public sealed class TickGateTests
         first.Dispose(); // a second dispose must not release the other action's hold
         Assert.NotSame(tick, await Task.WhenAny(tick, Task.Delay(Blocked)));
 
-        TickGate.SetCurrentAction(second);
-        TickGate.LeaveCurrentAction();
+        Assert.Null(TickGate.TryEnterAction()); // a waiting tick is not jumped
+        second.Dispose();
         using (await tick.WaitAsync(Deadline))
         {
             Assert.False(late.IsCompleted);
@@ -253,6 +253,12 @@ public sealed class TickGateTests
             using var another = await TickGate.EnterActionAsync().WaitAsync(Deadline);
         }
 
-        using var last = await TickGate.EnterTickAsync().WaitAsync(Deadline);
+        using (await TickGate.EnterTickAsync().WaitAsync(Deadline))
+        {
+            Assert.Null(TickGate.TryEnterAction());
+        }
+
+        using var free = TickGate.TryEnterAction();
+        Assert.NotNull(free);
     }
 }

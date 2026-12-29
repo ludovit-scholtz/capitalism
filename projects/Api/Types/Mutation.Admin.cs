@@ -391,7 +391,7 @@ public sealed partial class Mutation
                 entryType: "CHANGELOG",
                 status: "PUBLISHED",
                 localizations: newsLocalizations,
-                cancellationToken: httpContextAccessor.HttpContext.RequestAborted);
+                cancellationToken: new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token); // the gate is held
         }
         catch (Exception ex)
         {
