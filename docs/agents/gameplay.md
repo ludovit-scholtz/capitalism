@@ -338,4 +338,4 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 ## Sales between companies (decided 2026-12, #762)
 
 - A `GOODS_SALE` row (bought by another company through its purchasing unit) is the seller's revenue: taxed, operating profit, in building and city figures. The buyer deducts the same money.
-- It keeps its own category, so public-market figures (economic report, admin public sales) stay public sales only.
+- It keeps its own category, so the admin public-sales figure stays public sales only.

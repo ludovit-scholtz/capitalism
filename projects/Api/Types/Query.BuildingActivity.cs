@@ -143,6 +143,7 @@ public sealed partial class Query
     private static readonly HashSet<string> BuildingFinancialCostCategories =
     [
         LedgerCategory.PurchasingCost,
+        LedgerCategory.ShippingCost,
         LedgerCategory.LaborCost,
         LedgerCategory.EnergyCost,
         LedgerCategory.Marketing,
