@@ -155,7 +155,7 @@ class StockService {
             'ownerType': (e['ownerType'] as String?) ?? '',
             'companyId': (e['companyId'] as String?) ?? '',
             // What can be spent: the tax reserve is held back.
-            'balance': (((((e['spendableBalance'] ?? e['balance']) as num?) ?? 0) * 100).floor() / 100).toStringAsFixed(2),
+            'balance': (((((e['spendableBalance'] ?? e['balance']) as num?) ?? 0) * 100 + 1e-6).floor() / 100).toStringAsFixed(2),
           },
         )
         .toList();

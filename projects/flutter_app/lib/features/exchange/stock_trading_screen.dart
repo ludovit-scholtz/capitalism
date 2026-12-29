@@ -118,7 +118,6 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
       _loading = true;
       _error = null;
     });
-    final request = ++_accountRequest;
     try {
       final listings = await _service.fetchListings();
       final listing = listings.where((l) => l.companyId == widget.companyId).firstOrNull;
@@ -131,6 +130,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         }
         return;
       }
+      final request = ++_accountRequest;
       final results = await Future.wait([
         _service.fetchOrderBook(listing.stockSymbol),
         _service.fetchTradeHistory(listing.stockSymbol),
