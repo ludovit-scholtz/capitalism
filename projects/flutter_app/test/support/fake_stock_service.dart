@@ -8,7 +8,9 @@ class FakeStockService implements StockService {
     this.tradeHistory = const [],
     this.shareholders = const CompanyShareholders(totalSharesIssued: 0, shareholders: []),
     this.openOrders = const [],
-    this.bankAccounts = const [],
+    this.bankAccounts = const [
+      {'id': 'wallet', 'accountNumber': '1000', 'currencyCode': 'USD', 'ownerType': 'PERSON', 'companyId': '', 'balance': '1000'},
+    ],
     this.priceHistory = const [],
     this.personAccountStockSummary = const PersonAccountStockSummary(
       playerId: 'player-1',
@@ -110,10 +112,17 @@ class FakeStockService implements StockService {
     required String side,
     required double limitPrice,
     required int quantity,
+    String? bankAccountId,
   }) async {
     calls.add('placeLimitOrder');
     if (orderError != null) throw orderError!;
-    lastLimitOrderArgs = {'stockSymbol': stockSymbol, 'side': side, 'limitPrice': limitPrice, 'quantity': quantity};
+    lastLimitOrderArgs = {
+      'stockSymbol': stockSymbol,
+      'side': side,
+      'limitPrice': limitPrice,
+      'quantity': quantity,
+      'bankAccountId': bankAccountId,
+    };
   }
 
   @override

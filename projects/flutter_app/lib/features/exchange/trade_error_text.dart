@@ -8,5 +8,9 @@ String tradeErrorText(BuildContext context, Object error, String fallback) {
   if (error is GraphQlException && error.code == 'SHARES_RESERVED') {
     return AppLocalizations.of(context).stockSharesReserved;
   }
+  const noFunds = {'INSUFFICIENT_FUNDS', 'INSUFFICIENT_PERSONAL_FUNDS', 'INSUFFICIENT_COMPANY_FUNDS'};
+  if (error is GraphQlException && noFunds.contains(error.code)) {
+    return AppLocalizations.of(context).stockInsufficientFunds;
+  }
   return fallback;
 }

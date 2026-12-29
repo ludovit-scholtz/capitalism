@@ -1,4 +1,7 @@
+import '../../core/context/account_context_service.dart';
+import '../../core/context/account_context_state.dart';
 import '../../core/graphql/graphql_service.dart';
+import '../../core/utils/app_number_format.dart';
 import 'stock_models.dart';
 
 const _listingsQuery = r'''
@@ -12,7 +15,7 @@ const _listingsQuery = r'''
 ''';
 
 const _myBankAccountsQuery = r'''
-  query StockMyBankAccounts { myBankAccounts { id currencyCode balance companyId ownerType isDepositAccount } }
+  query StockMyBankAccounts { myBankAccounts { id accountNumber currencyCode balance spendableBalance companyId ownerType isDepositAccount canSettleTrades } }
 ''';
 
 const _buySharesMutation = r'''
@@ -141,9 +144,20 @@ class StockService {
     final result = await _graphQlService.request(_myBankAccountsQuery);
     final accounts = result['myBankAccounts'] as List<dynamic>? ?? const [];
     return accounts
+        .cast<Map<String, dynamic>>()
         // The server rejects personal deposits as settlement accounts.
-        .where((e) => !_isPersonalDeposit(e as Map<String, dynamic>))
-        .map((e) => {'id': (e as Map<String, dynamic>)['id'] as String, 'currencyCode': e['currencyCode'] as String})
+        .where((e) => !_isPersonalDeposit(e) && e['canSettleTrades'] != false)
+        .map(
+          (e) => {
+            'id': e['id'] as String,
+            'accountNumber': (e['accountNumber'] as String?) ?? '',
+            'currencyCode': e['currencyCode'] as String,
+            'ownerType': (e['ownerType'] as String?) ?? '',
+            'companyId': (e['companyId'] as String?) ?? '',
+            // What can be spent: the tax reserve is held back.
+            'balance': (((((e['spendableBalance'] ?? e['balance']) as num?) ?? 0) * 100 + 1e-6).floor() / 100).toStringAsFixed(2),
+          },
+        )
         .toList();
   }
 
@@ -192,11 +206,18 @@ class StockService {
     required String side,
     required double limitPrice,
     required int quantity,
+    String? bankAccountId,
   }) {
     return _graphQlService.request(
       _placeLimitOrderMutation,
       variables: {
-        'input': {'stockSymbol': stockSymbol, 'side': side, 'limitPrice': limitPrice, 'quantity': quantity},
+        'input': {
+          'stockSymbol': stockSymbol,
+          'side': side,
+          'limitPrice': limitPrice,
+          'quantity': quantity,
+          'bankAccountId': bankAccountId,
+        },
       },
     );
   }
@@ -266,5 +287,29 @@ class StockService {
     );
   }
 }
+
+/// Asks the server again who is acting, for when the app's idea of it may be out of date.
+Future<void> refreshActingContext(AccountContextState? acting, GraphQlService graphQlService) async {
+  await acting?.refresh(AccountContextService(graphQlService));
+}
+
+/// Trades settle in USD from an account of whoever is trading: the company [companyId], or the person when null.
+List<Map<String, String>> settlementAccountsFor(List<Map<String, String>> accounts, String? companyId) => accounts
+    .where((a) => a['currencyCode'] == 'USD' && (companyId == null ? a['ownerType'] == 'PERSON' : a['companyId'] == companyId))
+    .toList();
+
+String settlementAccountLabel(Map<String, String> account, String languageCode) =>
+    '${AppNumberFormat.money(double.tryParse(account['balance'] ?? '') ?? 0, languageCode: languageCode)} · ${account['accountNumber']}';
+
+/// The chosen account while it is still on offer, else the first: what the picker shows is what is sent.
+String? offeredAccountId(List<Map<String, String>> offered, String? chosen) {
+  if (offered.any((a) => a['id'] == chosen)) return chosen;
+  return offered.isEmpty ? null : offered.first['id'];
+}
+
+/// The accounts to offer whoever is acting. While that is not known it is taken to be the person:
+/// the server refuses a personal account for a company, so nothing is paid from the wrong place.
+List<Map<String, String>> offeredAccounts(List<Map<String, String>> accounts, AccountContextState? acting) =>
+    settlementAccountsFor(accounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
 
 bool _isPersonalDeposit(Map<String, dynamic> account) => account['ownerType'] == 'PERSON' && account['isDepositAccount'] == true;

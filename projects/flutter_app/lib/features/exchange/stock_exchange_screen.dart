@@ -13,6 +13,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/context/account_context_service.dart';
+import '../../core/context/account_context_state.dart';
 import '../../core/graphql/graphql_service.dart';
 import 'stock_exchange_trade_panel.dart';
 import 'stock_models.dart';
@@ -181,6 +183,10 @@ class _StockExchangeScreenState extends State<StockExchangeScreen> {
     try {
       final me = await _service.fetchPersonAccountStockSummary();
       await _service.replaceCeo(companyId: listing.companyId, newCeoPlayerId: me.playerId);
+      if (mounted) {
+        final acting = context.read<AccountContextState?>();
+        await acting?.refresh(AccountContextService(GraphQlService(context.read<AuthState>())));
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You are now the CEO of ${listing.companyName}.')));
       }

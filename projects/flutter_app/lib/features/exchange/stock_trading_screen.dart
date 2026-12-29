@@ -10,10 +10,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/context/account_context_state.dart';
 import '../../core/graphql/graphql_service.dart';
 import '../../core/i18n/locale_state.dart';
 import '../../core/utils/game_time.dart';
 import '../../core/widgets/sparkline_chart.dart';
+import '../../l10n/generated/app_localizations.dart';
 import 'stock_models.dart';
 import 'stock_service.dart';
 import 'trade_error_text.dart';
@@ -37,6 +39,7 @@ class StockTradingScreen extends StatefulWidget {
 
 class _StockTradingScreenState extends State<StockTradingScreen> {
   late final StockService _service;
+  late final GraphQlService _graphQlService;
 
   bool _loading = true;
   String? _error;
@@ -47,6 +50,12 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   List<OpenOrder> _openOrders = const [];
   List<StockPriceHistoryPoint> _priceHistory = const [];
   PersonAccountStockSummary? _personAccount;
+  List<Map<String, String>> _accounts = const [];
+  String? _chosenAccountId;
+  bool _accountsFailed = false;
+  String? _actingKey;
+  int _accountRequest = 0;
+  int _appliedRequest = 0;
 
   final _quantityController = TextEditingController(text: '1');
   final _limitPriceController = TextEditingController();
@@ -57,9 +66,44 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   void initState() {
     super.initState();
     final auth = context.read<AuthState>();
-    final graphQlService = widget._injectedGraphQlService ?? GraphQlService(auth);
-    _service = widget._injectedStockService ?? StockService(graphQlService);
+    _graphQlService = widget._injectedGraphQlService ?? GraphQlService(auth);
+    _service = widget._injectedStockService ?? StockService(_graphQlService);
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final acting = Provider.of<AccountContextState?>(context);
+    final key = '${acting?.activeAccount?.activeAccountType}:${acting?.activeCompanyId}';
+    final changed = _actingKey != null && key != _actingKey;
+    _actingKey = key;
+    if (changed) _reloadAccounts();
+  }
+
+  Future<void> _reloadAccounts() async {
+    final request = ++_accountRequest;
+    List<Map<String, String>>? accounts;
+    try {
+      accounts = await _service.fetchMyBankAccounts();
+    } catch (_) {
+      // Recorded as a failed load below.
+    }
+    if (mounted) setState(() => _takeAccounts(request, accounts));
+  }
+
+  /// Null is a failed load: the list from before stays. A list is used unless a newer one already has been.
+  void _takeAccounts(int request, List<Map<String, String>>? accounts) {
+    if (accounts == null) {
+      if (request == _accountRequest) _accountsFailed = true;
+      return;
+    }
+    if (request < _appliedRequest) return;
+    _appliedRequest = request;
+    _accountsFailed = false;
+    _accounts = accounts;
+    // Pinned, so that a changed balance order does not move the choice to another account.
+    _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
   }
 
   @override
@@ -86,6 +130,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         }
         return;
       }
+      final request = ++_accountRequest;
       final results = await Future.wait([
         _service.fetchOrderBook(listing.stockSymbol),
         _service.fetchTradeHistory(listing.stockSymbol),
@@ -93,6 +138,8 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         _service.fetchMyOpenOrders(),
         _service.fetchPriceHistory(widget.companyId),
         _service.fetchPersonAccountStockSummary(),
+        // Null marks a failed load: the last list is kept.
+        _service.fetchMyBankAccounts().then<List<Map<String, String>>?>((list) => list).catchError((_) => null),
       ]);
       if (!mounted) return;
       setState(() {
@@ -103,6 +150,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         _openOrders = (results[3] as List<OpenOrder>).where((o) => o.stockSymbol == listing.stockSymbol).toList();
         _priceHistory = results[4] as List<StockPriceHistoryPoint>;
         _personAccount = results[5] as PersonAccountStockSummary;
+        _takeAccounts(request, results[6] as List<Map<String, String>>?);
         _loading = false;
       });
     } catch (_) {
@@ -114,23 +162,38 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     }
   }
 
+  /// The accounts of whoever is acting now.
+  List<Map<String, String>> get _settlementAccounts => offeredAccounts(_accounts, context.read<AccountContextState?>());
+
+  String? get _selectedAccountId => offeredAccountId(_settlementAccounts, _chosenAccountId);
+
+  Future<void> _refreshActing() => refreshActingContext(context.read<AccountContextState?>(), _graphQlService);
+
+  /// After a refused trade: who is acting and what the accounts hold may both have changed.
+  Future<void> _catchUp() async {
+    await _refreshActing();
+    if (mounted) await _reloadAccounts();
+  }
+
   Future<void> _marketTrade(bool buy) async {
     final listing = _listing;
     if (listing == null) return;
     final shareCount = double.tryParse(_quantityController.text) ?? 0;
     if (shareCount <= 0) return;
+    _chosenAccountId = _selectedAccountId;
     setState(() => _submitting = true);
     try {
       if (buy) {
-        await _service.buyShares(companyId: listing.companyId, shareCount: shareCount);
+        await _service.buyShares(companyId: listing.companyId, shareCount: shareCount, bankAccountId: _selectedAccountId);
       } else {
-        await _service.sellShares(companyId: listing.companyId, shareCount: shareCount);
+        await _service.sellShares(companyId: listing.companyId, shareCount: shareCount, bankAccountId: _selectedAccountId);
       }
       await _load();
     } catch (error) {
       if (mounted) {
         final message = tradeErrorText(context, error, 'Trade failed. Please try again.');
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        await _catchUp();
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -143,13 +206,22 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final price = double.tryParse(_limitPriceController.text);
     final quantity = int.tryParse(_quantityController.text);
     if (price == null || quantity == null) return;
+    _chosenAccountId = _selectedAccountId;
     setState(() => _submitting = true);
     try {
-      await _service.placeLimitOrder(stockSymbol: listing.stockSymbol, side: _limitSide, limitPrice: price, quantity: quantity);
+      await _service.placeLimitOrder(
+        stockSymbol: listing.stockSymbol,
+        side: _limitSide,
+        limitPrice: price,
+        quantity: quantity,
+        bankAccountId: _selectedAccountId,
+      );
       await _load();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not place the order.')));
+        final message = tradeErrorText(context, error, 'Could not place the order.');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        await _catchUp();
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -192,9 +264,15 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final theme = Theme.of(context);
     final orderBook = _orderBook!;
     final languageCode = context.watch<LocaleState>().languageCode;
+    context.watch<AccountContextState?>();
+    final settlementAccounts = _settlementAccounts;
+    final noAccount = settlementAccounts.isEmpty;
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () async {
+        await _refreshActing();
+        if (mounted) await _load();
+      },
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -210,6 +288,30 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
           ],
           const SizedBox(height: 16),
           _buildPositionCard(theme, listing),
+          if (settlementAccounts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('settlement-account-$_selectedAccountId'),
+              initialValue: _selectedAccountId,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: AppLocalizations.of(context).stockSettlementAccount),
+              items: [
+                for (final account in settlementAccounts)
+                  DropdownMenuItem(
+                    value: account['id'],
+                    child: Text(settlementAccountLabel(account, languageCode), overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _chosenAccountId = value),
+            ),
+          ],
+          if (noAccount) ...[
+            const SizedBox(height: 12),
+            Text(
+              _accountsFailed ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ],
           const SizedBox(height: 12),
           Card(
             child: Padding(
@@ -223,9 +325,9 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Expanded(child: FilledButton(onPressed: _submitting ? null : () => _marketTrade(true), child: const Text('Buy'))),
+                      Expanded(child: FilledButton(onPressed: _submitting || noAccount ? null : () => _marketTrade(true), child: const Text('Buy'))),
                       const SizedBox(width: 8),
-                      Expanded(child: OutlinedButton(onPressed: _submitting ? null : () => _marketTrade(false), child: const Text('Sell'))),
+                      Expanded(child: OutlinedButton(onPressed: _submitting || noAccount ? null : () => _marketTrade(false), child: const Text('Sell'))),
                     ],
                   ),
                 ],
@@ -251,7 +353,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
                   const SizedBox(height: 8),
                   TextField(controller: _limitPriceController, decoration: const InputDecoration(labelText: 'Limit price'), keyboardType: const TextInputType.numberWithOptions(decimal: true)),
                   const SizedBox(height: 8),
-                  FilledButton(onPressed: _submitting ? null : _placeLimitOrder, child: const Text('Place order')),
+                  FilledButton(onPressed: _submitting || noAccount ? null : _placeLimitOrder, child: const Text('Place order')),
                 ],
               ),
             ),

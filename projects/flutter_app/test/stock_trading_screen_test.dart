@@ -1,12 +1,16 @@
 import 'package:capitalism_app/core/auth/auth_state.dart';
+import 'package:capitalism_app/core/context/account_context_models.dart';
+import 'package:capitalism_app/core/context/account_context_state.dart';
 import 'package:capitalism_app/core/i18n/locale_state.dart';
 import 'package:capitalism_app/features/exchange/stock_models.dart';
 import 'package:capitalism_app/features/exchange/stock_trading_screen.dart';
+import 'package:capitalism_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'support/fake_stock_service.dart';
+import 'support/in_memory_selected_city_storage.dart';
 import 'support/in_memory_selected_locale_storage.dart';
 import 'support/in_memory_token_storage.dart';
 
@@ -32,7 +36,7 @@ const _openOrder = OpenOrder(
   status: 'OPEN',
 );
 
-Future<void> _pumpStockTrading(WidgetTester tester, {required FakeStockService service}) async {
+Future<void> _pumpStockTrading(WidgetTester tester, {required FakeStockService service, AccountContextState? acting}) async {
   await tester.binding.setSurfaceSize(const Size(800, 2400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final auth = AuthState(storage: InMemoryTokenStorage());
@@ -40,9 +44,14 @@ Future<void> _pumpStockTrading(WidgetTester tester, {required FakeStockService s
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthState>.value(value: auth),
+        if (acting != null) ChangeNotifierProvider<AccountContextState>.value(value: acting),
         ChangeNotifierProvider<LocaleState>.value(value: LocaleState(storage: InMemorySelectedLocaleStorage())),
       ],
-      child: MaterialApp(home: Scaffold(body: StockTradingScreen(companyId: 'company-1', stockService: service))),
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: StockTradingScreen(companyId: 'company-1', stockService: service)),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -82,6 +91,47 @@ void main() {
 
       expect(service.lastBuyArgs?['companyId'], 'company-1');
       expect(service.lastBuyArgs?['shareCount'], 5.0);
+    });
+
+    testWidgets('a limit order settles from the chosen account of whoever is acting', (tester) async {
+      Map<String, String> account(String id, {String ownerType = 'PERSON', String currency = 'USD'}) => {
+        'id': id, 'accountNumber': 'no-$id', 'currencyCode': currency, 'ownerType': ownerType, 'companyId': '', 'balance': '700.00',
+      };
+      final service = FakeStockService(
+        listings: [_listing],
+        bankAccounts: [account('first'), account('second'), account('euro', currency: 'EUR'), account('firm', ownerType: 'COMPANY')],
+      );
+
+      await _pumpStockTrading(tester, service: service);
+      await tester.tap(find.text('\$700 · no-first'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('no-euro'), findsNothing);
+      expect(find.textContaining('no-firm'), findsNothing);
+      await tester.tap(find.text('\$700 · no-second').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(1), '40');
+      await tester.tap(find.widgetWithText(FilledButton, 'Place order'));
+      await tester.pumpAndSettle();
+
+      expect(service.lastLimitOrderArgs?['bankAccountId'], 'second');
+    });
+
+    testWidgets('a company without a USD account cannot trade', (tester) async {
+      final acting = AccountContextState(storage: InMemorySelectedCityStorage())
+        ..activeAccount = const ActiveAccountInfo(
+          playerId: 'p', displayName: 'P', availableCash: 0, activeAccountType: 'COMPANY', activeCompanyId: 'firm-1');
+      final service = FakeStockService(
+        listings: [_listing],
+        bankAccounts: const [
+          {'id': 'euro', 'accountNumber': '1', 'currencyCode': 'EUR', 'ownerType': 'COMPANY', 'companyId': 'firm-1', 'balance': '5'},
+          {'id': 'own', 'accountNumber': '2', 'currencyCode': 'USD', 'ownerType': 'PERSON', 'companyId': '', 'balance': '5'},
+        ],
+      );
+
+      await _pumpStockTrading(tester, service: service, acting: acting);
+
+      expect(find.text('No USD account to settle this trade from.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Buy')).onPressed, isNull);
     });
 
     testWidgets('placing a limit order calls placeLimitOrder', (tester) async {

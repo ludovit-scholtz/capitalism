@@ -53,5 +53,9 @@
   "chatCharCounter": "{count}/{max}",
   "chatSignInRequired": "Zum Chatten anmelden.",
   "chatUnreadBadge": "{count} ungelesene Chatnachrichten",
-  "stockSharesReserved": "Einige dieser Aktien bieten Sie in offenen Verkaufsaufträgen an. Stornieren Sie einen Auftrag oder verkaufen Sie weniger Aktien."
+  "stockSharesReserved": "Einige dieser Aktien bieten Sie in offenen Verkaufsaufträgen an. Stornieren Sie einen Auftrag oder verkaufen Sie weniger Aktien.",
+  "stockSettlementAccount": "Verrechnungskonto",
+  "stockNoSettlementAccount": "Kein USD-Konto für die Abrechnung dieses Handels.",
+  "stockAccountsLoadFailed": "Ihre Konten konnten nicht geladen werden. Bitte erneut versuchen.",
+  "stockInsufficientFunds": "Auf dem gewählten Konto ist nicht genug Geld."
 }
