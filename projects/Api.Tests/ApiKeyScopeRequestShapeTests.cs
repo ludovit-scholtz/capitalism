@@ -88,7 +88,17 @@ public sealed class ApiKeyScopeRequestShapeTests : IAsyncLifetime
         var decoy = new { input = Settings(_allowedCompany), other = Settings(_otherCompany) };
         const string renamed = "mutation($other: UpdateCompanySettingsInput!) { updateCompanySettings(input: $other) { id } }";
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(literal, decoy, auth)).Status);
+        var refused = await PostAsync(literal, decoy, auth);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
+        Assert.Contains("as a variable", refused.Body.ToString());
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Api.Data.AppDbContext>();
+
+            // The in-memory database does not enforce the column length that PostgreSQL does.
+            Assert.All(db.PlayerApiKeyAuditLogs.ToList(), log => Assert.True((log.DenialReason?.Length ?? 0) <= 40));
+        }
+
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(renamed, decoy, auth)).Status);
 
         var honest = await PostAsync("mutation($input: UpdateCompanySettingsInput!) { " + Rename + " }", new { input = Settings(_allowedCompany) }, auth);
@@ -147,6 +157,14 @@ public sealed class ApiKeyScopeRequestShapeTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Forbidden, keyed.Status);
         Assert.Contains("STORED_DOCUMENT_NOT_SUPPORTED", anonymous.Body.ToString());
+    }
+
+    [Fact]
+    public async Task OrdinaryExtensionsAndNullIds_AreAccepted()
+    {
+        var body = new Dictionary<string, object?> { ["query"] = "{ me { id } }", ["extensions"] = new { clientLibrary = "bot" }, ["id"] = null };
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(JsonContent.Create(body), new("ApiKey", _readOnlyKey))).Status);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Capitalism.Shared.Security;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -43,7 +44,7 @@ public sealed class GraphQlRequestSecurityMiddleware(
 
         // The server runs a stored document named by id in place of the query beside it, which every check here and in the
         // other guards reads. Stored operations are not used, so such a request is refused.
-        if (NamesAStoredDocument(requestBody))
+        if (StoredDocumentRequest.IsNamedIn(requestBody))
         {
             await RejectAsync(
                 context,
@@ -161,19 +162,6 @@ public sealed class GraphQlRequestSecurityMiddleware(
                     }
                 }
             }));
-    }
-
-    private static bool NamesAStoredDocument(string requestBody)
-    {
-        using var document = JsonDocument.Parse(requestBody);
-        var items = document.RootElement.ValueKind == JsonValueKind.Array
-            ? document.RootElement.EnumerateArray().ToList()
-            : [document.RootElement];
-        return items.Any(item => item.ValueKind == JsonValueKind.Object
-            && item.EnumerateObject().Any(property => property.Name is "id" or "documentId"
-                || (property.Name == "extensions"
-                    && property.Value.ValueKind == JsonValueKind.Object
-                    && property.Value.TryGetProperty("persistedQuery", out _))));
     }
 
     private static async Task<string> ReadRequestBodyAsync(HttpRequest request)

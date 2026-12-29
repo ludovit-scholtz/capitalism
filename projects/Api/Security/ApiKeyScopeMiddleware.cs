@@ -295,7 +295,8 @@ public sealed partial class ApiKeyScopeMiddleware(RequestDelegate next)
                 && normalizedScopes.Contains(ApiKeyScopes.CompanyBound, StringComparer.Ordinal))
             {
                 var bound = fields.Where(field => field.Name.Value == rootField).ToList();
-                if (!ArgumentsAreTheCheckedVariables(bound, variables))
+                // A mutation with no resolver is closed to bound keys however it is written, so no advice on its shape.
+                if (rule.CompanyResolver is not null && !ArgumentsAreTheCheckedVariables(bound, variables))
                 {
                     decisions.Add(new ScopeDecision(
                         false, rootField, "mutation", ApiKeyScopes.CompanyBound, "API_KEY_SCOPE_FORBIDDEN", ArgumentShapeReason));

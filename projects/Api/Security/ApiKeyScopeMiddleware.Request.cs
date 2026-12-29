@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Capitalism.Shared.Security;
 using HotChocolate.Language;
 
 namespace Api.Security;
@@ -6,7 +7,8 @@ namespace Api.Security;
 // What a request is allowed to look like. A request that cannot be read in full is refused, never let through unchecked.
 public sealed partial class ApiKeyScopeMiddleware
 {
-    private const string ArgumentShapeReason = "ARGUMENTS_MUST_BE_VARIABLES_OF_THE_SAME_NAME";
+    /// <summary>Stored in the audit log, whose column holds 40 characters.</summary>
+    internal const string ArgumentShapeReason = "ARGUMENTS_MUST_BE_SAME_NAMED_VARIABLES";
 
     /// <summary>The variables bound to the fields' arguments. Others the request carries must not count towards the binding.</summary>
     private static JsonElement OnlyArguments(IEnumerable<FieldNode> fields, JsonElement variables) =>
@@ -21,7 +23,8 @@ public sealed partial class ApiKeyScopeMiddleware
     /// <summary>Only these say what runs. Anything else, a stored document's id above all, could run something unchecked.</summary>
     private static bool HasOnlyKnownMembers(JsonElement request) =>
         request.ValueKind == JsonValueKind.Object
-        && request.EnumerateObject().All(property => property.Name is "query" or "variables" or "operationName");
+        && request.EnumerateObject().All(property => property.Name is "query" or "variables" or "operationName"
+            || (property.Name is "extensions" or "id" or "documentId" && !StoredDocumentRequest.Names(property)));
 
     /// <summary>A repeated JSON key could be read one way here and another way by the GraphQL server.</summary>
     private static bool HasRepeatedKeys(JsonElement element)
