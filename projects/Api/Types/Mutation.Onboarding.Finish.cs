@@ -171,21 +171,23 @@ public sealed partial class Mutation
             || !string.IsNullOrEmpty(player.OnboardingCurrentStep)
             || player.OnboardingCompanyId is not null)
         {
-            return await PersonalBankAccountService.GetTrackedBalanceAsync(db, player.Id, "USD", cancellationToken);
+            return await PersonalBankAccountService.GetTrackedBalanceAsync(db, player.Id, "USD", cancellationToken) - player.PersonalTaxReserve;
         }
 
         // Starter funding is guaranteed only before the first company is created.
         if (await db.Companies.AsNoTracking().AnyAsync(company => company.PlayerId == player.Id, cancellationToken))
         {
-            return await PersonalBankAccountService.GetTrackedBalanceAsync(db, player.Id, "USD", cancellationToken);
+            return await PersonalBankAccountService.GetTrackedBalanceAsync(db, player.Id, "USD", cancellationToken) - player.PersonalTaxReserve;
         }
 
         var settlementAccount = await PersonalBankAccountService.EnsureTrackedSettlementAccountAsync(db, player, cancellationToken);
-        if (settlementAccount.Balance < StarterFounderContribution)
+        // Money reserved for tax is not the player's to invest: the starter funding comes on top of it.
+        var required = StarterFounderContribution + player.PersonalTaxReserve;
+        if (settlementAccount.Balance < required)
         {
-            settlementAccount.Balance = StarterFounderContribution;
+            settlementAccount.Balance = required;
         }
 
-        return settlementAccount.Balance;
+        return settlementAccount.Balance - player.PersonalTaxReserve;
     }
 }

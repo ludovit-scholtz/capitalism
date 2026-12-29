@@ -78,6 +78,13 @@ public sealed partial class EconomyInvariantTests
         var reserved = await BalancesAsync(factory, eur, czk);
         Assert.Equal(0m, reserved.Eur); // 900,000 EUR is not yet 1,000,000 USD, so the koruna account makes up the rest
         Assert.InRange(reserved.Czk, 1m, 2_999_999m);
+        // The paying company's statement for an account shows what the vote took from it (#766).
+        var statement = await TestHelpers.ExecuteGraphQlAsync(
+            client, "query($c: UUID, $a: UUID) { bankStatement(companyId: $c, accountId: $a) { rows { category amount } } }",
+            new { c = player.CompanyId, a = czk }, player.Token);
+        var row = Assert.Single(statement.GetProperty("data").GetProperty("bankStatement").GetProperty("rows").EnumerateArray(),
+            r => r.GetProperty("category").GetString() == LedgerCategory.Dividend);
+        Assert.Equal(reserved.Czk - 3_000_000m, row.GetProperty("amount").GetDecimal());
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {

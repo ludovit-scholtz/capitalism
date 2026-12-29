@@ -3,7 +3,7 @@ import 'account_context_models.dart';
 
 const _activeAccountQuery = r'''
   query ActiveAccountContext {
-    me { id displayName personalCash activeAccountType activeCompanyId }
+    me { id displayName personalCash personalTaxReserve activeAccountType activeCompanyId }
   }
 ''';
 

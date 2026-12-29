@@ -756,7 +756,7 @@ export default {
     ownedBy: 'Eigentümer: {name}',
     cashLabel: 'Bargeld',
     cashExplain: 'Liquide Mittel in allen Unternehmenskonten.',
-    personalCashExplain: 'Bargeld auf dem persönlichen Konto, identisch mit dem Saldo im Kontoauswähler.',
+    personalCashExplain: 'Bargeld auf dem persönlichen Konto, einschließlich der Steuerrücklage.',
     buildingsLabel: 'Gebäude',
     buildingsExplain: 'Anlagenwert der Gebäude: Basiskosten × Stufe.',
     inventoryLabel: 'Lager',

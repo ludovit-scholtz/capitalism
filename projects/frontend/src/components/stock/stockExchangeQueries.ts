@@ -154,6 +154,7 @@ export const MY_BANK_ACCOUNTS_QUERY = `
       accountNumber
       currencyCode
       balance
+      spendableBalance
       companyId
       companyName
       ownerType

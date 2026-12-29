@@ -344,3 +344,7 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 - Before borrowing for deposit interest, central bank interest or a withdrawal, a bank converts its company's ordinary accounts in other currencies (`BankCurrencyCover`): exchange rate with the usual 1% forex fee (no free exchange through deposits), only what is short, before touching base capital, never a deposit. Repaying central bank principal never converts: it would drain the cash the company runs its businesses abroad with.
 - A purge covers what customers are owed in one currency from the owner's cash in others before anything is lost.
+
+## Tax reserve and founder funding (decided 2026-12, #766)
+
+- Money reserved for tax is never available to spend. Starter funding before the first company comes on top of the reserve, so a player with a reserve can still found it.

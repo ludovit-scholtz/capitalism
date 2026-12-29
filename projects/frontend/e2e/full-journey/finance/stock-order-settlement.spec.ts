@@ -36,11 +36,13 @@ test('a limit order settles from the account chosen on the trade desk', async ({
   })
   state.myBankAccounts = [
     account('usd-first', '5555000011110001'),
-    account('usd-second', '5555000011110002'),
+    // 300 of it is reserved for tax, so only 700 is offered.
+    { ...account('usd-second', '5555000011110002'), spendableBalance: 700 },
   ]
 
   await loginAs(page, state, player)
   await page.goto('/stock/trade/company-listed')
+  await expect(page.locator('option[value="usd-second"]')).toContainText('$700')
   await page.getByLabel('Settlement account (USD)').selectOption('usd-second')
   await page.getByLabel('Limit price').fill('12.5')
   await page.getByLabel('Order quantity').fill('5')

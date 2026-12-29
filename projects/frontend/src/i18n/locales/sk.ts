@@ -754,7 +754,7 @@ export default {
     ownedBy: 'Vlastník: {name}',
     cashLabel: 'Hotovosť',
     cashExplain: 'Likvidné prostriedky vo všetkých firemných účtoch.',
-    personalCashExplain: 'Hotovosť na osobnom účte hráča, zhodná so zostatkom v prepínači účtov.',
+    personalCashExplain: 'Hotovosť na osobnom účte hráča, vrátane peňazí odložených na daň.',
     buildingsLabel: 'Budovy',
     buildingsExplain: 'Hodnota budov podľa základného nákladu × úroveň.',
     inventoryLabel: 'Sklady',

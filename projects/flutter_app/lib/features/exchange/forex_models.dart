@@ -26,7 +26,8 @@ class CurrencyBalance {
   factory CurrencyBalance.fromJson(Map<String, dynamic> json) => CurrencyBalance(
     currencyCode: (json['currencyCode'] as String?) ?? '',
     currencySymbol: (json['currencySymbol'] as String?) ?? '',
-    balance: (json['balance'] as num?)?.toDouble() ?? 0,
+    // What can be spent: the tax reserve is held back.
+    balance: ((json['spendableBalance'] ?? json['balance']) as num?)?.toDouble() ?? 0,
   );
 }
 
@@ -162,7 +163,8 @@ class BankAccountOption {
     accountNumber: (json['accountNumber'] as String?) ?? '',
     currencyCode: (json['currencyCode'] as String?) ?? '',
     currencySymbol: (json['currencySymbol'] as String?) ?? '',
-    balance: (json['balance'] as num?)?.toDouble() ?? 0,
+    // What can be spent: the tax reserve is held back.
+    balance: ((json['spendableBalance'] ?? json['balance']) as num?)?.toDouble() ?? 0,
     ownerDisplayName: (json['ownerDisplayName'] as String?) ?? '',
     isPersonalDeposit: json['ownerType'] == 'PERSON' && json['isDepositAccount'] == true,
   );
