@@ -301,10 +301,9 @@ String? offeredAccountId(List<Map<String, String>> offered, String? chosen) {
   return offered.isEmpty ? null : offered.first['id'];
 }
 
-/// The accounts to offer whoever is acting. None while that is not known yet: the server then picks.
-List<Map<String, String>> offeredAccounts(List<Map<String, String>> accounts, AccountContextState? acting) {
-  if (acting != null && acting.activeAccount == null) return const [];
-  return settlementAccountsFor(accounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
-}
+/// The accounts to offer whoever is acting. While that is not known it is taken to be the person:
+/// the server refuses a personal account for a company, so nothing is paid from the wrong place.
+List<Map<String, String>> offeredAccounts(List<Map<String, String>> accounts, AccountContextState? acting) =>
+    settlementAccountsFor(accounts, (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null);
 
 bool _isPersonalDeposit(Map<String, dynamic> account) => account['ownerType'] == 'PERSON' && account['isDepositAccount'] == true;

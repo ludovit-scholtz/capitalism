@@ -57,7 +57,12 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
     final changed = _actingKey != null && key != _actingKey;
     _actingKey = key;
     // A company claimed just now has accounts that the list fetched before does not hold.
-    if (changed && _expanded) _loadAccounts();
+    if (changed && _expanded) {
+      _accountsLoading = true;
+      _loadAccounts().then((_) {
+        if (mounted) setState(() => _accountsLoading = false);
+      });
+    }
   }
 
   Future<void> _toggleExpanded() async {
@@ -71,10 +76,13 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
     }
   }
 
+  int _accountRequest = 0;
+
   Future<void> _loadAccounts() async {
+    final request = ++_accountRequest;
     try {
       final accounts = await widget.stockService.fetchMyBankAccounts();
-      if (!mounted) return;
+      if (!mounted || request != _accountRequest) return;
       setState(() {
         _bankAccounts = accounts;
         _accountsFailed = false;
@@ -177,7 +185,7 @@ class _StockExchangeTradePanelState extends State<StockExchangeTradePanel> {
                   const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: LinearProgressIndicator())
                 else if (noAccount)
                   Text(
-                    _accountsFailed ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
+                    _accountsFailed && _bankAccounts.isEmpty ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
                   )
                 else if (accounts.isNotEmpty)

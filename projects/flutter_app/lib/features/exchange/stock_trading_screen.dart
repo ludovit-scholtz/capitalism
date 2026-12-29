@@ -52,6 +52,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
   List<Map<String, String>> _accounts = const [];
   String? _chosenAccountId;
   bool _accountsFailed = false;
+  String? _actingKey;
 
   final _quantityController = TextEditingController(text: '1');
   final _limitPriceController = TextEditingController();
@@ -65,6 +66,30 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final graphQlService = widget._injectedGraphQlService ?? GraphQlService(auth);
     _service = widget._injectedStockService ?? StockService(graphQlService);
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final acting = Provider.of<AccountContextState?>(context);
+    final key = '${acting?.activeAccount?.activeAccountType}:${acting?.activeCompanyId}';
+    final changed = _actingKey != null && key != _actingKey;
+    _actingKey = key;
+    if (changed) _reloadAccounts();
+  }
+
+  Future<void> _reloadAccounts() async {
+    try {
+      final accounts = await _service.fetchMyBankAccounts();
+      if (!mounted) return;
+      setState(() {
+        _accounts = accounts;
+        _accountsFailed = false;
+        _chosenAccountId = offeredAccountId(_settlementAccounts, _chosenAccountId);
+      });
+    } catch (_) {
+      // The list from before stays.
+    }
   }
 
   @override
@@ -259,7 +284,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
           if (noAccount) ...[
             const SizedBox(height: 12),
             Text(
-              _accountsFailed ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
+              _accountsFailed && _accounts.isEmpty ? AppLocalizations.of(context).stockAccountsLoadFailed : AppLocalizations.of(context).stockNoSettlementAccount,
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ],
