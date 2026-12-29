@@ -100,6 +100,46 @@ public sealed partial class EconomyInvariantTests
             e => e.CompanyId == earnsInterest && e.Category == LedgerCategory.DepositInterestReceived && e.Amount > 0m));
     }
 
+    /// <summary>An instalment opens the lender's closed account rather than reaching no account.</summary>
+    [Fact]
+    public async Task ALoanInstalment_OpensTheLendersClosedAccount()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 972);
+        Guid lenderId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var (lender, _) = await AddDepositorAsync(db, world, "Former banker");
+            db.BankAccounts.Add(NewAccount(lender.Id, world.ForeignCurrency, 0m));
+            var offer = new LoanOffer
+            {
+                Id = Guid.NewGuid(), BankBuildingId = world.BankBuildingId, LenderCompanyId = lender.Id,
+                AnnualInterestRatePercent = 10m, MaxPrincipalPerLoan = 1_000m, TotalCapacity = 1_000m, DurationTicks = 100,
+            };
+            db.LoanOffers.Add(offer);
+            db.Loans.Add(new Loan
+            {
+                Id = Guid.NewGuid(), LoanOfferId = offer.Id, BankBuildingId = world.BankBuildingId, LenderCompanyId = lender.Id,
+                BorrowerCompanyId = world.Players[2].CompanyId, OriginalPrincipal = 1_000m, RemainingPrincipal = 1_000m,
+                AnnualInterestRatePercent = 10m, DurationTicks = 100, TotalPayments = 10, PaymentAmount = 100m,
+                Status = LoanStatus.Active, NextPaymentTick = 0,
+            });
+            lenderId = lender.Id;
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var received = (await after.BankAccounts.AsNoTracking()
+                .Where(a => a.CompanyId == lenderId && a.CurrencyCode == world.CityCurrency)
+                .ToListAsync()).Where(a => !a.IsBankDeposit).Sum(a => a.Balance);
+        Assert.True(received >= 100m, $"the instalment should have reached an account, got {received}");
+    }
+
     /// <summary>A company of the second player's with 10,000 deposited at the seeded bank and no other account yet.</summary>
     private static async Task<(Company Company, BankAccount Deposit)> AddDepositorAsync(AppDbContext db, World world, string name)
     {
