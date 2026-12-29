@@ -48,7 +48,7 @@ class BuyBuildingScreen extends StatefulWidget {
   final BuyBuildingService? _injectedBuyBuildingService;
 
   /// Used for the BANK-specific follow-up mutations after purchase
-  /// (`initiateBaseDeposit`/`setBankRates`) — `BuyBuildingService` doesn't
+  /// (`setBankRates`) — `BuyBuildingService` doesn't
   /// duplicate those, `BankingService` already owns them.
   final BankingService? _injectedBankingService;
 
@@ -398,7 +398,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Base capital required: ${AppNumberFormat.money(required, currencyCode: currencyCode, languageCode: languageCode)}'
+                      'Base capital required in one account, after the lot: ${AppNumberFormat.money(required, currencyCode: currencyCode, languageCode: languageCode)}'
                       '${hasCapital ? ' — sufficient' : ' — insufficient (have ${AppNumberFormat.money(_payingBalances.firstOrNull ?? 0, currencyCode: currencyCode, languageCode: languageCode)})'}',
                       key: const Key('bank-capital-check'),
                     ),

@@ -1318,7 +1318,7 @@ export default {
     fundingGapTitleInsufficient: 'Insufficient {currency} balance',
     fundingGapTextInsufficient: 'Your {currency} balance is not enough to buy this building in {city}. Top up via the Forex Exchange.',
     fundingGapBodyMissing: 'You need a {currency} balance to buy buildings in {city}.',
-    fundingGapBodyInsufficient: 'Your {currency} balance is too low to buy this building in {city}.',
+    fundingGapBodyInsufficient: 'Your {currency} balance is too low to buy this building in {city}. One account has to hold the whole price: move money between your accounts or exchange more.',
     fundingGapRequired: 'Required',
     fundingGapAvailable: 'Available',
     fundingGapShortfall: 'Shortfall',

@@ -551,7 +551,7 @@ async function confirmPurchase() {
         } catch {
           // Silently ignore refresh errors
         }
-      } else if (e.code === 'INSUFFICIENT_FUNDS') {
+      } else if (e.code === 'INSUFFICIENT_FUNDS' && selectedBuildingType.value !== 'BANK') {
         purchaseError.value = t('cityMap.purchaseErrorInsufficientFunds')
       } else if (e.code === 'UNSUITABLE_BUILDING_TYPE') {
         purchaseError.value = t('cityMap.purchaseErrorUnsuitable')

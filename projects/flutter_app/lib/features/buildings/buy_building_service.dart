@@ -34,7 +34,7 @@ const _purchaseLotMutation = r'''
 /// `projects/frontend/src/views/BuyBuildingView.vue`'s core contract, plus
 /// the POWER_PLANT-subtype picker ported from `CityLotDetailPanel.vue` (the
 /// dedicated Buy Building screen itself never grew one on the web). The
-/// BANK-specific follow-up (`setBankRates`/`initiateBaseDeposit`) reuses
+/// BANK-specific follow-up (`setBankRates`) reuses
 /// `BankingService` from `buy_building_screen.dart` rather than duplicating
 /// those mutations here.
 class BuyBuildingService {
@@ -79,8 +79,8 @@ class BuyBuildingService {
   }
 
   /// Returns the id of the newly built building — used by the screen to
-  /// chain the BANK-specific follow-up mutations (`initiateBaseDeposit` /
-  /// `setBankRates`) after a successful purchase.
+  /// chain the BANK-specific follow-up mutation (`setBankRates`) after a
+  /// successful purchase.
   Future<String> purchaseLot({
     required String companyId,
     required String lotId,

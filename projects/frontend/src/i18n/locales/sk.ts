@@ -1317,7 +1317,7 @@ export default {
     fundingGapTitleInsufficient: 'Nedostatok prostriedkov v {currency}',
     fundingGapTextInsufficient: 'Váš zostatok v {currency} nestačí na nákup tejto budovy v {city}. Doplňte ho cez Forex Exchange.',
     fundingGapBodyMissing: 'Na nákup budov v meste {city} potrebujete zostatok v mene {currency}.',
-    fundingGapBodyInsufficient: 'Váš zostatok v mene {currency} je na nákup tejto budovy v meste {city} príliš nízky.',
+    fundingGapBodyInsufficient: 'Váš zostatok v mene {currency} je na nákup tejto budovy v meste {city} príliš nízky. Celú cenu musí pokryť jeden účet: presuňte peniaze medzi účtami alebo vymeňte ďalšie.',
     fundingGapRequired: 'Potrebné',
     fundingGapAvailable: 'Dostupné',
     fundingGapShortfall: 'Rozdiel',

@@ -114,6 +114,7 @@ public sealed partial class Mutation
         {
             if (string.IsNullOrEmpty(input.MediaType) || !Data.Entities.MediaType.All.Contains(input.MediaType))
             {
+                db.ChangeTracker.Clear();
                 throw new GraphQLException(
                     ErrorBuilder.New()
                         .SetMessage($"A valid mediaType (NEWSPAPER, RADIO, TV) is required for media house buildings. Received: '{input.MediaType}'.")

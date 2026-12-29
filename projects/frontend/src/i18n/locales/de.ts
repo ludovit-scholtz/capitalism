@@ -1319,7 +1319,7 @@ export default {
     fundingGapTitleInsufficient: 'Unzureichendes {currency}-Guthaben',
     fundingGapTextInsufficient: 'Ihr {currency}-Guthaben reicht nicht aus, um dieses Gebäude in {city} zu kaufen. Laden Sie es über die Forex-Börse auf.',
     fundingGapBodyMissing: 'Für den Gebäudekauf in {city} benötigen Sie ein Guthaben in {currency}.',
-    fundingGapBodyInsufficient: 'Ihr Guthaben in {currency} reicht nicht aus, um dieses Gebäude in {city} zu kaufen.',
+    fundingGapBodyInsufficient: 'Ihr Guthaben in {currency} reicht nicht aus, um dieses Gebäude in {city} zu kaufen. Ein Konto muss den ganzen Preis decken: Übertragen Sie Geld zwischen Ihren Konten oder tauschen Sie mehr.',
     fundingGapRequired: 'Benötigt',
     fundingGapAvailable: 'Verfügbar',
     fundingGapShortfall: 'Fehlbetrag',
