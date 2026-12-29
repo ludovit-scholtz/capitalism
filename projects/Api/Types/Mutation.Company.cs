@@ -94,8 +94,21 @@ public sealed partial class Mutation
         player.OnboardingCompletedAtUtc ??= DateTime.UtcNow;
         player.ActiveAccountType = AccountContextType.Company;
         player.ActiveCompanyId = company.Id;
+        // Progress of an onboarding whose company was lost could never be finished or reset.
+        ClearOnboardingProgress(player);
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new GraphQLException(
+                ErrorBuilder.New()
+                    .SetMessage("Your balance changed while the company was being founded. Please try again.")
+                    .SetCode("CONCURRENT_MODIFICATION")
+                    .Build());
+        }
 
         return company;
     }

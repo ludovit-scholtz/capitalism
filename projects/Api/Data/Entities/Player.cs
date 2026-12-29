@@ -50,6 +50,9 @@ public sealed class Player
     /// <summary>UTC timestamp when the player completed the onboarding journey. Null if not yet completed.</summary>
     public DateTime? OnboardingCompletedAtUtc { get; set; }
 
+    /// <summary>When the one-time top-up for founding again after losing every company was used. Null if unused.</summary>
+    public DateTime? RestartReliefUsedAtUtc { get; set; }
+
     /// <summary>UTC timestamp until which the player's Pro subscription remains active. Null when inactive.</summary>
     public DateTime? ProSubscriptionEndsAtUtc { get; set; }
 

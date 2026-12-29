@@ -3379,6 +3379,9 @@ namespace Api.Data.Migrations
                     b.Property<DateTime?>("ProSubscriptionEndsAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("RestartReliefUsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(20)
