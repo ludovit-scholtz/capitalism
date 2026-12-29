@@ -14,14 +14,16 @@ namespace Api.Utilities;
 public static class TickGateRequestMiddleware
 {
     public const string Key = "TickGate";
+    public const int MaxRunning = 64;
     private const string BusyMessage = "The server was busy processing a tick. Nothing was changed, please try again.";
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
+    private static readonly SemaphoreSlim Running = new(MaxRunning, MaxRunning);
 
     public static RequestDelegate Create(RequestDelegate next) => async context =>
     {
         if (FindMutation(context) is not { } mutation)
         {
-            await next(context);
+            await RunAsync(next, context);
             return;
         }
 
@@ -36,7 +38,7 @@ public static class TickGateRequestMiddleware
         var fields = RootFields(context, mutation.SelectionSet, []).Where(name => name != "__typename").ToList();
         if (fields.Count > 0 && fields.All(MasterOnlyMutations.Contains))
         {
-            await next(context);
+            await RunAsync(next, context);
             return;
         }
 
@@ -98,8 +100,23 @@ public static class TickGateRequestMiddleware
             return;
         }
 
-        await next(context);
+        await RunAsync(next, context);
     };
+
+    // The execution limit of the server is high enough to park waiting actions, so what actually runs is bounded here: each
+    // running request may take a database connection, and the pool is shared with the tick.
+    private static async Task RunAsync(RequestDelegate next, RequestContext context)
+    {
+        await Running.WaitAsync(context.RequestAborted);
+        try
+        {
+            await next(context);
+        }
+        finally
+        {
+            Running.Release();
+        }
+    }
 
     // 200 like the guard's refusal, so clients read the error instead of treating it as a failed request.
     private static void Refuse(RequestContext context, string message, string code)

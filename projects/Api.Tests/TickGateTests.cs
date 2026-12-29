@@ -264,7 +264,13 @@ public sealed class TickGateTests
                 await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
                 // Past the bound an action is turned away instead of queued, and reads still run.
                 actions.AddRange(Enumerable.Range(0, 60).Select(_ => ExecuteAsync(client, "mutation { markAllNotificationsRead }")));
-                await Task.Delay(Blocked);
+                var expected = actions.Count - WaitingActions.PerAddress;
+                using var patience = new CancellationTokenSource(Deadline);
+                while (actions.Count(action => action.IsCompleted) < expected)
+                {
+                    await Task.Delay(100, patience.Token);
+                }
+
                 await ExecuteAsync(client, "{ gameState { currentTick } }").WaitAsync(Deadline);
                 Assert.Equal(actions.Count - WaitingActions.PerAddress, actions.Count(action => action.IsCompleted));
 
