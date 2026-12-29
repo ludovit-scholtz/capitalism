@@ -316,7 +316,7 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - A bank's own base capital is not a customer deposit: it stays the owner's last-resort money.
 - Deposits filled by transfers before transfers moved the bank's cash are honoured.
 - Rent arrives in the account that pays a property's maintenance, so a deposit only covers what the same tick's rent does not (#785).
-- A company with a deposit gets an ordinary account in that currency back only when income could need it: it has a building in that currency, or no ordinary account at all. Otherwise a closed account stays closed (#785).
+- A company with a deposit gets an ordinary account in that currency back only when income could need it: it has a building in that currency, or no ordinary account at all. Otherwise a closed account stays closed until something is paid in that currency; deposit interest counts, and opens it again (#785).
 
 ## Companies with several currencies (decided 2026-12)
 

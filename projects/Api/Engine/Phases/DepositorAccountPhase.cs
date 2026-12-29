@@ -6,7 +6,7 @@ namespace Api.Engine.Phases;
 /// Gives a company that keeps all its money of a currency in deposits an ordinary account in it, before anything is paid or
 /// charged, when something could be paid into it: income never goes into a deposit, and would otherwise have nowhere to go.
 /// A company with a building in that currency needs one, and so does a company with no ordinary account at all. Otherwise
-/// an account the player closed stays closed.
+/// an account the player closed stays closed until something is paid in that currency, deposit interest included.
 /// </summary>
 public sealed class DepositorAccountPhase : ITickPhase
 {

@@ -46,8 +46,8 @@ public sealed partial class EconomyInvariantTests
     }
 
     /// <summary>
-    /// A closed account stays closed although the company has a deposit in its currency, unless a building there or the lack
-    /// of any other everyday account means income would have nowhere to go.
+    /// A closed account stays closed although the company has a deposit in its currency, unless a building there, the lack
+    /// of any other everyday account or interest paid on the deposit means income would have nowhere to go.
     /// </summary>
     [Fact]
     public async Task AClosedAccount_IsNotReopenedJustForADeposit()
@@ -55,7 +55,7 @@ public sealed partial class EconomyInvariantTests
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
         var world = await SeedWorldAsync(factory, client, 971);
-        Guid banksElsewhere, hasBuilding, hasNothing;
+        Guid banksElsewhere, hasBuilding, hasNothing, earnsInterest;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -63,7 +63,9 @@ public sealed partial class EconomyInvariantTests
             var (first, _) = await AddDepositorAsync(db, world, "Banks elsewhere");
             var (second, _) = await AddDepositorAsync(db, world, "Has a building");
             var (third, _) = await AddDepositorAsync(db, world, "Has nothing");
-            foreach (var id in new[] { first.Id, second.Id, third.Id })
+            var (fourth, earning) = await AddDepositorAsync(db, world, "Earns interest");
+            earning.DepositInterestRatePercent = 100m;
+            foreach (var id in new[] { first.Id, second.Id, third.Id, fourth.Id })
             {
                 var closed = NewAccount(id, world.CityCurrency, 0m);
                 closed.ClosedAtUtc = DateTime.UtcNow;
@@ -71,12 +73,13 @@ public sealed partial class EconomyInvariantTests
             }
 
             db.BankAccounts.AddRange(
-                NewAccount(first.Id, world.ForeignCurrency, 0m), NewAccount(second.Id, world.ForeignCurrency, 0m));
+                NewAccount(first.Id, world.ForeignCurrency, 0m), NewAccount(second.Id, world.ForeignCurrency, 0m),
+                NewAccount(fourth.Id, world.ForeignCurrency, 0m));
             db.Buildings.Add(new Building
             {
                 Id = Guid.NewGuid(), CompanyId = second.Id, CityId = cityId, Type = BuildingType.Factory, Name = "Plant",
             });
-            (banksElsewhere, hasBuilding, hasNothing) = (first.Id, second.Id, third.Id);
+            (banksElsewhere, hasBuilding, hasNothing, earnsInterest) = (first.Id, second.Id, third.Id, fourth.Id);
             await db.SaveChangesAsync();
         }
 
@@ -91,6 +94,10 @@ public sealed partial class EconomyInvariantTests
         Assert.False(await HasOrdinaryAsync(banksElsewhere));
         Assert.True(await HasOrdinaryAsync(hasBuilding));
         Assert.True(await HasOrdinaryAsync(hasNothing));
+        // Interest is income in the deposit's currency, so paying it opens the account again.
+        Assert.True(await HasOrdinaryAsync(earnsInterest));
+        Assert.True(await after.LedgerEntries.AnyAsync(
+            e => e.CompanyId == earnsInterest && e.Category == LedgerCategory.DepositInterestReceived && e.Amount > 0m));
     }
 
     /// <summary>A company of the second player's with 10,000 deposited at the seeded bank and no other account yet.</summary>
