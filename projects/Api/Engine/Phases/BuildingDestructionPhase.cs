@@ -262,7 +262,10 @@ public sealed class BuildingDestructionPhase : ITickPhase
             building.ConcurrencyToken = Guid.NewGuid();
             if (building.Type == BuildingType.Bank)
             {
-                await CustomerDeposits.ReturnAllAsync(context.Db, building, context.CurrentTick);
+                foreach (var account in await CustomerDeposits.ReturnAllAsync(context.Db, building, context.CurrentTick))
+                {
+                    context.BankAccountsById.TryAdd(account.Id, account);
+                }
             }
 
             // Clear the collateral reference on the loan so we don't reprocess.

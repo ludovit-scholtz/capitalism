@@ -12,15 +12,17 @@ public static partial class CustomerDeposits
     /// of that currency, borrowing from the central bank what its cash does not cover, and the deposit is closed. The
     /// company's own deposit at its own bank stays, since that money is already its own.
     /// </summary>
-    public static async Task ReturnAllAsync(AppDbContext db, Building bank, long tick, CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<BankAccount>> ReturnAllAsync(AppDbContext db, Building bank, long tick, CancellationToken cancellationToken = default)
     {
         var deposits = await db.BankAccounts
             .Where(account => account.BankBuildingId == bank.Id && account.ClosedAtUtc == null && account.DepositedAtTick != null
-                && !account.IsBaseCapitalDeposit && account.CompanyId != bank.CompanyId && account.Balance > 0m)
+                && !account.IsBaseCapitalDeposit && account.CompanyId != bank.CompanyId)
             .OrderBy(account => account.Id)
             .ToListAsync(cancellationToken);
 
-        foreach (var deposit in deposits)
+        var paidInto = new List<BankAccount>();
+        // Mid-tick the database still holds what the tick has already changed, so the loaded values decide.
+        foreach (var deposit in deposits.Where(deposit => deposit.ClosedAtUtc == null))
         {
             var amount = deposit.Balance;
             var owner = deposit.CompanyId is Guid companyId
@@ -37,15 +39,20 @@ public static partial class CustomerDeposits
                 ? await OrdinaryAccountAsync(db, depositor, deposit.CurrencyCode, cancellationToken)
                 : await PersonalBankAccountService.EnsureTrackedAccountAsync(db, playerId.Value, deposit.CurrencyCode, cancellationToken);
 
+            // An older order settling on the deposit moves to the same account, so that nothing it returns is left behind.
+            var orders = await db.LimitOrders.Where(order => order.SettlementBankAccountId == deposit.Id).ToListAsync(cancellationToken);
+            orders.ForEach(order => order.SettlementBankAccountId = target.Id);
+            deposit.ClosedAtTick = tick;
+            deposit.ClosedAtUtc = DateTime.UtcNow;
+            deposit.ConcurrencyToken = Guid.NewGuid();
+            if (amount <= 0m)
+            {
+                continue;
+            }
+
             await PayFromBankAsync(db, bank, deposit, amount, tick, owner?.Name ?? "a depositor", cancellationToken);
             deposit.Balance = 0m;
-            deposit.ConcurrencyToken = Guid.NewGuid();
-            // An emptied deposit that orders still settle on stays open for what they return.
-            if (!await StockLimitOrderMatchingService.HasOpenOrdersAsync(db, deposit.Id))
-            {
-                deposit.ClosedAtTick = tick;
-                deposit.ClosedAtUtc = DateTime.UtcNow;
-            }
+            paidInto.Add(target);
 
             target.Balance += amount;
             target.ConcurrencyToken = Guid.NewGuid();
@@ -66,6 +73,8 @@ public static partial class CustomerDeposits
                 companyId: deposit.CompanyId,
                 bankAccountId: target.Id);
         }
+
+        return paidInto;
     }
 
     private static async Task<BankAccount> OrdinaryAccountAsync(
