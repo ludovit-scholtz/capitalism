@@ -13,8 +13,10 @@ public sealed partial class Mutation
             || await db.BankAccounts.AnyAsync(account => account.BankBuildingId == bank.Id && account.ClosedAtUtc == null
                 && account.DepositedAtTick != null && !account.IsBaseCapitalDeposit
                 && account.CompanyId != bank.CompanyId && account.Balance > 0m)
+            // A defaulted loan whose collateral is already gone will never be collected.
             || await db.Loans.AnyAsync(loan => loan.BankBuildingId == bank.Id && loan.RemainingPrincipal > 0m
-                && loan.Status != LoanStatus.Repaid);
+                && loan.Status != LoanStatus.Repaid
+                && (loan.Status != LoanStatus.Defaulted || loan.CollateralBuildingId != null));
         if (inUse)
         {
             throw new GraphQLException(

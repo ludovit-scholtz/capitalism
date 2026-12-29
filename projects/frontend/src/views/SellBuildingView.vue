@@ -199,7 +199,7 @@ async function confirmDestroy() {
     if (code === 'BUILDING_LOCKED_AS_COLLATERAL' || code === 'BUILDING_HAS_UNPAID_COLLATERAL_LOAN') {
       destroyError.value = t('buildingDetail.collateralLockedToast')
     } else {
-      destroyError.value = t('buildingDetail.destroyFailed')
+      destroyError.value = t(code === 'BANK_IN_USE' ? 'buildingDetail.destroyBankInUse' : 'buildingDetail.destroyFailed')
     }
   } finally {
     destroying.value = false

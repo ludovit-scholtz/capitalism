@@ -35,9 +35,11 @@ public sealed partial class AppDbInitializer
         }
 
         foreach (var building in await db.Buildings
-            .Where(building => building.DestroyedAtUtc != null && (building.IsUnderConstruction || building.IsForSale))
+            .Where(building => building.DestroyedAtUtc != null
+                && (building.IsUnderConstruction || building.IsForSale || building.BaseCapitalDeposited))
             .ToListAsync())
         {
+            building.BaseCapitalDeposited = false;
             (building.IsUnderConstruction, building.ConstructionCompletesAtTick) = (false, null);
             (building.IsForSale, building.AskingPrice, building.ListedAtUtc) = (false, null, null);
         }

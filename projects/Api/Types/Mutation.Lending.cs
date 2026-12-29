@@ -33,6 +33,8 @@ public sealed partial class Mutation
         [Service] ObjectAuthorizationService objectAuthorization)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // A bank is demolished under this lock only while it has no loans.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
 
         // Verify borrower owns the company.
         var borrower = await db.Companies

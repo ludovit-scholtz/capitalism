@@ -1705,6 +1705,7 @@ export default {
     destroySuccessWithAmount: 'Gebäude zerstört. {amount} wurde Ihrem Konto gutgeschrieben.',
     destroyBlockedByUnpaidLoan: 'Dieses Gebäude kann nicht zerstört werden, solange es als Sicherheit für einen unbezahlten Kredit dient.',
     destroyFailed: 'Gebäudezerstörung fehlgeschlagen. Bitte erneut versuchen.',
+    destroyBankInUse: 'Diese Bank hat noch Einlagen, Kredite oder Zentralbankschulden. Gleichen Sie diese vor dem Abriss aus.',
     editTabConfig: 'Konfiguration',
     editTabPerformance: 'Leistung',
     editTabMaintenance: 'Wartung',
