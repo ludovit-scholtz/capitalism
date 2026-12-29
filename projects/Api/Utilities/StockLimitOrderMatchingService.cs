@@ -96,7 +96,7 @@ public static partial class StockLimitOrderMatchingService
 
             if (!bankAccounts.TryGetValue(buy.SettlementBankAccountId, out var buyerAccount))
             {
-                CancelOrderWithoutRelease(buy, currentTick);
+                await CancelBuyOfClosedAccountAsync(db, buy, currentTick, ct);
                 buyIndex++;
                 continue;
             }

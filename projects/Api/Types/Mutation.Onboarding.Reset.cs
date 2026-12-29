@@ -106,6 +106,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor)
     {
         var userId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
+        // One founding at a time, so a repeated request sees the company the first one made.
+        using var founding = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext.RequestAborted);
         var nowUtc = DateTime.UtcNow;
         var player = await db.Players.FindAsync(userId)
             ?? throw new GraphQLException(

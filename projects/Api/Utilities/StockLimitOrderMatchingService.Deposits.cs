@@ -10,6 +10,26 @@ public static partial class StockLimitOrderMatchingService
     /// An order placed on a bank deposit before that was refused must not trade from it: it is cancelled, its cash goes
     /// back to the deposit and its owner is told.
     /// </summary>
+    /// <summary>A closed account can take nothing back, so the reserve goes to the owner's open account of its currency.</summary>
+    private static async Task CancelBuyOfClosedAccountAsync(AppDbContext db, LimitOrder order, long currentTick, CancellationToken ct)
+    {
+        var closed = await db.BankAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(account => account.Id == order.SettlementBankAccountId, ct);
+        var currency = closed?.CurrencyCode ?? PersonalBankAccountService.SettlementCurrencyCode;
+        var into = order.OwnerCompanyId is Guid companyId
+            ? await CompanyBankingService.EnsurePreferredAccountAsync(db, companyId, currency, ct)
+            : order.OwnerPlayerId is Guid playerId
+                ? await PersonalBankAccountService.EnsureTrackedAccountAsync(db, playerId, currency, ct)
+                : null;
+        if (into is null)
+        {
+            CancelOrderWithoutRelease(order, currentTick);
+            return;
+        }
+
+        CancelOrderAndRelease(db, order, into, currentTick);
+    }
+
     private static async Task CancelOrdersOnDepositsAsync(
         AppDbContext db,
         List<LimitOrder> buyOrders,

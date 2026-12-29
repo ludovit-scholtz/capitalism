@@ -1,0 +1,99 @@
+using Api.Data;
+using Api.Data.Entities;
+using Api.Tests.Infrastructure;
+using Api.Utilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Api.Tests;
+
+public sealed class MoneyLooseEndTests
+{
+    private static BankAccount Account(Guid companyId, string currency, decimal balance, DateTime? closedAtUtc = null)
+        => new()
+        {
+            Id = Guid.NewGuid(), CompanyId = companyId, CurrencyCode = currency, Balance = balance, ClosedAtUtc = closedAtUtc,
+            AccountNumber = Random.Shared.NextInt64(1_000_000_000_000_000L, 9_999_999_999_999_999L).ToString(),
+        };
+
+    [Fact]
+    public async Task ABuyOrderOnAClosedAccount_ReturnsItsReserve()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        _ = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var company = new Company { Id = Guid.NewGuid(), PlayerId = Guid.NewGuid(), Name = "Listed", TotalSharesIssued = 1000 };
+        var buyer = new Company { Id = Guid.NewGuid(), PlayerId = Guid.NewGuid(), Name = "Buyer" };
+        db.Companies.AddRange(company, buyer);
+        var closed = Account(buyer.Id, "USD", 0m, DateTime.UtcNow);
+        var open = Account(buyer.Id, "USD", 10m);
+        db.BankAccounts.AddRange(closed, open);
+        LimitOrder Order(string side, Guid settlement, decimal reserve) => new()
+        {
+            Id = Guid.NewGuid(), CompanyId = company.Id, StockSymbol = "LST", Side = side, LimitPrice = 5m, Quantity = 10,
+            OwnerCompanyId = buyer.Id, SettlementBankAccountId = settlement, ReservedCashRemaining = reserve,
+        };
+        var buy = Order(LimitOrderSide.Buy, closed.Id, 50m);
+        db.LimitOrders.AddRange(buy, Order(LimitOrderSide.Sell, open.Id, 0m));
+        await db.SaveChangesAsync();
+
+        await StockLimitOrderMatchingService.MatchForCompanyAsync(db, company.Id, 1);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(LimitOrderStatus.Cancelled, buy.Status);
+        Assert.Equal(0m, buy.ReservedCashRemaining);
+        Assert.Equal(60m, open.Balance);
+        Assert.Equal(0m, closed.Balance);
+    }
+
+    [Fact]
+    public async Task FundingBalance_IsOneAccountOfTheCityCurrency_NotASum()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        _ = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var companyId = Guid.NewGuid();
+        db.BankAccounts.AddRange(Account(companyId, "EUR", 0m), Account(companyId, "CZK", 5_000m));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(0m, await CompanyBankingService.GetFundingBalanceAsync(db, companyId, "EUR"));
+        // A company with no account in the currency still pays from the one the tick would take.
+        Assert.Equal(5_000m, await CompanyBankingService.GetFundingBalanceAsync(db, companyId, "USD"));
+    }
+
+    [Fact]
+    public async Task SimultaneousFoundingRequests_FoundOneCompany()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var registered = await TestHelpers.ExecuteGraphQlAsync(
+            client, "mutation($i: RegisterInput!) { register(input: $i) { token player { id } } }",
+            new { i = new { email = $"found-{Guid.NewGuid():N}@test.com", displayName = "Founder", password = "TestPass123!" } });
+        var session = registered.GetProperty("data").GetProperty("register");
+        var token = session.GetProperty("token").GetString()!;
+        var playerId = session.GetProperty("player").GetProperty("id").GetGuid();
+        Guid cityId, lotId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            cityId = (await db.Cities.SingleAsync(c => c.Name == "Bratislava")).Id;
+            lotId = (await db.BuildingLots.OrderBy(l => l.Price)
+                .FirstAsync(l => l.CityId == cityId && l.OwnerCompanyId == null && l.SuitableTypes.Contains("FACTORY"))).Id;
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: StartOnboardingCompanyInput!) { startOnboardingCompany(input: $input) { company { id } } }",
+            new { input = new { industry = "FURNITURE", cityId, ipoRaiseTarget = 400_000, companyName = $"Race {i}", factoryLotId = lotId } },
+            token)));
+
+        Assert.Single(results, result => !result.TryGetProperty("errors", out _));
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(1, await after.Companies.CountAsync(c => c.PlayerId == playerId));
+        var wallet = await after.BankAccounts.Where(a => a.PlayerId == playerId).SumAsync(a => a.Balance);
+        Assert.Equal(0m, wallet);
+    }
+}

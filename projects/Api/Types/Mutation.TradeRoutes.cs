@@ -172,7 +172,9 @@ public sealed partial class Mutation
         if (await db.BuildingConfigurationPlanUnits.AnyAsync(
                 u => u.BuildingConfigurationPlan.BuildingId == destBuilding.Id
                     && u.GridX == destUnit.GridX && u.GridY == destUnit.GridY
-                    && u.IsChanged && u.TicksRequired > 0 && u.AppliesAtTick >= arrivalTick,
+                    && u.IsChanged && u.TicksRequired > 0
+                    // One put off for lack of funds is retried every tick, so it may still be running on arrival.
+                    && (u.AppliesAtTick >= arrivalTick || u.AppliesAtTick > u.StartedAtTick + u.TicksRequired),
                 cancellationToken))
         {
             return CreateTradeRoutePayload.Fail(

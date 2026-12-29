@@ -312,6 +312,8 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - People have wallets, not deposits. Personal deposits from earlier versions are moved to the wallet and closed at startup.
 - Normal payments and income skip customer deposits (`CompanyBankingService` candidate accounts).
 - A charge the company cannot avoid (wages and energy, loan instalments, taxes, merger tax, contract penalties) first makes a real withdrawal (`CustomerDeposits`), in the players' favour: parked money prevents suspension or default but cannot dodge the charge.
+- A supply-contract early cancellation fee is a choice too: it is refused when ordinary accounts cannot pay it, and deposits stay (#793).
+- Founding a company is one at a time, so repeated requests make one company (#793).
 - Media campaigns are a choice, not an unavoidable charge: they pause when the funding account is short and never draw on deposits.
 - A bank's own base capital is not a customer deposit: it stays the owner's last-resort money.
 - Deposits filled by transfers before transfers moved the bank's cash are honoured.

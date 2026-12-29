@@ -10463,10 +10463,8 @@ export function setupMockApi(page: Page, initial?: Partial<MockState>): MockStat
       !q.includes('assignBuildingBankAccount') &&
       // transferFunds mutation response includes companyName/currencySymbol/accountNumber which contain 'me' as substring
       !q.includes('transferFunds') &&
-      // getMineDepletionForecast has estimatedGameDaysRemaining field which contains 'me' via 'Game'
       !q.includes('getMineDepletionForecast') &&
       !q.includes('getMineExtractionIntelligence') &&
-      // endgameStatus contains 'me' as substring (endga**me**Status)
       !q.includes('endgameStatus') &&
       // market queries include cityName/productName fields which contain 'me' as substring
       !q.includes('marketOverview') &&
@@ -11880,6 +11878,8 @@ export function setupMockApi(page: Page, initial?: Partial<MockState>): MockStat
       if (!fromAcc) return routeJsonError('Source bank account not found.', 'FROM_ACCOUNT_NOT_FOUND')
       const toAcc = state.myBankAccounts.find((a) => a.id === toId)
       if (!toAcc) return routeJsonError('Destination bank account not found.', 'TO_ACCOUNT_NOT_FOUND')
+      if (!toAcc.companyId && toAcc.bankBuildingId)
+        return routeJsonError('Money cannot be transferred into a personal deposit account.', 'DEPOSIT_TRANSFER_NOT_SUPPORTED')
       if (fromAcc.currencyCode !== toAcc.currencyCode) {
         return routeJsonError('Both accounts must use the same currency.', 'CURRENCY_MISMATCH')
       }
