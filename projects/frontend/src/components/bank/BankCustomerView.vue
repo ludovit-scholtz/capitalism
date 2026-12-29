@@ -377,7 +377,7 @@ function navigateToForexTransfer() {
       <div v-if="customerDepositSuccess" class="success-message">{{ t('bank.depositCreated') }}</div>
 
       <!-- First deposit (no account yet) -->
-      <div v-if="!hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
+      <div v-if="bankInfo && !hasCustomerAccount && !customerDepositSuccess" class="account-empty-state mt-6 flex flex-col gap-5 rounded-2xl border border-divider bg-card-raised p-5 shadow-sm">
         <p class="account-empty-hint text-sm text-muted sm:text-base">
           {{ bankInfo?.baseCapitalDeposited ? t('bank.openAccountHint', { rate: formatPercent(bankInfo.depositInterestRatePercent) }) : t('bank.closedToNewBusiness') }}
         </p>

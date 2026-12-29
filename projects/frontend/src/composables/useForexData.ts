@@ -137,7 +137,7 @@ export function useForexData() {
             query {
               myBankAccounts {
                 id accountNumber currencyCode currencySymbol balance spendableBalance
-                companyId companyName ownerType ownerDisplayName isDepositAccount canSettleTrades canReceiveTransfer canSendTransfer canReceiveTransfer canSendTransfer
+                companyId companyName ownerType ownerDisplayName isDepositAccount canSettleTrades canReceiveTransfer canSendTransfer
               }
             }
           `),
@@ -204,7 +204,7 @@ export function useForexData() {
           query {
             myBankAccounts {
               id accountNumber currencyCode currencySymbol balance spendableBalance
-              companyId companyName ownerType ownerDisplayName isDepositAccount canSettleTrades canReceiveTransfer canSendTransfer canReceiveTransfer canSendTransfer
+              companyId companyName ownerType ownerDisplayName isDepositAccount canSettleTrades canReceiveTransfer canSendTransfer
             }
           }
         `),

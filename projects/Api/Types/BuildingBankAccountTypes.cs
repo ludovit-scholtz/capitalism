@@ -188,10 +188,10 @@ public sealed class PlayerBankAccountSummary
     public bool CanSettleTrades { get; set; }
 
     /// <summary>False when transferFunds would refuse money into this account. Filled by myBankAccounts only.</summary>
-    public bool CanReceiveTransfer { get; set; }
+    public bool? CanReceiveTransfer { get; set; }
 
     /// <summary>False when transferFunds would refuse money out of this account. Filled by myBankAccounts only.</summary>
-    public bool CanSendTransfer { get; set; }
+    public bool? CanSendTransfer { get; set; }
 
     /// <summary>True when the account was closed. Only returned when closed accounts were asked for.</summary>
     public bool IsClosed { get; set; }
