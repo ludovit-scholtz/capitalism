@@ -34,7 +34,7 @@ public sealed partial class Query
 
         var peers = await db.Buildings
             .Where(b => b.CityId == building.CityId
-                && b.Type == BuildingType.MediaHouse
+                && b.Type == BuildingType.MediaHouse && b.DestroyedAtUtc == null
                 && (b.MediaType ?? string.Empty) == (building.MediaType ?? string.Empty))
             .AsNoTracking()
             .ToListAsync();
@@ -105,7 +105,7 @@ public sealed partial class Query
         // Compute content ranking fraction vs city/type peers.
         var peers = await db.Buildings
             .Where(b => b.CityId == building.CityId
-                && b.Type == BuildingType.MediaHouse
+                && b.Type == BuildingType.MediaHouse && b.DestroyedAtUtc == null
                 && (b.MediaType ?? string.Empty) == (building.MediaType ?? string.Empty))
             .AsNoTracking()
             .ToListAsync();
