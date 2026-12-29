@@ -12,6 +12,7 @@ public static class TickGate
     private static readonly SemaphoreSlim Turnstile = new(1, 1);
     private static readonly SemaphoreSlim Room = new(1, 1);
     private static readonly SemaphoreSlim ReaderCountLock = new(1, 1);
+    private static readonly AsyncLocal<bool> HeldByAction = new();
     private static int _actions;
 
     /// <summary>Waits until no tick is running or waiting, then holds ticks off until the lease is disposed.</summary>
@@ -59,7 +60,16 @@ public static class TickGate
         });
     }
 
-    /// <summary>Like <see cref="EnterActionAsync"/>, but returns null instead of waiting while a tick runs or waits.</summary>
+    /// <summary>True on the async flow of an action that holds the gate, where a tick is kept waiting.</summary>
+    public static bool IsHeldByCurrentAction => HeldByAction.Value;
+
+    /// <summary>Marks the current async flow as an action holding the gate.</summary>
+    public static void MarkHeldByCurrentAction() => HeldByAction.Value = true;
+
+    /// <summary>
+    /// Like <see cref="EnterActionAsync"/>, but returns null instead of waiting: while a tick runs or waits, and also when
+    /// another caller is entering or leaving at that very moment.
+    /// </summary>
     public static Lease? TryEnterAction()
     {
         if (!Turnstile.Wait(0))

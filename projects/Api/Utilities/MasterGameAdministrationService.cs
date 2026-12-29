@@ -54,7 +54,7 @@ public sealed partial class MasterGameAdministrationService(
 
     // Master calls are made by actions that hold off the tick, so a hung master must not be waited on for long.
     private static readonly TimeSpan MasterCallLimit = TimeSpan.FromSeconds(10);
-    // The access lookup runs while the gate is held and any signed-in player can cause one, so it waits even less.
+    // Any signed-in player can cause an access lookup while the gate is held, so there it waits even less.
     private static readonly TimeSpan AccessLookupLimit = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PublishLimit = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan AccessReuse = TimeSpan.FromSeconds(5);
@@ -72,6 +72,7 @@ public sealed partial class MasterGameAdministrationService(
         CancellationToken cancellationToken = default)
     {
         if (_accessLookups.TryGetValue(email, out var known)
+            && !known.Task.IsCanceled
             && (known.FinishedAt is not { } finished || Stopwatch.GetElapsedTime(finished) < AccessReuse))
         {
             return known.Task;
@@ -108,7 +109,7 @@ public sealed partial class MasterGameAdministrationService(
                 })
             },
             cancellationToken,
-            AccessLookupLimit);
+            TickGate.IsHeldByCurrentAction ? AccessLookupLimit : MasterCallLimit);
 
         return new MasterGameAdministrationAccessSnapshot(
             payload.GameAdministrationAccess.HasGlobalAdminRole,

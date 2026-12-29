@@ -1,4 +1,5 @@
 using Api.Data;
+using System.Diagnostics;
 using HotChocolate.Execution;
 using HotChocolate.Language;
 using Microsoft.EntityFrameworkCore;
@@ -10,10 +11,11 @@ namespace Api.Utilities;
 public static class TickGateRequestMiddleware
 {
     public const string Key = "TickGate";
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
 
     public static RequestDelegate Create(RequestDelegate next) => async context =>
     {
-        if (FindMutation(context) is not { } mutation || OnlyCallsAnotherServer(mutation))
+        if (FindMutation(context) is not { } mutation)
         {
             await next(context);
             return;
@@ -27,7 +29,22 @@ public static class TickGateRequestMiddleware
             return;
         }
 
+        if (OnlyCallsAnotherServer(mutation))
+        {
+            await next(context);
+            return;
+        }
+
+        var waited = Stopwatch.StartNew();
         using var lease = await TickGate.EnterActionAsync(context.RequestAborted);
+        TickGate.MarkHeldByCurrentAction();
+
+        // The wait counts against the execution timeout. Refuse before anything runs rather than be cut off half done.
+        if (waited.Elapsed > LongestWait)
+        {
+            Refuse(context, "The server was busy processing a tick. Nothing was changed, please try again.", "TICK_BUSY");
+            return;
+        }
 
         var db = context.RequestServices.GetRequiredService<AppDbContext>();
 
