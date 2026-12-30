@@ -286,6 +286,7 @@ public class Program
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<ILoginThrottleService, LoginThrottleService>();
         builder.Services.AddSingleton<IChatRateLimitService, ChatRateLimitService>();
+        builder.Services.AddSingleton<FxQuoteStore>();
         builder.Services.AddScoped<IJwtSessionRevocationService, JwtSessionRevocationService>();
 
         builder.Services.AddGameTickEngine();

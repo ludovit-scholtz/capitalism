@@ -4,7 +4,7 @@
   "projects/Api.Tests/BankingIntegrationTests.cs": 1218,
   "projects/Api.Tests/BuildingBankAccountTests.cs": 1821,
   "projects/Api.Tests/BuildingDestructionTests.cs": 963,
-  "projects/Api.Tests/BuildingLandMapCoverageTests.cs": 827,
+  "projects/Api.Tests/BuildingLandMapCoverageTests.cs": 819,
   "projects/Api.Tests/BuildingSecondaryMarketTests.cs": 2380,
   "projects/Api.Tests/BuildingUnitGridTests.cs": 996,
   "projects/Api.Tests/CityEconomicReportTests.cs": 559,

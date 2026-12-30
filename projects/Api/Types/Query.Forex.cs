@@ -25,7 +25,8 @@ public sealed partial class Query
         GetForexQuoteInput input,
         [Service] IHttpContextAccessor httpContextAccessor,
         [Service] AppDbContext db,
-        [Service] ObjectAuthorizationService objectAuthorization)
+        [Service] ObjectAuthorizationService objectAuthorization,
+        [Service] FxQuoteStore quotes)
     {
         var playerId = httpContextAccessor.HttpContext!.User.GetRequiredUserId();
         var player = await db.Players.AsNoTracking().FirstOrDefaultAsync(candidate => candidate.Id == playerId)
@@ -94,10 +95,10 @@ public sealed partial class Query
                 throw Mutation.DepositSwapError();
         }
 
-        // Issue a single-use quote nonce and persist it for execution-time validation.
+        // Issue a single-use quote nonce and hold it for execution-time validation; a query writes nothing.
         var nonce = Guid.NewGuid();
         var issuedAt = DateTime.UtcNow;
-        db.FxQuoteNonces.Add(new FxQuoteNonce
+        quotes.Add(new FxQuoteNonce
         {
             Id = Guid.NewGuid(),
             PlayerId = playerId,
@@ -107,7 +108,6 @@ public sealed partial class Query
             Rate = Math.Round(rate, 6),
             IssuedAtUtc = issuedAt
         });
-        await db.SaveChangesAsync();
 
         return new ForexQuoteResult
         {

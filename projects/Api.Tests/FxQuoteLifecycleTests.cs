@@ -102,6 +102,7 @@ public sealed class FxQuoteLifecycleTests
         Assert.False(string.IsNullOrEmpty(quote.GetProperty("quotedAtUtc").GetString()));
         Assert.Equal(30, quote.GetProperty("quoteExpiresInSeconds").GetInt32());
         Assert.True(quote.GetProperty("rate").GetDecimal() > 0);
+        Assert.False(await db.FxQuoteNonces.AnyAsync()); // asking for a quote writes nothing
     }
 
     [Fact]
@@ -177,6 +178,34 @@ public sealed class FxQuoteLifecycleTests
         var trade = swapResult.GetProperty("data").GetProperty("executeForexSwap");
         Assert.Equal("EUR", trade.GetProperty("fromCurrencyCode").GetString());
         Assert.True(trade.GetProperty("toAmount").GetDecimal() > 0);
+    }
+
+    [Fact]
+    public async Task ExecuteForexSwap_TwoAtOnceWithOneQuote_OnlyOneTrades()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var token = await RegisterAndLoginAsync(client, $"nonce-race-{Guid.NewGuid():N}@example.com");
+        var meResult = await ExecuteGraphQlAsync(client, "{ me { id } }", token: token);
+        var playerId = Guid.Parse(meResult.GetProperty("data").GetProperty("me").GetProperty("id").GetString()!);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await SetPersonalSettlementBalanceAsync(db, playerId, 1000m);
+        var quoteResult = await ExecuteGraphQlAsync(client,
+            "query Q($input: GetForexQuoteInput!) { forexQuote(input: $input) { quoteNonce } }",
+            new { input = new { fromCurrencyCode = "EUR", toCurrencyCode = "CZK", amount = 50m } },
+            token);
+        var nonce = quoteResult.GetProperty("data").GetProperty("forexQuote").GetProperty("quoteNonce").GetString();
+
+        Task<JsonElement> Swap() => ExecuteGraphQlAsync(client,
+            "mutation M($input: ExecuteForexSwapInput!) { executeForexSwap(input: $input) { tradeId } }",
+            new { input = new { fromCurrencyCode = "EUR", toCurrencyCode = "CZK", amount = 50m, quoteNonce = nonce } },
+            token);
+        var results = await Task.WhenAll(Swap(), Swap());
+
+        Assert.Single(results, result => !result.TryGetProperty("errors", out _));
+        Assert.Equal(1, await db.ForexTradeRecords.CountAsync(trade => trade.PlayerId == playerId));
     }
 
     [Fact]

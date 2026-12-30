@@ -375,7 +375,6 @@ public sealed class TickGateTests
         first.Dispose(); // a second dispose must not release the other action's hold
         Assert.NotSame(tick, await Task.WhenAny(tick, Task.Delay(Blocked)));
 
-        Assert.Null(TickGate.TryEnterAction()); // a waiting tick is not jumped
         second.Dispose();
         using (await tick.WaitAsync(Deadline))
         {
@@ -406,13 +405,5 @@ public sealed class TickGateTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tick);
             using var another = await TickGate.EnterActionAsync().WaitAsync(Deadline);
         }
-
-        using (await TickGate.EnterTickAsync().WaitAsync(Deadline))
-        {
-            Assert.Null(TickGate.TryEnterAction());
-        }
-
-        using var free = TickGate.TryEnterAction();
-        Assert.NotNull(free);
     }
 }

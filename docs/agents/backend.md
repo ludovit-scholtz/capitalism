@@ -175,3 +175,5 @@ Root-cause of recurring CI failure (May 2026, PR #379 follow-up):
 2. **Treat loser responses as an allowed set of conflict-like errors when multiple commit-time guards can race.** Do not overfit to one error code.
 3. **If response-level success count is timing-sensitive, add a deterministic follow-up accept attempt (with latest `offerVersion`) when the first concurrent pair returns no success payload, then enforce exactly one success and exactly one committed transfer in persisted state.**
 4. **Always include `BUILDING_NOT_FOUND` in conflict-like loser code sets for post-transfer ownership revalidation paths.**
+
+- Read-time self-healing is not allowed: put a repair in `AppDbInitializer` or a tick phase. State a query must hand out for a later mutation (forex quotes, `FxQuoteStore`) stays in memory until the mutation records it (#812).
