@@ -114,7 +114,7 @@ const incomeRows = computed(() => {
     source: payment.companyName,
     description: payment.description,
     amount: payment.totalAmount,
-    currencyCode: 'EUR',
+    currencyCode: 'USD',
     recordedAtTick: payment.recordedAtTick,
     recordedAtUtc: payment.recordedAtUtc,
   }))
@@ -124,7 +124,7 @@ const incomeRows = computed(() => {
     source: payment.bankBuildingName ? `${payment.companyName} · ${payment.bankBuildingName}` : payment.companyName,
     description: payment.description,
     amount: payment.amount,
-    currencyCode: payment.currencyCode || 'EUR',
+    currencyCode: payment.currencyCode || 'USD',
     recordedAtTick: payment.recordedAtTick,
     recordedAtUtc: payment.recordedAtUtc,
   }))
@@ -318,7 +318,7 @@ const endgameStatus = computed(() => endgameStore.status)
                 {{ t('personalLedger.netWealth') }}
               </span>
               <strong class="text-[1.8rem] font-bold tabular-nums text-brand">
-                <CurrencyAmount :amount="personAccount.totalNetWealth" currency="EUR" />
+                <CurrencyAmount :amount="personAccount.totalNetWealth" currency="USD" />
               </strong>
               <span class="text-[0.78rem] leading-snug text-muted">
                 {{ t('personalLedger.netWealthDesc') }}
@@ -334,7 +334,7 @@ const endgameStatus = computed(() => endgameStore.status)
                 {{ t('personalLedger.availableCash') }}
               </span>
               <strong class="text-[1.35rem] font-bold tabular-nums text-body">
-                <CurrencyAmount :amount="personAccount.availableCash" currency="EUR" />
+                <CurrencyAmount :amount="personAccount.availableCash" currency="USD" />
               </strong>
               <span class="text-[0.78rem] leading-snug text-muted">
                 {{ t('personalLedger.availableCashDesc') }}
@@ -357,7 +357,7 @@ const endgameStatus = computed(() => endgameStore.status)
                 class="wealth-amount--blocked text-[1.35rem] font-bold tabular-nums"
                 :class="personAccount.taxReserve > 0 ? 'text-amber-700' : 'text-body'"
               >
-                <CurrencyAmount :amount="personAccount.taxReserve" currency="EUR" />
+                <CurrencyAmount :amount="personAccount.taxReserve" currency="USD" />
               </strong>
               <span class="text-[0.78rem] leading-snug text-muted">
                 {{ t('personalLedger.taxReserveDesc') }}
@@ -373,7 +373,7 @@ const endgameStatus = computed(() => endgameStore.status)
                 {{ t('personalLedger.portfolioValue') }}
               </span>
               <strong class="text-[1.35rem] font-bold tabular-nums text-body">
-                <CurrencyAmount :amount="portfolioValue" currency="EUR" />
+                <CurrencyAmount :amount="portfolioValue" currency="USD" />
               </strong>
               <span class="text-[0.78rem] leading-snug text-muted">
                 {{ t('personalLedger.portfolioValueDesc') }}
@@ -464,7 +464,7 @@ const endgameStatus = computed(() => endgameStore.status)
               class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[0.82rem] text-amber-800"
             >
               {{ t('personalLedger.totalReserved') }}:
-              <strong><CurrencyAmount :amount="personAccount.taxReserve" currency="EUR" /></strong>
+              <strong><CurrencyAmount :amount="personAccount.taxReserve" currency="USD" /></strong>
             </span>
           </div>
 
@@ -487,9 +487,9 @@ const endgameStatus = computed(() => endgameStore.status)
                 <tr v-for="trade in sellTrades" :key="trade.id">
                   <td class="tax-cell border-b border-divider px-3 py-[0.55rem]">{{ trade.companyName }}</td>
                   <td class="tax-cell border-b border-divider px-3 py-[0.55rem] text-right tabular-nums">{{ formatShares(trade.shareCount) }}</td>
-                  <td class="tax-cell border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.pricePerShare" currency="EUR" /></td>
-                  <td class="tax-cell border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.totalValue" currency="EUR" /></td>
-                  <td class="tax-cell border-b border-divider px-3 py-[0.55rem] text-right tabular-nums font-semibold text-amber-700"><CurrencyAmount :amount="trade.totalValue * PERSONAL_STOCK_SALE_TAX_RATE" currency="EUR" /></td>
+                  <td class="tax-cell border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.pricePerShare" currency="USD" /></td>
+                  <td class="tax-cell border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.totalValue" currency="USD" /></td>
+                  <td class="tax-cell border-b border-divider px-3 py-[0.55rem] text-right tabular-nums font-semibold text-amber-700"><CurrencyAmount :amount="trade.totalValue * PERSONAL_STOCK_SALE_TAX_RATE" currency="USD" /></td>
                   <td class="tax-cell border-b border-divider px-3 py-[0.55rem]">{{ formatDateTime(trade.recordedAtUtc) }}</td>
                 </tr>
               </tbody>
@@ -537,8 +537,8 @@ const endgameStatus = computed(() => endgameStore.status)
                     </span>
                   </td>
                   <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums">{{ formatShares(trade.shareCount) }}</td>
-                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.pricePerShare" currency="EUR" /></td>
-                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.totalValue" currency="EUR" /></td>
+                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.pricePerShare" currency="USD" /></td>
+                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="trade.totalValue" currency="USD" /></td>
                   <td class="border-b border-divider px-3 py-[0.55rem]">{{ formatDateTime(trade.recordedAtUtc) }}</td>
                 </tr>
               </tbody>
@@ -650,8 +650,8 @@ const endgameStatus = computed(() => endgameStore.status)
                   <td class="border-b border-divider px-3 py-[0.55rem]">{{ div.companyName }}</td>
                   <td class="border-b border-divider px-3 py-[0.55rem]">{{ div.gameYear }}</td>
                   <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums">{{ formatShares(div.shareCount) }}</td>
-                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="div.amountPerShare" currency="EUR" /></td>
-                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="div.totalAmount" currency="EUR" /></td>
+                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="div.amountPerShare" currency="USD" /></td>
+                  <td class="border-b border-divider px-3 py-[0.55rem] text-right tabular-nums"><CurrencyAmount :amount="div.totalAmount" currency="USD" /></td>
                   <td class="border-b border-divider px-3 py-[0.55rem]">{{ formatDateTime(div.recordedAtUtc) }}</td>
                 </tr>
               </tbody>

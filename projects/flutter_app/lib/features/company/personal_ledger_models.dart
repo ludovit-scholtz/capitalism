@@ -75,7 +75,7 @@ class PersonalInterestPayment {
     amount: (json['amount'] as num?)?.toDouble() ?? 0,
     recordedAtTick: (json['recordedAtTick'] as num?)?.toInt() ?? 0,
     recordedAtUtc: (json['recordedAtUtc'] as String?) ?? '',
-    currencyCode: (json['currencyCode'] as String?) ?? 'EUR',
+    currencyCode: (json['currencyCode'] as String?) ?? 'USD',
     bankBuildingName: json['bankBuildingName'] as String?,
     description: json['description'] as String?,
   );
