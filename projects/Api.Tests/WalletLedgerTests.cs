@@ -156,6 +156,15 @@ public sealed class WalletLedgerTests
         Assert.Equal(1m, Assert.Single(rows).Amount);
     }
 
+    [Fact]
+    public void ALongTransferNote_IsShortened_AndStillNamesTheOtherSide()
+    {
+        // The emoji straddles the cut and must go as a whole.
+        var movement = WalletMovement.TransferOut(new string('a', 149) + "\U0001F600" + new string('b', 300), "Acme");
+
+        Assert.Equal(new string('a', 149) + " → Acme", movement.Description);
+    }
+
     private static async Task<(string Token, Guid PlayerId)> RegisterAsync(HttpClient client)
     {
         var response = await TestHelpers.ExecuteGraphQlAsync(

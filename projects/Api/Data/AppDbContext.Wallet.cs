@@ -73,7 +73,7 @@ public sealed partial class AppDbContext
                 BankAccountId = account.Id,
                 Category = part.Movement.Category,
                 // A player's own transfer text can be longer than the column.
-                Description = part.Movement.Description.Length <= 300 ? part.Movement.Description : part.Movement.Description[..300],
+                Description = WalletMovement.Shorten(part.Movement.Description),
                 Amount = part.Amount,
                 IsOpening = opening && index == 0,
                 RecordedAtTick = tick,

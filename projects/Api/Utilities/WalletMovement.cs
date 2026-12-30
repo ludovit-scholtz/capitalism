@@ -25,10 +25,14 @@ public sealed record WalletMovement(string Category, string Description)
     public static WalletMovement ClosedBankDeposit(string bankName) => new(LedgerCategory.DepositWithdrawn, $"Deposit returned: {bankName} was closed");
 
     public static WalletMovement TransferOut(string? note, string to) => new(
-        LedgerCategory.BankAccountTransferOut, string.IsNullOrWhiteSpace(note) ? $"Transfer to {to}" : $"{note.Trim()} → {to}");
+        LedgerCategory.BankAccountTransferOut, string.IsNullOrWhiteSpace(note) ? $"Transfer to {to}" : $"{Shorten(note.Trim(), 150)} → {to}");
 
     public static WalletMovement TransferIn(string? note, string from) => new(
-        LedgerCategory.BankAccountTransferIn, string.IsNullOrWhiteSpace(note) ? $"Transfer from {from}" : $"{note.Trim()} ← {from}");
+        LedgerCategory.BankAccountTransferIn, string.IsNullOrWhiteSpace(note) ? $"Transfer from {from}" : $"{Shorten(note.Trim(), 150)} ← {from}");
+
+    /// <summary>Cuts a text to what a row holds, never through the two halves of one character.</summary>
+    public static string Shorten(string text, int length = 300) =>
+        text.Length <= length ? text : text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
 
     public static WalletMovement Other { get; } = new(LedgerCategory.Other, "Account movement");
 

@@ -95,7 +95,7 @@ public sealed partial class AppDbInitializer
                 Id = Guid.NewGuid(),
                 BankAccountId = accountId,
                 Category = movement.Category,
-                Description = movement.Description.Length <= 300 ? movement.Description : movement.Description[..300],
+                Description = WalletMovement.Shorten(movement.Description),
                 Amount = amount,
                 IsOpening = opening,
                 RecordedAtTick = tick,

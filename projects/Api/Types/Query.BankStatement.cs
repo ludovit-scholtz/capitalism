@@ -47,7 +47,6 @@ public sealed partial class Query
             {
                 return await BuildPersonalBankStatementAsync(
                     db,
-                    userId,
                     personalAccount,
                     pageSize,
                     pageOffset,
@@ -211,7 +210,6 @@ public sealed partial class Query
 
     private static async Task<BankStatementResult> BuildPersonalBankStatementAsync(
         AppDbContext db,
-        Guid playerId,
         BankAccount personalAccount,
         int pageSize,
         int pageOffset,
