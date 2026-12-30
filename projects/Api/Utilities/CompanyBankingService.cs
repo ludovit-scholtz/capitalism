@@ -148,14 +148,27 @@ public static class CompanyBankingService
         return true;
     }
 
+    /// <summary>What the company holds in its own currency; other currencies are converted before they are added.</summary>
     public static async Task<decimal> GetTotalBalanceAsync(
         AppDbContext db,
         Guid companyId,
         CancellationToken cancellationToken = default)
     {
-        return await db.BankAccounts
+        var balances = await db.BankAccounts
             .Where(account => account.CompanyId == companyId && account.ClosedAtUtc == null)
-            .SumAsync(account => account.Balance, cancellationToken);
+            .Select(account => new { account.Balance, account.CurrencyCode })
+            .ToListAsync(cancellationToken);
+        var currency = CompanyMoney.CompanyCurrency(await db.Buildings
+            .Where(building => building.CompanyId == companyId)
+            .Select(building => building.City.CurrencyCode)
+            .ToListAsync(cancellationToken));
+        if (balances.All(account => account.CurrencyCode == currency))
+        {
+            return balances.Sum(account => account.Balance);
+        }
+
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        return balances.Sum(account => CompanyMoney.Convert(account.Balance, account.CurrencyCode, currency, rates));
     }
 
     public static async Task<decimal> GetCurrencyBalanceAsync(

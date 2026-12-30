@@ -166,7 +166,9 @@ public sealed partial class TickContext
 
     private decimal ComputeAssetValue(Guid companyId, IReadOnlyCollection<Building> companyBuildings)
     {
-        var buildingValue = companyBuildings.Sum(Api.Utilities.WealthCalculator.GetBuildingValue);
+        // In EUR: only how companies compare matters here, and the comparison must not depend on their currencies.
+        var valuation = Valuation;
+        var buildingValue = valuation.Buildings(companyBuildings, Api.Utilities.CompanyValuation.CatalogueCurrency);
         var inventoryValue = companyBuildings.Sum(building =>
             InventoryByBuilding.TryGetValue(building.Id, out var inventories)
                 ? inventories.Sum(inventory => inventory.Quantity * (inventory.ProductTypeId.HasValue
@@ -174,11 +176,17 @@ public sealed partial class TickContext
                     : ResourceTypesById.GetValueOrDefault(inventory.ResourceTypeId ?? Guid.Empty)?.BasePrice ?? 0m))
                 : 0m);
         var lotValue = LotsByCompany.TryGetValue(companyId, out var lots)
-            ? lots.Sum(Api.Utilities.WealthCalculator.GetLandValue)
+            ? valuation.Land(lots, Api.Utilities.CompanyValuation.CatalogueCurrency)
             : 0m;
 
-        return GetCompanyBankBalance(companyId) + buildingValue + inventoryValue + lotValue;
+        return valuation.Cash(GetCompanyBankAccounts(companyId), Api.Utilities.CompanyValuation.CatalogueCurrency)
+            + buildingValue + inventoryValue + lotValue;
     }
+
+    private Api.Utilities.CompanyValuation? _valuation;
+
+    private Api.Utilities.CompanyValuation Valuation => _valuation ??= new(
+        EurFxRates, CitiesById.ToDictionary(city => city.Key, city => city.Value.CurrencyCode));
 
     /// <summary>Finds or creates a brand for a company and product.</summary>
     public Brand GetOrCreateBrand(Guid companyId, Guid productTypeId, string brandName)

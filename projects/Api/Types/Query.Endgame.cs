@@ -109,26 +109,16 @@ public sealed partial class Query
             .Include(i => i.ProductType)
             .ToListAsync();
 
-        var companyCurrencyById = companies.ToDictionary(
-            c => c.Id,
-            c => buildings.Where(b => b.CompanyId == c.Id)
-                .Select(b => b.City?.CurrencyCode)
-                .FirstOrDefault(code => !string.IsNullOrWhiteSpace(code)) ?? "EUR");
-
         var allCurrencies = personalAccounts.Select(a => a.CurrencyCode)
-            .Concat(companyCurrencyById.Values)
             .Append("USD")
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var eurRates = await FxRateHelper.BuildEurRatesLookupAsync(db, allCurrencies);
 
-        var localSharePriceByCompany = SharePriceCalculator.ComputeQuotedSharePriceByCompany(
+        var sharePriceUsdByCompany = SharePriceCalculator.ComputeQuotedSharePriceByCompany(
             companies,
-            SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, lots, inventories),
+            SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, lots, inventories, await CompanyValuation.LoadAsync(db)),
             shareholdings);
-        var sharePriceUsdByCompany = localSharePriceByCompany.ToDictionary(
-            kvp => kvp.Key,
-            kvp => FxRateHelper.ConvertToUsd(kvp.Value, companyCurrencyById.GetValueOrDefault(kvp.Key, "EUR"), eurRates));
 
         string? leaderDisplayName = null;
         var leaderNetWorthUsd = 0m;

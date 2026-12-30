@@ -127,9 +127,9 @@ class BuildingDetailService {
     return null;
   }
 
-  /// The acting company's total cash across all its bank accounts (naive,
-  /// unconverted sum across currencies — see `Company.GetCash` on the
-  /// backend), used for `projectedCompanyCashAfterApply`.
+  /// The acting company's cash across all its bank accounts, converted into the
+  /// company's currency (see `Company.GetCash` on the backend), used for
+  /// `projectedCompanyCashAfterApply`.
   Future<double?> fetchCompanyCash(String companyId) async {
     final result = await _graphQlService.request(_myCompaniesQuery);
     final companies = result['myCompanies'] as List<dynamic>? ?? const [];

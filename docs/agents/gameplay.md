@@ -414,3 +414,9 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - NPC financiers buy a bank lot only when the paying account covers the lot and the base capital, and open the bank in the same tick; a financier with no building takes one sales shop on a lot no bank could use and then saves up, so bank lots stay free for players (#810).
 
 - Building money stays in the city's currency: `DepositorAccountPhase` opens the missing account at the start of the tick. A new account is empty and nothing is charged one to one from another currency: a building with units is suspended for funds until the player converts money, and property maintenance overdraws the account until rent or a conversion covers it. A bank's base capital serves as its account (#816).
+
+## What a company is worth (decided 2026-12, #822)
+
+- Building values and item prices are catalogue figures in EUR, land is in its city's currency, an account is in its own. `CompanyValuation` converts each part before they are added up.
+- A company's own currency is that of its buildings' city, EUR when they differ. The ledger, drill-downs and dashboard cash use it; share prices, leaderboards, admin totals and the income-tax overhead comparison use one common currency (USD or EUR).
+- Company leaderboards count cash, buildings and stock, not land.

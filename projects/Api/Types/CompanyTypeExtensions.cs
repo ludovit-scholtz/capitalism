@@ -22,11 +22,11 @@ public sealed class CompanyTypeExtensions
         [Parent] Company company,
         [Service] AppDbContext db)
     {
-        return await db.Buildings
+        return CompanyMoney.CompanyCurrency(await db.Buildings
             .AsNoTracking()
             .Where(building => building.CompanyId == company.Id)
             .Select(building => building.City != null ? building.City.CurrencyCode : "EUR")
-            .FirstOrDefaultDeterministicAsync() ?? "EUR";
+            .ToListAsync());
     }
 
     /// <summary>

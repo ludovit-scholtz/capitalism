@@ -52,22 +52,8 @@ public sealed partial class Query
         var previousPriceByCompany = previousHistoricalPrices
             .GroupBy(entry => entry.CompanyId)
             .ToDictionary(group => group.Key, group => group.First().SharePrice);
-        var localSharePriceByCompany = BuildQuotedSharePriceLookup(companies, buildings, lots, inventories, shareholdings);
-        var companyCurrencyById = companies.ToDictionary(
-            company => company.Id,
-            company => ResolvePrimaryCurrencyCode(company.Id, buildings));
-        var usdRate = await GetEurToUsdRateAsync(db);
-        var eurRatesByCode = await BuildEurRatesLookupAsync(db, companyCurrencyById.Values);
-        var sharePriceByCompany = companies.ToDictionary(
-            company => company.Id,
-            company => decimal.Round(
-                ConvertToUsd(
-                    localSharePriceByCompany.GetValueOrDefault(company.Id),
-                    companyCurrencyById.GetValueOrDefault(company.Id, "EUR"),
-                    eurRatesByCode,
-                    usdRate),
-                4,
-                MidpointRounding.AwayFromZero));
+        var sharePriceByCompany = BuildQuotedSharePriceLookup(
+            companies, buildings, lots, inventories, shareholdings, await CompanyValuation.LoadAsync(db));
 
         Guid? userId = null;
         HashSet<Guid> controlledCompanyIds = [];
@@ -282,22 +268,8 @@ public sealed partial class Query
             .Include(inventory => inventory.ProductType)
             .ToListAsync();
         var shareholdings = await db.Shareholdings.AsNoTracking().ToListAsync();
-        var localSharePriceByCompany = BuildQuotedSharePriceLookup(companies, buildings, lots, inventories, shareholdings);
-        var companyCurrencyById = companies.ToDictionary(
-            company => company.Id,
-            company => ResolvePrimaryCurrencyCode(company.Id, buildings));
-        var usdRate = await GetEurToUsdRateAsync(db);
-        var eurRatesByCode = await BuildEurRatesLookupAsync(db, companyCurrencyById.Values);
-        var sharePriceByCompany = companies.ToDictionary(
-            company => company.Id,
-            company => decimal.Round(
-                ConvertToUsd(
-                    localSharePriceByCompany.GetValueOrDefault(company.Id),
-                    companyCurrencyById.GetValueOrDefault(company.Id, "EUR"),
-                    eurRatesByCode,
-                    usdRate),
-                4,
-                MidpointRounding.AwayFromZero));
+        var sharePriceByCompany = BuildQuotedSharePriceLookup(
+            companies, buildings, lots, inventories, shareholdings, await CompanyValuation.LoadAsync(db));
         var currentTick = await db.GameStates
             .AsNoTracking()
             .Select(gameState => (long?)gameState.CurrentTick)
@@ -417,9 +389,10 @@ public sealed partial class Query
         IReadOnlyCollection<Building> buildings,
         IReadOnlyCollection<BuildingLot> lots,
         IReadOnlyCollection<Inventory> inventories,
-        IReadOnlyCollection<Shareholding> shareholdings)
+        IReadOnlyCollection<Shareholding> shareholdings,
+        CompanyValuation valuation)
     {
-        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, lots, inventories);
+        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, lots, inventories, valuation);
         return SharePriceCalculator.ComputeQuotedSharePriceByCompany(companies, baseEquityByCompany, shareholdings);
     }
 

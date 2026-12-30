@@ -15,42 +15,31 @@ public static class SharePriceCalculator
         IReadOnlyCollection<Company> companies,
         IReadOnlyCollection<Building> buildings,
         IReadOnlyCollection<BuildingLot> ownedLots,
-        IReadOnlyCollection<Inventory> inventories)
+        IReadOnlyCollection<Inventory> inventories,
+        CompanyValuation valuation)
     {
         var companyIds = companies.Select(company => company.Id).ToHashSet();
-
-        var buildingValueByCompany = buildings
+        var buildingsByCompany = buildings
             .Where(building => companyIds.Contains(building.CompanyId))
-            .GroupBy(building => building.CompanyId)
-            .ToDictionary(
-                group => group.Key,
-                group => group.Sum(WealthCalculator.GetBuildingValue));
-
-        var landValueByCompany = ownedLots
-            .Where(lot => lot.OwnerCompanyId.HasValue && companyIds.Contains(lot.OwnerCompanyId.Value))
-            .GroupBy(lot => lot.OwnerCompanyId!.Value)
-            .ToDictionary(
-                group => group.Key,
-                group => group.Sum(WealthCalculator.GetLandValue));
+            .ToLookup(building => building.CompanyId);
+        var landByCompany = ownedLots
+            .Where(lot => lot.OwnerCompanyId.HasValue)
+            .ToLookup(lot => lot.OwnerCompanyId!.Value);
 
         // Stock left in a ruin cannot be used or sold.
         var buildingCompanyById = buildings
             .Where(building => companyIds.Contains(building.CompanyId) && building.DestroyedAtUtc is null)
             .ToDictionary(building => building.Id, building => building.CompanyId);
-
-        var inventoryValueByCompany = inventories
+        var inventoriesByCompany = inventories
             .Where(inventory => buildingCompanyById.ContainsKey(inventory.BuildingId))
-            .GroupBy(inventory => buildingCompanyById[inventory.BuildingId])
-            .ToDictionary(
-                group => group.Key,
-                group => group.Sum(inventory => inventory.Quantity * WealthCalculator.GetItemBasePrice(inventory)));
+            .ToLookup(inventory => buildingCompanyById[inventory.BuildingId]);
 
         return companies.ToDictionary(
             company => company.Id,
-            company => CompanyBankingService.GetTotalBalance(company)
-                + buildingValueByCompany.GetValueOrDefault(company.Id)
-                + landValueByCompany.GetValueOrDefault(company.Id)
-                + inventoryValueByCompany.GetValueOrDefault(company.Id));
+            company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd)
+                + valuation.Buildings(buildingsByCompany[company.Id], CompanyMoney.Usd)
+                + valuation.Land(landByCompany[company.Id], CompanyMoney.Usd)
+                + valuation.Inventory(inventoriesByCompany[company.Id], CompanyMoney.Usd));
     }
 
     public static Dictionary<Guid, decimal> ComputeQuotedSharePriceByCompany(

@@ -40,6 +40,7 @@ public sealed partial class Mutation
         await db.SaveChangesAsync(httpContextAccessor.HttpContext.RequestAborted);
         var personalCash = await PersonalBankAccountService.GetGrossCashAsync(db, player, httpContextAccessor.HttpContext.RequestAborted);
 
+        var valuation = await CompanyValuation.LoadAsync(db);
         return new GameAdminPlayerSummary
         {
             Id = player.Id,
@@ -50,15 +51,15 @@ public sealed partial class Mutation
             CreatedAtUtc = player.CreatedAtUtc,
             LastLoginAtUtc = player.LastLoginAtUtc,
             PersonalCash = personalCash,
-            TotalCompanyCash = player.Companies.Sum(CompanyBankingService.GetTotalBalance),
-            TotalCompanyEquity = player.Companies.Sum(CompanyBankingService.GetTotalBalance),
+            TotalCompanyCash = player.Companies.Sum(company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd)),
+            TotalCompanyEquity = player.Companies.Sum(company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd)),
             CompanyCount = player.Companies.Count,
             CityNames = [],
             Companies = player.Companies.Select(company => new GameAdminCompanySummary
             {
                 Id = company.Id,
                 Name = company.Name,
-                Cash = CompanyBankingService.GetTotalBalance(company),
+                Cash = valuation.Cash(company.BankAccounts, CompanyMoney.Usd),
             }).ToList(),
         };
     }
@@ -85,6 +86,7 @@ public sealed partial class Mutation
         await db.SaveChangesAsync(httpContextAccessor.HttpContext.RequestAborted);
         var personalCash = await PersonalBankAccountService.GetGrossCashAsync(db, player, httpContextAccessor.HttpContext.RequestAborted);
 
+        var valuation = await CompanyValuation.LoadAsync(db);
         return new GameAdminPlayerSummary
         {
             Id = player.Id,
@@ -95,15 +97,15 @@ public sealed partial class Mutation
             CreatedAtUtc = player.CreatedAtUtc,
             LastLoginAtUtc = player.LastLoginAtUtc,
             PersonalCash = personalCash,
-            TotalCompanyCash = player.Companies.Sum(CompanyBankingService.GetTotalBalance),
-            TotalCompanyEquity = player.Companies.Sum(CompanyBankingService.GetTotalBalance),
+            TotalCompanyCash = player.Companies.Sum(company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd)),
+            TotalCompanyEquity = player.Companies.Sum(company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd)),
             CompanyCount = player.Companies.Count,
             CityNames = [],
             Companies = player.Companies.Select(company => new GameAdminCompanySummary
             {
                 Id = company.Id,
                 Name = company.Name,
-                Cash = CompanyBankingService.GetTotalBalance(company),
+                Cash = valuation.Cash(company.BankAccounts, CompanyMoney.Usd),
             }).ToList(),
         };
     }

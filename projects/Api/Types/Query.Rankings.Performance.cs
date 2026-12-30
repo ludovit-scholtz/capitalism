@@ -246,9 +246,10 @@ public sealed partial class Query
             .Include(inventory => inventory.ProductType)
             .ToListAsync();
 
+        var valuation = await CompanyValuation.LoadAsync(db);
         var companyAssetValues = allCompanies.ToDictionary(
             candidate => candidate.Id,
-            candidate => ComputeCompanyAssetValue(candidate, allOwnedLots, allInventories));
+            candidate => ComputeCompanyAssetValue(candidate, allOwnedLots, allInventories, valuation));
         var assetValue = companyAssetValues.GetValueOrDefault(company.Id);
         var currentTick = await db.GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultDeterministicAsync();
         var maxAssetValue = companyAssetValues.Values.DefaultIfEmpty(0m).Max();
@@ -298,15 +299,15 @@ public sealed partial class Query
         {
             CompanyId = company.Id,
             CompanyName = company.Name,
-            Cash = CompanyBankingService.GetTotalBalance(company),
+            Cash = valuation.Cash(company.BankAccounts, valuation.CurrencyOf(company.Buildings)),
             TotalSharesIssued = company.TotalSharesIssued,
             DividendPayoutRatio = company.DividendPayoutRatio,
             FoundedAtTick = company.FoundedAtTick,
             AdministrationOverheadRate = overheadRate,
             AgeFactor = ageFactor,
             AssetFactor = assetFactor,
-            AssetValue = assetValue,
-            CurrencyCode = ResolvePrimaryCurrencyCode(company),
+            AssetValue = valuation.Convert(assetValue, CompanyMoney.Usd, valuation.CurrencyOf(company.Buildings)),
+            CurrencyCode = valuation.CurrencyOf(company.Buildings),
             PendingDividendProposal = pendingDividendProposal,
             CitySalarySettings = cities
                 .Select(city =>
@@ -358,9 +359,10 @@ public sealed partial class Query
             .Include(inventory => inventory.ResourceType)
             .Include(inventory => inventory.ProductType)
             .ToListAsync();
+        var valuation = await CompanyValuation.LoadAsync(db);
         var companyAssetValues = allCompanies.ToDictionary(
             candidate => candidate.Id,
-            candidate => ComputeCompanyAssetValue(candidate, allOwnedLots, allInventories));
+            candidate => ComputeCompanyAssetValue(candidate, allOwnedLots, allInventories, valuation));
         var assetValue = companyAssetValues.GetValueOrDefault(company.Id);
         var currentTick = await db.GameStates
             .AsNoTracking()
