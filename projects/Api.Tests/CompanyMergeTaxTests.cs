@@ -193,8 +193,7 @@ public sealed class CompanyMergeTaxTests
                 var rowsTotal = await db.LedgerEntries
                     .Where(e => e.CompanyId == destinationCompanyId && e.BankAccountId == account.Id)
                     .SumAsync(e => e.Amount);
-                // The absorbed company's earlier revenue row is gone with it; an account that only held that has no other row.
-                Assert.Equal(account.Balance == 0m && rowsTotal == 0m ? 0m : account.Balance, rowsTotal);
+                Assert.Equal(account.Balance, rowsTotal);
             }
 
             if (targetCrownBalance > 0m)
@@ -209,7 +208,7 @@ public sealed class CompanyMergeTaxTests
 
             // The settlement tax stays on the statement, filed under the successor.
             var taxDue = taxableRevenue * TaxRatePercent / 100m;
-            var taxRows = await db.LedgerEntries.Where(e => e.CompanyId == destinationCompanyId && e.Category == LedgerCategory.Tax).ToListAsync();
+            var taxRows = await db.LedgerEntries.Where(e => e.CompanyId == destinationCompanyId && e.Category == LedgerCategory.MergerTax).ToListAsync();
             Assert.Equal(Math.Min(taxDue, targetBalance + reservedDividend + targetCrownBalance), -taxRows.Sum(e => e.Amount), 0);
 
             if (reservedDividend > 0m)

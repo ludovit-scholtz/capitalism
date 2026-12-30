@@ -47,6 +47,20 @@ public sealed partial class Mutation
             PlayerNotificationType.DividendProposalSettled);
     }
 
+    /// <summary>
+    /// The successor takes over the absorbed company's shares. Where it has not voted yet, the absorbed company's vote on an
+    /// open proposal is withdrawn, so that the successor votes with all of them; where it has, that vote stands for the
+    /// inherited shares. Either way no share votes twice.
+    /// </summary>
+    private static async Task WithdrawAbsorbedVotesAsync(AppDbContext db, Guid absorbedCompanyId, Guid destinationCompanyId)
+    {
+        var votes = await db.DividendVotes
+            .Where(vote => vote.VoterAccountId == absorbedCompanyId && vote.Proposal.Status == DividendProposalStatus.Voting
+                && !db.DividendVotes.Any(other => other.ProposalId == vote.ProposalId && other.VoterAccountId == destinationCompanyId))
+            .ToListAsync();
+        db.DividendVotes.RemoveRange(votes);
+    }
+
     /// <summary>What the merger has booked on each account of the absorbed company so far.</summary>
     private static Dictionary<Guid, decimal> MergerRowTotals(AppDbContext db, Guid absorbedCompanyId)
         => db.ChangeTracker.Entries<LedgerEntry>()

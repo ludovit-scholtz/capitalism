@@ -3762,6 +3762,7 @@ export default {
       transferIn: 'Prevod dnu',
       transferOut: 'Prevod von',
       mergerBalance: 'Zostatok zo zlúčenia',
+      mergerTax: 'Daň pri zlúčení',
       mediaHouseExpense: 'Náklady mediálneho domu',
       brandQuality: 'Záznam kvality značky',
       propertyMaintenance: 'Údržba nehnuteľnosti',

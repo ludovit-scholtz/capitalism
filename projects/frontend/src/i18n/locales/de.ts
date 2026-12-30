@@ -3776,6 +3776,7 @@ export default {
       transferIn: 'Eingehende Umbuchung',
       transferOut: 'Ausgehende Umbuchung',
       mergerBalance: 'Fusionsguthaben',
+      mergerTax: 'Fusionssteuer',
       mediaHouseExpense: 'Medienhaus-Ausgaben',
       brandQuality: 'Markenqualitätseintrag',
       propertyMaintenance: 'Gebäudeunterhalt',

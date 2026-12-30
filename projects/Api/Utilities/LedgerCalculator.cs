@@ -54,6 +54,8 @@ public static class LedgerCalculator
         LedgerCategory.BuildingAcquisition, LedgerCategory.BuildingSale,
         LedgerCategory.StockPurchase, LedgerCategory.StockSale,
         LedgerCategory.Dividend,
+        // Paid on income of a company that was merged away, which the successor's sums never include.
+        LedgerCategory.MergerTax,
     ];
 
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)

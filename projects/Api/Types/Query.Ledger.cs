@@ -152,7 +152,8 @@ public sealed partial class Query
         decimal InLedgerCurrency(IEnumerable<BankAccount> accounts) => accounts
             .Where(account => account.ClosedAtUtc == null)
             .Sum(account => CompanyMoney.Convert(account.Balance, account.CurrencyCode, primaryCurrencyCode, rates));
-        var totalDepositsPlaced = InLedgerCurrency(company.BankAccounts.Where(account => account.BankBuildingId != null));
+        var totalDepositsPlaced = InLedgerCurrency(company.BankAccounts.Where(account =>
+            account.BankBuildingId != null && (account.DepositedAtTick != null || account.IsBaseCapitalDeposit)));
         var currentCash = InLedgerCurrency(company.BankAccounts);
 
         var buildingSummaries = entries

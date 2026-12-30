@@ -86,6 +86,8 @@ public sealed partial class Mutation
         // Before the tax, which the returned reserve may have to pay.
         await CancelDividendVotesAsync(db, targetCompany, currentTick);
 
+        await WithdrawAbsorbedVotesAsync(db, targetCompany.Id, destinationCompany.Id);
+
         await SettleMergerTaxAsync(db, targetCompany, gameState?.TaxRate ?? 0m, currentTick);
 
         await CompanyMergeReferences.TellOthersAboutLocksAsync(db, targetCompany, userId, currentTick);
