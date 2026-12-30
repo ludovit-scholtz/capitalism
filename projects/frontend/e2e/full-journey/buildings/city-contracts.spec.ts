@@ -315,7 +315,7 @@ test.describe('Government contracts', () => {
     }, `token-${player.id}`)
 
     await page.goto(`/ledger/${company.id}`)
-    await page.getByRole('button', { name: 'Detail: Government Contract Revenue' }).click()
+    await page.getByRole('button', { name: 'Detail: of which government contracts' }).click()
     await expect(page.getByText('Government contract fulfilled: School furniture tender')).toBeVisible()
   })
 })

@@ -88,7 +88,7 @@ class LedgerStatementsGrid extends StatelessWidget {
         _card(theme, '📈 Income Statement', [
           LedgerStatementRow(label: 'Revenue', amount: ledger.totalRevenue, currencyCode: code, category: 'REVENUE', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalGovernmentContractRevenue > 0)
-            LedgerStatementRow(label: '🏛️ Government contracts', amount: ledger.totalGovernmentContractRevenue, currencyCode: code, category: 'GOVERNMENT_CONTRACT_REVENUE', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
+            LedgerStatementRow(label: '🏛️ of which government contracts', amount: ledger.totalGovernmentContractRevenue, currencyCode: code, category: 'GOVERNMENT_CONTRACT_REVENUE', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalMediaHouseIncome > 0)
             LedgerStatementRow(label: '📺 Media house income', amount: ledger.totalMediaHouseIncome, currencyCode: code, category: 'MEDIA_HOUSE_INCOME', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalRentIncome > 0)
@@ -97,6 +97,8 @@ class LedgerStatementsGrid extends StatelessWidget {
             LedgerStatementRow(label: 'Deposit interest received', amount: ledger.totalDepositInterestReceived, currencyCode: code, category: 'DEPOSIT_INTEREST_RECEIVED', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalLoanInterestIncome > 0)
             LedgerStatementRow(label: 'Loan interest income', amount: ledger.totalLoanInterestIncome, currencyCode: code, category: 'LOAN_INTEREST_INCOME', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
+          if (ledger.totalOtherIncome > 0)
+            LedgerStatementRow(label: 'Contracts, energy and grid income', amount: ledger.totalOtherIncome, currencyCode: code, category: 'OTHER_INCOME', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           LedgerStatementRow(label: 'Purchasing costs', amount: -ledger.totalPurchasingCosts, currencyCode: code, category: 'PURCHASING_COST', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalShippingCosts > 0)
             LedgerStatementRow(label: 'Shipping costs', amount: -ledger.totalShippingCosts, currencyCode: code, category: 'SHIPPING_COST', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
@@ -114,6 +116,8 @@ class LedgerStatementsGrid extends StatelessWidget {
             LedgerStatementRow(label: 'Loan interest expense', amount: -ledger.totalLoanInterestExpense, currencyCode: code, category: 'LOAN_INTEREST_EXPENSE', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalLoanPenalties > 0)
             LedgerStatementRow(label: 'Loan penalties', amount: -ledger.totalLoanPenalties, currencyCode: code, category: 'LOAN_PENALTY', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
+          if (ledger.totalOtherCosts > 0)
+            LedgerStatementRow(label: 'Fines, penalties and other costs', amount: -ledger.totalOtherCosts, currencyCode: code, category: 'OTHER', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           if (ledger.totalTaxPaid > 0)
             LedgerStatementRow(label: 'Tax paid', amount: -ledger.totalTaxPaid, currencyCode: code, category: 'TAX', activeCategory: activeCategory, onDrillToggle: onDrillToggle),
           const Divider(),

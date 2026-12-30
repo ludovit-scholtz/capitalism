@@ -319,7 +319,9 @@ public sealed class TradeRoutePhase : ITickPhase
                 BuildingId = route.SourceBuildingId,
                 BankAccountId = revenueAccount?.Id,
                 Category = LedgerCategory.Revenue,
-                Description = $"Inter-city trade route sale to {buyerCompany.Name}",
+                Description = sellerCompany.Id == buyerCompany.Id
+                    ? $"{LedgerEntry.InternalSalePrefix}trade route to {buyerCompany.Name}"
+                    : $"Inter-city trade route sale to {buyerCompany.Name}",
                 Amount = sellerRevenue,
                 RecordedAtTick = context.CurrentTick,
                 RecordedAtUtc = DateTime.UtcNow,

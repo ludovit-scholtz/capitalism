@@ -239,6 +239,18 @@ public static partial class BuildingConfigurationService
             else if (totalActivationCost > 0m)
             {
                 fundingAccount.Balance -= totalActivationCost;
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    CompanyId = plan.Building.CompanyId,
+                    BuildingId = plan.BuildingId,
+                    BankAccountId = fundingAccount.Id,
+                    Category = LedgerCategory.ConstructionCost,
+                    Description = $"Unit installation in {plan.Building.Name}",
+                    Amount = -totalActivationCost,
+                    RecordedAtTick = currentTick,
+                    RecordedAtUtc = DateTime.UtcNow,
+                });
             }
 
             foreach (var pendingUnit in dueUnits)

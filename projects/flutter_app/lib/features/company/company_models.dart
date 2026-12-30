@@ -27,6 +27,7 @@ class CompanyLedger {
     this.hasMixedCurrencies = false,
     this.totalGovernmentContractRevenue = 0,
     this.totalMediaHouseIncome = 0,
+    this.totalOtherIncome = 0,
     this.totalRentIncome = 0,
     this.totalPropertyMaintenance = 0,
     this.taxableIncome = 0,
@@ -76,6 +77,9 @@ class CompanyLedger {
   final bool hasMixedCurrencies;
   final double totalGovernmentContractRevenue;
   final double totalMediaHouseIncome;
+
+  /// Income from supply contracts, energy sales and the power grid.
+  final double totalOtherIncome;
   final double totalRentIncome;
   final double totalPropertyMaintenance;
   final double taxableIncome;
@@ -125,6 +129,7 @@ class CompanyLedger {
     hasMixedCurrencies: json['hasMixedCurrencies'] as bool? ?? false,
     totalGovernmentContractRevenue: (json['totalGovernmentContractRevenue'] as num?)?.toDouble() ?? 0,
     totalMediaHouseIncome: (json['totalMediaHouseIncome'] as num?)?.toDouble() ?? 0,
+    totalOtherIncome: (json['totalOtherIncome'] as num?)?.toDouble() ?? 0,
     totalRentIncome: (json['totalRentIncome'] as num?)?.toDouble() ?? 0,
     totalPropertyMaintenance: (json['totalPropertyMaintenance'] as num?)?.toDouble() ?? 0,
     taxableIncome: (json['taxableIncome'] as num?)?.toDouble() ?? 0,

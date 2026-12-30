@@ -136,6 +136,8 @@ test('ledger shows Income Statement with revenue and expense line items', async 
 
   seedLedgerData(state, COMPANY_ID)
   state.ledgerData[COMPANY_ID]!.totalLoanPenalties = 750
+  state.ledgerData[COMPANY_ID]!.totalOtherIncome = 4200
+  state.ledgerData[COMPANY_ID]!.totalOtherCosts = 900
 
   await page.addInitScript((token) => {
     localStorage.setItem('auth_token', token)
@@ -146,6 +148,7 @@ test('ledger shows Income Statement with revenue and expense line items', async 
 
   await expect(page.getByRole('heading', { name: 'Income Statement' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Loan Penalties/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /grid income|other costs/ })).toHaveCount(2)
   await expect(page.locator('.statement-row').first()).toBeVisible()
   await expect(page.locator('.kpi-row')).toBeVisible()
 

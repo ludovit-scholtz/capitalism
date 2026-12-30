@@ -5,8 +5,14 @@ import { useI18n } from 'vue-i18n'
 const props = defineProps<{
   /** Key under `ledger` for the line's name. */
   labelKey: string
-  /** The cost as a formatted, already negative amount. */
+  /** The formatted amount, already negative for a cost. */
   amount: string
+  /** An emoji shown before the name. */
+  icon?: string
+  /** Set on a line of income. */
+  income?: boolean
+  /** Set on a balance sheet line, which is neither income nor cost. */
+  plain?: boolean
   category: string
   drillCategory: string | null
 }>()
@@ -19,9 +25,9 @@ const active = computed(() => props.drillCategory === props.category)
 </script>
 
 <template>
-  <div class="statement-row cost-row">
-    <span class="row-label">{{ label }}</span>
-    <span class="amount-negative">{{ amount }}</span>
+  <div class="statement-row" :class="{ 'cost-row': !income && !plain }">
+    <span class="row-label">{{ icon ? `${icon} ${label}` : label }}</span>
+    <span :class="plain ? undefined : income ? 'amount-positive' : 'amount-negative'">{{ amount }}</span>
     <button
       class="drill-btn"
       :class="{ active }"
@@ -67,6 +73,10 @@ const active = computed(() => props.drillCategory === props.category)
   background: var(--color-accent);
   color: #fff;
   border-color: var(--color-accent);
+}
+
+.amount-positive {
+  color: var(--color-success, #22c55e);
 }
 
 .amount-negative {

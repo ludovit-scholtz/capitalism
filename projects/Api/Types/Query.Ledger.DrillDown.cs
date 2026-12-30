@@ -14,6 +14,8 @@ namespace Api.Types;
 
 public sealed partial class Query
 {
+    private const string OtherIncomeLine = "OTHER_INCOME";
+
     /// <summary>Returns drill-down entries for a specific ledger category.</summary>
     [Authorize]
     [Cost(35)]
@@ -31,13 +33,32 @@ public sealed partial class Query
 
         if (!ownsCompany) return [];
 
-        // The revenue line includes what other companies bought, so its entries list those sales too.
-        string[] categories = category == LedgerCategory.Revenue ? [category, LedgerCategory.GoodsSale] : [category];
+        // A statement line can sum several categories, and its entries list them all.
+        string[] categories = category switch
+        {
+            LedgerCategory.Revenue => LedgerCalculator.RevenueCategories,
+            LedgerCategory.PurchasingCost => LedgerCalculator.PurchasingCategories,
+            LedgerCategory.EnergyCost => LedgerCalculator.EnergyCategories,
+            LedgerCategory.Marketing => LedgerCalculator.MarketingCategories,
+            LedgerCategory.Other => LedgerCalculator.OtherCostCategories,
+            OtherIncomeLine => LedgerCalculator.OtherIncomeCategories,
+            _ => [category],
+        };
 
         // Uses the compound (CompanyId, Category, RecordedAtTick) index.
         var entriesQuery = db.LedgerEntries
             .AsNoTracking()
             .Where(e => e.CompanyId == companyId && categories.Contains(e.Category));
+
+        // Contract penalties are on both "other" lines, told apart by who got the money.
+        if (category == OtherIncomeLine)
+        {
+            entriesQuery = entriesQuery.Where(e => e.Amount > 0m);
+        }
+        else if (category == LedgerCategory.Other)
+        {
+            entriesQuery = entriesQuery.Where(e => e.Amount < 0m);
+        }
 
         if (gameYear.HasValue)
         {

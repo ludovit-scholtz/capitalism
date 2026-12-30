@@ -16,6 +16,7 @@ export interface CompanyLedgerSummary {
   totalRevenue: number
   totalGovernmentContractRevenue?: number
   totalMediaHouseIncome: number
+  totalOtherIncome?: number
   totalRentIncome: number
   totalPropertyMaintenance: number
   totalPurchasingCosts: number

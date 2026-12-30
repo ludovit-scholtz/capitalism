@@ -345,6 +345,14 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Rows filed on the wrong account before #732 stay as they are: which account really paid was never recorded, and balances were always right. The same goes for the base capital of banks placed before #760.
 - A statement filtered by tick still counts the running balance back from today, over the rows after the filter too.
 
+## Statement totals (decided 2026-12, #802)
+
+- The categories behind each statement line are lists in `LedgerCalculator`, shared by the totals and the drill-down. A new `LedgerCategory` must join one (a test checks).
+- `SPOILAGE_LOSS` and `DISCARDED_RESOURCES` are not counted: no money moves and the goods were expensed when bought.
+- Building and city figures leave out `BuildingInvestmentCategories` (purchase, construction, upgrades, sale) on both sides. Installing units writes a `CONSTRUCTION_COST` row.
+- Taxable income was deliberately left as it was, so no player pays more tax without a decision.
+- A description starting `LedgerEntry.InternalSalePrefix` marks a sale between a company's own buildings, which the city report does not count.
+
 ## Sales between companies (decided 2026-12, #762)
 
 - A `GOODS_SALE` row (bought by another company through its purchasing unit) is the seller's revenue: taxed, operating profit, in building and city figures. The buyer deducts the same money.

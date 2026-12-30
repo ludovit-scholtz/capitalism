@@ -19,6 +19,9 @@ public sealed class CompanyLedgerSummary
     public decimal TotalGovernmentContractRevenue { get; set; }
     public decimal TotalMediaHouseIncome { get; set; }
     public decimal TotalRentIncome { get; set; }
+
+    /// <summary>Income from supply contracts, energy sales and the power grid.</summary>
+    public decimal TotalOtherIncome { get; set; }
     public decimal TotalPropertyMaintenance { get; set; }
     public decimal TotalPurchasingCosts { get; set; }
     public decimal TotalShippingCosts { get; set; }

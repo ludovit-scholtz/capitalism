@@ -108,6 +108,7 @@ export type MockLedgerSummary = {
   totalGovernmentContractRevenue?: number
   totalMediaHouseIncome?: number
   totalRentIncome?: number
+  totalOtherIncome?: number
   totalPropertyMaintenance?: number
   totalPurchasingCosts: number
   totalShippingCosts?: number
@@ -1987,12 +1988,10 @@ function buildMockLedgerHistoryYear(summary: MockLedgerSummary, currentGameYear:
     lastRecordedTick: summary.lastRecordedTick,
   }
 }
-
 function buildMockLedgerSummaryPayload(summary: MockLedgerSummary, gameState: MockState['gameState']) {
   const currentGameYear = computeMockGameYear(gameState.currentTick)
   const gameYear = summary.gameYear ?? currentGameYear
   const incomeTaxDueAtTick = summary.incomeTaxDueAtTick ?? (gameYear - GAME_START_YEAR + 1) * TICKS_PER_YEAR
-
   return {
     ...summary,
     gameYear,
@@ -2006,6 +2005,7 @@ function buildMockLedgerSummaryPayload(summary: MockLedgerSummary, gameState: Mo
     totalGovernmentContractRevenue: summary.totalGovernmentContractRevenue ?? 0,
     totalMediaHouseIncome: summary.totalMediaHouseIncome ?? 0,
     totalRentIncome: summary.totalRentIncome ?? 0,
+    totalOtherIncome: summary.totalOtherIncome ?? 0,
     totalPropertyMaintenance: summary.totalPropertyMaintenance ?? 0,
     taxableIncome:
       summary.taxableIncome ??

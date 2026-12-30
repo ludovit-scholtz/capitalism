@@ -75,6 +75,7 @@ class DashboardOverviewTab extends StatelessWidget {
 double _totalRevenue(CompanyLedger ledger) =>
     ledger.totalRevenue +
     ledger.totalMediaHouseIncome +
+    ledger.totalOtherIncome +
     ledger.totalRentIncome +
     ledger.totalDepositInterestReceived +
     ledger.totalLoanInterestIncome;
