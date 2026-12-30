@@ -15,6 +15,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/graphql/graphql_service.dart';
+import '../../core/i18n/locale_state.dart';
+import '../../core/utils/app_number_format.dart';
 import '../leaderboard/leaderboard_models.dart';
 import '../leaderboard/leaderboard_service.dart';
 import 'personal_ledger_income_panel.dart';
@@ -172,7 +174,7 @@ class _PersonalLedgerScreenState extends State<PersonalLedgerScreen> {
                 dense: true,
                 title: Text(holding.companyName),
                 subtitle: Text('${holding.shareCount.toStringAsFixed(0)} shares · ${(holding.ownershipRatio * 100).toStringAsFixed(1)}%'),
-                trailing: Text(holding.marketValue.toStringAsFixed(0)),
+                trailing: Text(_usd(context, holding.marketValue)),
               ),
           const SizedBox(height: 16),
           Text('Dividend payments', style: theme.textTheme.titleMedium),
@@ -180,7 +182,7 @@ class _PersonalLedgerScreenState extends State<PersonalLedgerScreen> {
             const Text('No dividends received yet.')
           else
             for (final payment in account.dividendPayments)
-              ListTile(dense: true, title: Text(payment.companyName), trailing: Text('+${payment.totalAmount.toStringAsFixed(2)}')),
+              ListTile(dense: true, title: Text(payment.companyName), trailing: Text('+${_usd(context, payment.totalAmount)}')),
           const SizedBox(height: 16),
           Text('Stock trades', style: theme.textTheme.titleMedium),
           if (account.stockTrades.isEmpty)
@@ -190,7 +192,7 @@ class _PersonalLedgerScreenState extends State<PersonalLedgerScreen> {
               ListTile(
                 dense: true,
                 title: Text('${trade.direction} ${trade.companyName}'),
-                trailing: Text('${trade.shareCount.toStringAsFixed(0)} @ ${trade.totalValue.toStringAsFixed(2)}'),
+                trailing: Text('${trade.shareCount.toStringAsFixed(0)} @ ${_usd(context, trade.totalValue)}'),
               ),
           if (_endgame != null) ...[
             const SizedBox(height: 16),
@@ -203,6 +205,10 @@ class _PersonalLedgerScreenState extends State<PersonalLedgerScreen> {
     );
   }
 }
+
+/// The wallet and everything settled through it is kept in US dollars.
+String _usd(BuildContext context, double amount) =>
+    AppNumberFormat.money(amount, currencyCode: 'USD', languageCode: context.watch<LocaleState>().languageCode);
 
 class _WealthCard extends StatelessWidget {
   const _WealthCard({required this.label, required this.value});
@@ -218,7 +224,7 @@ class _WealthCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [Text(label, style: theme.textTheme.labelSmall), Text(value.toStringAsFixed(0), style: theme.textTheme.titleMedium)],
+          children: [Text(label, style: theme.textTheme.labelSmall), Text(_usd(context, value), style: theme.textTheme.titleMedium)],
         ),
       ),
     );

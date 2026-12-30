@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { makePlayer, setupMockApi } from '../../helpers/mock-api'
+import { loginAs, makePlayer, setupMockApi } from '../../helpers/mock-api'
 
 test('dashboard shows spendable personal cash in USD, with the tax reserve apart', async ({
   page,
@@ -11,12 +11,7 @@ test('dashboard shows spendable personal cash in USD, with the tax reserve apart
     companies: [],
   })
   const state = setupMockApi(page, { players: [player] })
-  state.currentUserId = player.id
-  state.currentToken = `token-${player.id}`
-  await page.addInitScript((token) => {
-    localStorage.setItem('auth_token', token)
-    localStorage.setItem('auth_expires', new Date(Date.now() + 7200000).toISOString())
-  }, `token-${player.id}`)
+  await loginAs(page, state, player)
 
   await page.goto('/dashboard')
 
