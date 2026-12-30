@@ -254,8 +254,10 @@ public sealed partial class EconomyInvariantTests
     }
 
     /// <summary>Rent and maintenance stay in the city's currency, also without deposits or an account left in it.</summary>
-    [Fact]
-    public async Task APropertyWithoutAnAccountInItsCurrency_GetsOne_AndTheOtherCurrencyIsUntouched()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APropertyWithoutAnAccountInItsCurrency_GetsOne_AndTheOtherCurrencyIsUntouched(bool withBankCapital)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -271,6 +273,12 @@ public sealed partial class EconomyInvariantTests
             var closed = NewAccount(companyId, world.CityCurrency, 0m);
             closed.ClosedAtUtc = DateTime.UtcNow;
             db.BankAccounts.AddRange(foreign, closed);
+            if (withBankCapital)
+            {
+                var capital = NewAccount(companyId, world.CityCurrency, 1_000_000m);
+                (capital.BankBuildingId, capital.IsBaseCapitalDeposit) = (world.BankBuildingId, true);
+                db.BankAccounts.Add(capital);
+            }
             var building = new Building
             {
                 Id = Guid.NewGuid(), CompanyId = companyId, CityId = cityId, Type = BuildingType.Apartment, Name = "Flats",
@@ -291,6 +299,9 @@ public sealed partial class EconomyInvariantTests
         var paying = await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == rows[0].BankAccountId);
         Assert.Equal(world.CityCurrency, paying.CurrencyCode);
         Assert.Null(paying.ClosedAtUtc);
+        Assert.False(paying.IsBaseCapitalDeposit);
+        Assert.Single(await after.BankAccounts.AsNoTracking().Where(a => a.CompanyId == companyId
+            && a.CurrencyCode == world.CityCurrency && a.ClosedAtUtc == null && !a.IsBaseCapitalDeposit).ToListAsync());
         Assert.All(rows, row => Assert.Equal(paying.Id, row.BankAccountId));
         Assert.Equal(paying.Id, (await after.Buildings.AsNoTracking().SingleAsync(b => b.Id == buildingId)).BankAccountId);
         Assert.Equal(5_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == foreignId)).Balance);
