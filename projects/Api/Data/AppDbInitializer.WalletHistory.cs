@@ -7,6 +7,26 @@ namespace Api.Data;
 public sealed partial class AppDbInitializer
 {
     /// <summary>
+    /// What the wallet paid for a company, read off its founder row: nothing for the first-company grant, the stated
+    /// dollars where the row states them (a restart can pay less), and the full starter contribution otherwise.
+    /// </summary>
+    private static decimal PaidByWallet(string description)
+    {
+        if (description == Api.Types.Mutation.FirstCompanyGrantDescription)
+        {
+            return 0m;
+        }
+
+        var stated = FounderDollarsPattern().Match(description);
+        return stated.Success
+            ? decimal.Parse(string.Concat(stated.Groups[1].Value.Where(char.IsDigit)), System.Globalization.CultureInfo.InvariantCulture)
+            : 200_000m;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^Founder contribution: ([\d.,\s]+) USD")]
+    private static partial System.Text.RegularExpressions.Regex FounderDollarsPattern();
+
+    /// <summary>
     /// Gives a wallet from before movements were recorded the history its statement used to be assembled from: the
     /// starter funding, founder contributions and dividends. Runs before anything at startup moves money, and only for a
     /// wallet without a row, so it happens once: every wallet opened since has a row from its first save.
@@ -40,16 +60,19 @@ public sealed partial class AppDbInitializer
         {
             var playerId = wallet.PlayerId!.Value;
             db.WalletEntries.Add(Row(wallet.Id, WalletMovement.StarterFunding, 200_000m, 0, wallet.CreatedAtUtc, opening: true));
-            db.WalletEntries.AddRange(founders[playerId].Select(founder => Row(
-                wallet.Id,
-                string.IsNullOrWhiteSpace(founder.Description)
-                    ? WalletMovement.FounderContribution
-                    : WalletMovement.FounderContribution with { Description = founder.Description },
-                -200_000m, founder.RecordedAtTick, founder.RecordedAtUtc)));
+            db.WalletEntries.AddRange(founders[playerId]
+                .Select(founder => (Founder: founder, Paid: PaidByWallet(founder.Description)))
+                .Where(entry => entry.Paid > 0m)
+                .Select(entry => Row(
+                    wallet.Id,
+                    string.IsNullOrWhiteSpace(entry.Founder.Description)
+                        ? WalletMovement.FounderContribution
+                        : WalletMovement.FounderContribution with { Description = entry.Founder.Description },
+                    -entry.Paid, entry.Founder.RecordedAtTick, entry.Founder.RecordedAtUtc)));
             db.WalletEntries.AddRange(dividends[playerId].Select(payment => Row(
                 wallet.Id,
                 new WalletMovement(LedgerCategory.Dividend, string.IsNullOrWhiteSpace(payment.Description) ? "Dividend payout" : payment.Description),
-                payment.TotalAmount, payment.RecordedAtTick, payment.RecordedAtUtc)));
+                decimal.Round(payment.TotalAmount, 2, MidpointRounding.AwayFromZero), payment.RecordedAtTick, payment.RecordedAtUtc)));
         }
 
         await db.SaveChangesAsync();

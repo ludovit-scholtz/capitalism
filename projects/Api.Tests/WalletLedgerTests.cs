@@ -64,6 +64,17 @@ public sealed class WalletLedgerTests
             {
                 Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), RecipientPlayerId = playerId, TotalAmount = 7m, RecordedAtTick = 1,
             });
+            // Founder rows: the first-company grant took nothing from the wallet, a restart took what it states.
+            var companyId = Guid.NewGuid();
+            db.Companies.Add(new Company { Id = companyId, PlayerId = playerId, Name = "Founded" });
+            foreach (var description in new[] { "Initial founder company funding", "Founder contribution: 30,000 USD → 27,000 EUR (FX 0.9000)" })
+            {
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(), CompanyId = companyId, Category = LedgerCategory.FounderContribution,
+                    Description = description, Amount = 1m, RecordedAtTick = 2,
+                });
+            }
             await db.SaveChangesAsync();
 
             await AppDbInitializer.BackfillWalletHistoryAsync(db);
@@ -81,7 +92,7 @@ public sealed class WalletLedgerTests
 
         var amounts = (await StatementAsync(client, token, walletId)).Select(row => row.Amount).ToArray();
 
-        Assert.Equal([200_000m, 7m, 9m], amounts);
+        Assert.Equal([200_000m, 7m, -30_000m, 9m], amounts);
     }
 
     [Fact]

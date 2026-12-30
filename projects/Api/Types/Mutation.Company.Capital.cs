@@ -17,11 +17,13 @@ public sealed partial class Mutation
     /// A company that started empty could be neither funded nor replaced, so once per account a smaller wallet is topped up
     /// to a minimum; after that the minimum has to come from the wallet.
     /// </summary>
+    internal const string FirstCompanyGrantDescription = "Initial founder company funding";
+
     private static async Task<(decimal Eur, string Description)> CompanyStartingCapitalAsync(AppDbContext db, Player player, CancellationToken ct)
     {
         if (player.OnboardingCompletedAtUtc is null && player.OnboardingCompanyId is null && player.OnboardingCurrentStep is null)
         {
-            return (FirstCompanyGrantEur, "Initial founder company funding");
+            return (FirstCompanyGrantEur, FirstCompanyGrantDescription);
         }
 
         var rate = await Query.ComputeForexRateAsync(db, "USD", "EUR");

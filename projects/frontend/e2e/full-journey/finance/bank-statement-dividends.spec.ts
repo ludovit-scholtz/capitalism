@@ -42,6 +42,8 @@ test('dividend rows show whether the money was received or paid', async ({ page 
     row('dividend-out', 'Dividend to shareholders', -40),
     { ...row('goods', 'Sale: raw material', 25), category: 'GOODS_SALE' },
     { ...row('forex', 'USD bought', 10), category: 'FOREX_SWAP_IN' },
+    { ...row('founder-in', 'Founder money received', 900), category: 'FOUNDER_CONTRIBUTION' },
+    { ...row('founder-out', 'Founder money paid', -900), category: 'FOUNDER_CONTRIBUTION' },
   ]
 
   await loginAs(page, state, player)
@@ -59,4 +61,6 @@ test('dividend rows show whether the money was received or paid', async ({ page 
   await expect(page.getByRole('row', { name: /USD bought/ })).toContainText(
     'Currency exchange, received',
   )
+  await expect(page.getByRole('row', { name: /Founder money received/ })).toContainText('+')
+  await expect(page.getByRole('row', { name: /Founder money paid/ })).not.toContainText('+')
 })
