@@ -161,6 +161,51 @@ public sealed class TelemetryBountyPhaseTests
             && call.PlayerEmail == player.Email);
     }
 
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 1)]
+    [InlineData(true, true, 1)]
+    public async Task DividendsMaster_CountsPaidDividends_NotAReserveBookedForAVote(bool paid, bool saved, int expected)
+    {
+        var telemetry = new CapturingTelemetryService();
+        await using var factory = new ApiWebApplicationFactory();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var gameState = await db.AlignedToTelemetryCadenceAsync();
+        var player = new Player { Id = Guid.NewGuid(), Email = "dividends@example.com", DisplayName = "Payer", Role = PlayerRole.Player };
+        var company = new Company { Id = Guid.NewGuid(), PlayerId = player.Id, Name = "Payer" };
+        db.AddRange(player, company);
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            Id = Guid.NewGuid(), CompanyId = company.Id, Category = LedgerCategory.Dividend, Amount = -100m,
+            Description = "Reserved USD dividend payout", RecordedAtTick = gameState.CurrentTick,
+        });
+        await db.SaveChangesAsync();
+        if (paid)
+        {
+            // Unsaved is a payout made earlier in the same tick, saved one from a tick the bounty did not run on.
+            db.DividendPayments.Add(new DividendPayment
+            {
+                Id = Guid.NewGuid(), CompanyId = company.Id, RecipientPlayerId = player.Id, TotalAmount = 100m,
+                RecordedAtTick = saved ? gameState.CurrentTick - 1 : gameState.CurrentTick,
+            });
+            if (saved)
+            {
+                await db.SaveChangesAsync();
+            }
+        }
+
+        var context = new TickContext
+        {
+            Db = db,
+            GameState = gameState,
+            CompaniesById = new Dictionary<Guid, Company> { [company.Id] = company },
+        };
+        await CreatePhase(telemetry, scope.ServiceProvider).ProcessAsync(context);
+
+        Assert.Equal(expected, telemetry.Calls.Count(call => call.EventType == MasterRankingBountyCodes.DividendsMaster));
+    }
+
     [Fact]
     public async Task TelemetryBountyPhase_DoesNotWaitForTelemetryDispatch()
     {

@@ -372,13 +372,13 @@ public sealed class TelemetryBountyPhase(
         }
 
         // ── DIVIDENDS_MASTER ────────────────────────────────────────────────────
-        // Companies that paid dividends since the previous run.
-        var dividendCompanyIds = context.Db.LedgerEntries
-            .Where(e => e.RecordedAtTick > windowStartTick
-                && e.RecordedAtTick <= context.CurrentTick
-                && e.Category == LedgerCategory.Dividend
-                && e.Amount < 0) // Dividend distributions are debits on the company ledger
-            .Select(e => e.CompanyId)
+        // Companies that paid dividends since the previous run, this tick's not yet saved ones included. A ledger debit
+        // is not proof: opening a dividend vote books one for money that may come back.
+        var dividendCompanyIds = context.Db.DividendPayments
+            .Where(p => p.RecordedAtTick > windowStartTick && p.RecordedAtTick <= context.CurrentTick && p.TotalAmount > 0m)
+            .Select(p => p.CompanyId).AsEnumerable()
+            .Concat(context.Db.ChangeTracker.TrackedEntriesWithoutDetection<DividendPayment>()
+                .Where(e => e.State == EntityState.Added && e.Entity.TotalAmount > 0m).Select(e => e.Entity.CompanyId))
             .Distinct()
             .ToList();
 
