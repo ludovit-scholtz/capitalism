@@ -69,9 +69,10 @@ public sealed class DepositorAccountPhase : ITickPhase
             var usable = context.GetCompanyFundingAccount(building.CompanyId, currency);
             usable = usable?.CurrencyCode == currency ? usable : null;
             // A bank's capital already pays for the building without being assigned to it; an empty account would only
-            // get ahead of the capital.
+            // get ahead of the capital. So the unusable assignment is just dropped.
             if (usable is { IsBaseCapitalDeposit: true })
             {
+                building.BankAccountId = null;
                 continue;
             }
 
