@@ -81,6 +81,16 @@ public static class LedgerCalculator
     public static readonly string[] OtherCostCategories =
         [LedgerCategory.Other, LedgerCategory.GridFine, LedgerCategory.SupplyContractPenalty];
 
+    /// <summary>
+    /// Buying, building and selling a building. They turn money into an asset or back, so the figures of what a building
+    /// or city earns and spends leave out both sides.
+    /// </summary>
+    public static readonly string[] BuildingTradeCategories =
+    [
+        LedgerCategory.PropertyPurchase, LedgerCategory.ConstructionCost, LedgerCategory.BuildingAcquisition,
+        LedgerCategory.BuildingSale,
+    ];
+
     private static decimal CostOf(IEnumerable<LedgerEntry> entries, string[] categories)
         => Math.Abs(entries.Where(entry => categories.Contains(entry.Category)).Sum(entry => entry.Amount));
 

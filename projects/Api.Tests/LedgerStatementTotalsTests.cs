@@ -123,6 +123,41 @@ public sealed class LedgerStatementTotalsTests
     }
 
     [Fact]
+    public async Task InstallingUnits_WritesARowOnThePayingAccount()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        _ = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var city = await db.Cities.FirstAsync(c => c.Name == "Bratislava");
+        var player = new Player { Id = Guid.NewGuid(), Email = $"units-{Guid.NewGuid():N}@test.com", DisplayName = "Units", PasswordHash = "x" };
+        var company = new Company { Id = Guid.NewGuid(), PlayerId = player.Id, Name = "Unit Builder" };
+        var account = new BankAccount { Id = Guid.NewGuid(), CompanyId = company.Id, CurrencyCode = city.CurrencyCode, Balance = 1_000_000m, AccountNumber = Guid.NewGuid().ToString("N")[..16], CreatedAtUtc = DateTime.UtcNow };
+        var building = new Building
+        {
+            Id = Guid.NewGuid(), CompanyId = company.Id, CityId = city.Id, Type = BuildingType.Factory, Name = "Works",
+            BankAccountId = account.Id, Latitude = city.Latitude, Longitude = city.Longitude, BuiltAtUtc = DateTime.UtcNow,
+        };
+        var plan = new BuildingConfigurationPlan { Id = Guid.NewGuid(), BuildingId = building.Id, AppliesAtTick = 5, TotalTicksRequired = 1 };
+        plan.Units.Add(new BuildingConfigurationPlanUnit
+        {
+            Id = Guid.NewGuid(), BuildingConfigurationPlanId = plan.Id, UnitType = UnitType.Manufacturing, Level = 1,
+            IsChanged = true, AppliesAtTick = 5, TicksRequired = 1,
+        });
+        db.AddRange(player, company, account, building, plan);
+        await db.SaveChangesAsync();
+
+        await BuildingConfigurationService.ApplyDuePlansAsync(db, 5);
+        await db.SaveChangesAsync();
+
+        var row = await db.LedgerEntries.SingleAsync(e => e.CompanyId == company.Id);
+        Assert.Equal(LedgerCategory.ConstructionCost, row.Category);
+        Assert.Equal(account.Id, row.BankAccountId);
+        Assert.Equal(account.Balance - 1_000_000m, row.Amount);
+        Assert.True(row.Amount < 0m);
+    }
+
+    [Fact]
     public async Task CompanyLedger_ListsOtherLinesAndLeavesTheSalePriceOutOfRevenue()
     {
         await using var factory = new ApiWebApplicationFactory();
@@ -157,6 +192,7 @@ public sealed class LedgerStatementTotalsTests
 
             rows.Add(Entry(LedgerCategory.Revenue, 50m, companyId, buildingId, tick));
             rows.Add(Entry(LedgerCategory.BuildingSale, 9000m, companyId, buildingId, tick));
+            rows.Add(Entry(LedgerCategory.BuildingAcquisition, -8000m, companyId, buildingId, tick));
             db.LedgerEntries.AddRange(rows);
             await db.SaveChangesAsync();
         }
@@ -166,7 +202,7 @@ public sealed class LedgerStatementTotalsTests
             """
             query Statements($companyId: UUID!) {
               companyLedger(companyId: $companyId) {
-                totalOtherIncome totalOtherCosts netIncome buildingSummaries { revenue }
+                totalOtherIncome totalOtherCosts netIncome buildingSummaries { revenue costs }
               }
               companyCityFinancialBreakdown(companyId: $companyId) { revenue }
               otherIncome: ledgerDrillDown(companyId: $companyId, category: "OTHER_INCOME") { amount }
@@ -182,6 +218,7 @@ public sealed class LedgerStatementTotalsTests
         Assert.Equal(20m, ledger.GetProperty("totalOtherCosts").GetDecimal());
         Assert.Equal(1284m - 730m, ledger.GetProperty("netIncome").GetDecimal());
         Assert.Equal(50m, ledger.GetProperty("buildingSummaries")[0].GetProperty("revenue").GetDecimal());
+        Assert.Equal(0m, ledger.GetProperty("buildingSummaries")[0].GetProperty("costs").GetDecimal());
         Assert.Equal(50m, data.GetProperty("companyCityFinancialBreakdown")[0].GetProperty("revenue").GetDecimal());
 
         decimal Sum(string name) => data.GetProperty(name).EnumerateArray().Sum(e => e.GetProperty("amount").GetDecimal());
