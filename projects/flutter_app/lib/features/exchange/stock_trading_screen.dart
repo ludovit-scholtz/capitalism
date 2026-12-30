@@ -16,6 +16,7 @@ import '../../core/i18n/locale_state.dart';
 import '../../core/utils/game_time.dart';
 import '../../core/widgets/sparkline_chart.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../core/utils/app_number_format.dart';
 import 'stock_models.dart';
 import 'stock_service.dart';
 import 'trade_error_text.dart';
@@ -419,15 +420,33 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     );
   }
 
+  /// The position of whoever is acting: a company's own shares and cash, not those of the person behind it.
   Widget _buildPositionCard(ThemeData theme, StockListing listing) {
+    final acting = context.read<AccountContextState?>();
+    final companyId = (acting?.isCompanyMode ?? false) ? acting!.activeCompanyId : null;
     final personAccount = _personAccount;
-    final position = StockPositionSummary.compute(
-      companyId: listing.companyId,
-      currentSharePrice: listing.sharePrice,
-      shareholdings: personAccount?.shareholdings ?? const [],
-      stockTrades: personAccount?.stockTrades ?? const [],
-    );
+    final held = _shareholders?.shareholders.where((h) => h.holderCompanyId == companyId).firstOrNull;
+    // A company's buy prices are not kept in the person's trade history, so it has no cost basis to show.
+    final position = companyId == null
+        ? StockPositionSummary.compute(
+            companyId: listing.companyId,
+            currentSharePrice: listing.sharePrice,
+            shareholdings: personAccount?.shareholdings ?? const [],
+            stockTrades: personAccount?.stockTrades ?? const [],
+          )
+        : StockPositionSummary(
+            sharesOwned: held?.shareCount ?? 0,
+            marketValue: (held?.shareCount ?? 0) * listing.sharePrice,
+            averageBuyPrice: null,
+            unrealizedPnl: null,
+          );
     final unrealizedPnl = position.unrealizedPnl;
+    // A company pays from the chosen account; the person's figure leaves out the tax reserve.
+    final cash = companyId == null
+        ? personAccount?.availableCash
+        : double.tryParse(_settlementAccounts.where((a) => a['id'] == _selectedAccountId).firstOrNull?['balance'] ?? '');
+    final languageCode = context.read<LocaleState>().languageCode;
+    String usd(double amount) => AppNumberFormat.money(amount, currencyCode: 'USD', languageCode: languageCode);
 
     return Card(
       key: const Key('stock-position-card'),
@@ -436,17 +455,17 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Your position', style: theme.textTheme.titleSmall),
+            Text(companyId == null ? 'Your position' : "Your company's position", style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             Text('Shares owned: ${position.sharesOwned.toStringAsFixed(0)}'),
-            Text('Market value: ${position.marketValue.toStringAsFixed(2)}'),
-            if (position.averageBuyPrice != null) Text('Average buy price: ${position.averageBuyPrice!.toStringAsFixed(2)}'),
+            Text('Market value: ${usd(position.marketValue)}'),
+            if (position.averageBuyPrice != null) Text('Average buy price: ${usd(position.averageBuyPrice!)}'),
             if (unrealizedPnl != null)
               Text(
-                'Unrealized P&L: ${unrealizedPnl >= 0 ? '+' : ''}${unrealizedPnl.toStringAsFixed(2)}',
+                'Unrealized P&L: ${unrealizedPnl >= 0 ? '+' : ''}${usd(unrealizedPnl)}',
                 style: TextStyle(color: unrealizedPnl >= 0 ? Colors.green : Colors.red),
               ),
-            if (personAccount != null) Text('Available cash: ${personAccount.availableCash.toStringAsFixed(2)}'),
+            if (cash != null) Text('Available cash: ${usd(cash)}'),
           ],
         ),
       ),

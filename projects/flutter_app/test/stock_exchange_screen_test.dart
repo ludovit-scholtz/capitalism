@@ -158,6 +158,8 @@ void main() {
 
       expect(service.lastReplaceCeoArgs, {'companyId': 'company-2', 'newCeoPlayerId': 'player-42'});
       expect(find.text('You are now the CEO of Rival Corp.'), findsOneWidget);
+      // The list is read again, so that it offers what a CEO may do.
+      expect(service.calls.where((call) => call == 'fetchListings'), hasLength(2));
     });
 
     testWidgets('inline trade panel is collapsed by default and expands on Trade', (tester) async {

@@ -1,4 +1,4 @@
-import { computeStockPositionSummary, findStockListingByCompanyId, stockSymbolForListing } from '@/lib/stockTrading'
+import { computeCompanyPositionSummary, computeStockPositionSummary, findStockListingByCompanyId, stockSymbolForListing } from '@/lib/stockTrading'
 import type { PersonAccount, StockExchangeListing } from '@/types'
 import { describe, expect, it } from 'vitest'
 
@@ -76,5 +76,30 @@ describe('stockTrading', () => {
     expect(result.sharesOwned).toBe(0)
     expect(result.averageBuyPrice).toBeNull()
     expect(result.unrealizedPnl).toBeNull()
+  })
+})
+
+describe('computeCompanyPositionSummary', () => {
+  const ownership = {
+    companyId: 'company-a',
+    companyName: 'A',
+    totalSharesIssued: 1000,
+    publicFloatShares: 0,
+    shareholderCount: 2,
+    shareholders: [
+      { holderName: 'Person', holderType: 'PERSON', holderPlayerId: 'p', holderCompanyId: null, shareCount: 700, ownershipRatio: 0.7 },
+      { holderName: 'Holding', holderType: 'COMPANY', holderPlayerId: null, holderCompanyId: 'holding', shareCount: 300, ownershipRatio: 0.3 },
+    ],
+  }
+
+  it('reads the shares the acting company holds, not the person’s', () => {
+    const result = computeCompanyPositionSummary(ownership, 'holding', 5)
+
+    expect(result).toEqual({ sharesOwned: 300, ownershipRatio: 0.3, averageBuyPrice: null, marketValue: 1500, unrealizedPnl: null })
+  })
+
+  it('is empty for a company that holds nothing, or none', () => {
+    expect(computeCompanyPositionSummary(ownership, 'other', 5).sharesOwned).toBe(0)
+    expect(computeCompanyPositionSummary(ownership, null, 5).sharesOwned).toBe(0)
   })
 })

@@ -6,7 +6,7 @@ import { gqlRequest } from '@/lib/graphql'
 import { shareTradeErrorMessage } from '@/lib/shareTradeError'
 import { useAuthStore } from '@/stores/auth'
 import { getActiveAccountOption } from '@/lib/accountContext'
-import { computeStockPositionSummary, findStockListingByCompanyId, stockSymbolForListing } from '@/lib/stockTrading'
+import { computeCompanyPositionSummary, computeStockPositionSummary, findStockListingByCompanyId, stockSymbolForListing } from '@/lib/stockTrading'
 import type { CompanyOwnership, OpenLimitOrder, PersonAccount, PlayerBankAccountSummary, ShareTradeResult, StockExchangeListing, StockExchangePriceHistoryPoint, StockOrderBook, StockTradeExecution } from '@/types'
 import {
   BUY_MUTATION,
@@ -69,8 +69,11 @@ const activeSettlementAccounts = computed(() => {
   return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && (account.canSettleTrades ?? !account.isDepositAccount) && account.currencyCode === 'USD')
 })
 
+// The position of whoever is acting: a company's shares are its own, not those of the person behind it.
 const stockPosition = computed(() =>
-  computeStockPositionSummary(personAccount.value, companyId.value, listing.value?.sharePrice ?? 0),
+  activeTradeAccountType.value === 'COMPANY'
+    ? computeCompanyPositionSummary(shareholders.value, activeTradeAccount.value?.companyId ?? null, listing.value?.sharePrice ?? 0)
+    : computeStockPositionSummary(personAccount.value, companyId.value, listing.value?.sharePrice ?? 0),
 )
 
 const bidDepthTotal = computed(() => orderBook.value.bids.reduce((sum, level) => sum + level.totalQuantity, 0))

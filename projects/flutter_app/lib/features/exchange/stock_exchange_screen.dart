@@ -189,6 +189,8 @@ class _StockExchangeScreenState extends State<StockExchangeScreen> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You are now the CEO of ${listing.companyName}.')));
+        // What the list offers for this company has changed with its CEO.
+        await _load();
       }
     } catch (_) {
       if (mounted) {
