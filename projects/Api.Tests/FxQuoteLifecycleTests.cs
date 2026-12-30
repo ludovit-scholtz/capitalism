@@ -102,6 +102,7 @@ public sealed class FxQuoteLifecycleTests
         Assert.False(string.IsNullOrEmpty(quote.GetProperty("quotedAtUtc").GetString()));
         Assert.Equal(30, quote.GetProperty("quoteExpiresInSeconds").GetInt32());
         Assert.True(quote.GetProperty("rate").GetDecimal() > 0);
+        Assert.False(await db.FxQuoteNonces.AnyAsync()); // asking for a quote writes nothing
     }
 
     [Fact]

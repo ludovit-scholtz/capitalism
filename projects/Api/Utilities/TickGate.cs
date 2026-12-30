@@ -66,45 +66,6 @@ public static class TickGate
     /// <summary>Marks the current async flow as an action holding the gate.</summary>
     public static void MarkHeldByCurrentAction() => HeldByAction.Value = true;
 
-    /// <summary>
-    /// Like <see cref="EnterActionAsync"/>, but returns null instead of waiting: while a tick runs or waits, and also when
-    /// another caller is entering or leaving at that very moment.
-    /// </summary>
-    public static Lease? TryEnterAction()
-    {
-        if (!Turnstile.Wait(0))
-        {
-            return null;
-        }
-
-        try
-        {
-            if (!ReaderCountLock.Wait(0))
-            {
-                return null;
-            }
-
-            try
-            {
-                if (_actions == 0 && !Room.Wait(0))
-                {
-                    return null;
-                }
-
-                _actions++;
-                return new Lease(ExitAction);
-            }
-            finally
-            {
-                ReaderCountLock.Release();
-            }
-        }
-        finally
-        {
-            Turnstile.Release();
-        }
-    }
-
     private static void ExitAction()
     {
         ReaderCountLock.Wait();
