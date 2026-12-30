@@ -332,7 +332,7 @@ public static partial class StockLimitOrderMatchingService
 
     /// <summary>
     /// The statement row for cash a company's buy order sets aside (negative) or gets back (positive), so the account's
-    /// rows add up to its balance while the order rests. A person has no ledger.
+    /// rows add up to its balance while the order rests. A person's row is noted on the wallet given as <paramref name="account"/>.
     /// </summary>
     public static void RecordReserve(AppDbContext db, LimitOrder order, decimal amount, long tick, BankAccount? account = null)
     {
