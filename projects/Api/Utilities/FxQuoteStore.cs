@@ -15,33 +15,43 @@ public sealed class FxQuoteStore
 
     private readonly ConcurrentDictionary<Guid, FxQuoteNonce> _quotes = new();
     private readonly ConcurrentDictionary<Guid, Guid> _taken = new();
+    // Taking and evicting must not interleave, or two swaps could receive one quote.
+    private readonly Lock _gate = new();
 
     public void Add(FxQuoteNonce quote)
     {
-        // Older entries are kept a while past their validity so a late swap is told "expired", not "unknown".
-        var forgetBefore = quote.IssuedAtUtc - KeptFor;
-        // Enumerating the dictionary itself takes no lock and copies nothing.
-        var stale = _quotes.Select(entry => entry.Value)
-            .Where(open => open.IssuedAtUtc < forgetBefore)
-            .Concat(_quotes.Select(entry => entry.Value)
-                .Where(open => open.PlayerId == quote.PlayerId)
-                .OrderByDescending(open => open.IssuedAtUtc)
-                .Skip(MaxOpenQuotesPerPlayer - 1))
-            .ToList();
-        foreach (var open in stale)
+        lock (_gate)
         {
-            _quotes.TryRemove(open.Nonce, out _);
-            _taken.TryRemove(open.Nonce, out _);
-        }
+            // Older entries are kept a while past their validity so a late swap is told "expired", not "unknown".
+            var forgetBefore = quote.IssuedAtUtc - KeptFor;
+            // Enumerating the dictionary itself takes no lock and copies nothing.
+            var stale = _quotes.Select(entry => entry.Value)
+                .Where(open => open.IssuedAtUtc < forgetBefore)
+                .Concat(_quotes.Select(entry => entry.Value)
+                    .Where(open => open.PlayerId == quote.PlayerId)
+                    .OrderByDescending(open => open.IssuedAtUtc)
+                    .Skip(MaxOpenQuotesPerPlayer - 1))
+                .ToList();
+            foreach (var open in stale)
+            {
+                _quotes.TryRemove(open.Nonce, out _);
+                _taken.TryRemove(open.Nonce, out _);
+            }
 
-        _quotes[quote.Nonce] = quote;
+            _quotes[quote.Nonce] = quote;
+        }
     }
 
     /// <summary>Hands the player's quote over once; of two simultaneous swaps only one receives it.</summary>
-    public FxQuoteNonce? Take(Guid nonce, Guid playerId) =>
-        _quotes.TryGetValue(nonce, out var quote) && quote.PlayerId == playerId && _taken.TryAdd(nonce, playerId)
-            ? quote
-            : null;
+    public FxQuoteNonce? Take(Guid nonce, Guid playerId)
+    {
+        lock (_gate)
+        {
+            return _quotes.TryGetValue(nonce, out var quote) && quote.PlayerId == playerId && _taken.TryAdd(nonce, playerId)
+                ? quote
+                : null;
+        }
+    }
 
     /// <summary>True when a swap of this player already took the quote and may not have recorded it yet.</summary>
     public bool IsTaken(Guid nonce, Guid playerId) => _taken.TryGetValue(nonce, out var taker) && taker == playerId;

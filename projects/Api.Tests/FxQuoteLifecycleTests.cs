@@ -181,6 +181,34 @@ public sealed class FxQuoteLifecycleTests
     }
 
     [Fact]
+    public async Task ExecuteForexSwap_TwoAtOnceWithOneQuote_OnlyOneTrades()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        var client = factory.CreateClient();
+        var token = await RegisterAndLoginAsync(client, $"nonce-race-{Guid.NewGuid():N}@example.com");
+        var meResult = await ExecuteGraphQlAsync(client, "{ me { id } }", token: token);
+        var playerId = Guid.Parse(meResult.GetProperty("data").GetProperty("me").GetProperty("id").GetString()!);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await SetPersonalSettlementBalanceAsync(db, playerId, 1000m);
+        var quoteResult = await ExecuteGraphQlAsync(client,
+            "query Q($input: GetForexQuoteInput!) { forexQuote(input: $input) { quoteNonce } }",
+            new { input = new { fromCurrencyCode = "EUR", toCurrencyCode = "CZK", amount = 50m } },
+            token);
+        var nonce = quoteResult.GetProperty("data").GetProperty("forexQuote").GetProperty("quoteNonce").GetString();
+
+        Task<JsonElement> Swap() => ExecuteGraphQlAsync(client,
+            "mutation M($input: ExecuteForexSwapInput!) { executeForexSwap(input: $input) { tradeId } }",
+            new { input = new { fromCurrencyCode = "EUR", toCurrencyCode = "CZK", amount = 50m, quoteNonce = nonce } },
+            token);
+        var results = await Task.WhenAll(Swap(), Swap());
+
+        Assert.Single(results, result => !result.TryGetProperty("errors", out _));
+        Assert.Equal(1, await db.ForexTradeRecords.CountAsync(trade => trade.PlayerId == playerId));
+    }
+
+    [Fact]
     public async Task ExecuteForexSwap_ReplayAttack_SecondCallReturnsQuoteAlreadyUsed()
     {
         await using var factory = new ApiWebApplicationFactory();

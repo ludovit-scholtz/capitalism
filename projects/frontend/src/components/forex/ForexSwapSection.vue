@@ -2,7 +2,7 @@
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import { gqlRequest } from '@/lib/graphql'
+import { gqlRequest, GraphQLError } from '@/lib/graphql'
 import BankAccountSelector from '@/components/banking/BankAccountSelector.vue'
 import ForexBankAccountSelector from '@/components/forex/ForexBankAccountSelector.vue'
 import { isPersonalDeposit } from '@/lib/bankTransferForm'
@@ -97,7 +97,7 @@ const countdownColor = computed(() => {
 
 // ── Error code translation ────────────────────────────────────────────────────
 function translateFxError(raw: string): string {
-  if (raw.includes('QUOTE_EXPIRED')) return t('forex.errorQuoteExpired')
+  if (raw.includes('QUOTE_EXPIRED') || raw.includes('QUOTE_NONCE_NOT_FOUND')) return t('forex.errorQuoteExpired')
   if (raw.includes('QUOTE_ALREADY_USED')) return t('forex.errorQuoteAlreadyUsed')
   if (raw.includes('SLIPPAGE_EXCEEDED')) return t('forex.errorSlippageExceeded')
   return raw
@@ -242,9 +242,11 @@ async function executeSwap() {
     emit('refresh')
   } catch (e: unknown) {
     const rawMsg = e instanceof Error ? e.message : t('forex.swapFailed')
-    swapError.value = translateFxError(rawMsg)
-    // If the quote expired or was already used, dismiss the stale quote panel.
-    if (rawMsg.includes('QUOTE_EXPIRED') || rawMsg.includes('QUOTE_ALREADY_USED')) {
+    const code = e instanceof GraphQLError && e.code ? e.code : rawMsg
+    const translated = translateFxError(code)
+    swapError.value = translated === code ? rawMsg : translated
+    // A quote that expired, was used or was lost to a restart is dismissed.
+    if (['QUOTE_EXPIRED', 'QUOTE_ALREADY_USED', 'QUOTE_NONCE_NOT_FOUND'].some((dead) => code.includes(dead))) {
       showConfirm.value = false
       quote.value = null
     }
