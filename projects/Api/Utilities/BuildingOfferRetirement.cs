@@ -27,8 +27,11 @@ public static class BuildingOfferRetirement
                 db,
                 offer.BuyerPlayerId,
                 PlayerNotificationType.BuildingOfferRejected,
-                "Your offer was closed",
-                $"'{building.Name}' was demolished. Your offer of {offer.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {offer.EscrowCurrencyCode} is closed and the money is back in your account.",
+                new NotificationText(
+                    "offerClosed",
+                    "Your offer was closed",
+                    $"'{building.Name}' was demolished. Your offer of {offer.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {offer.EscrowCurrencyCode} is closed and the money is back in your account.",
+                    new { building = building.Name, price = decimal.Round(offer.OfferedPrice, 2), currency = offer.EscrowCurrencyCode }),
                 currentTick,
                 offer.BuyerCompanyId,
                 building.Id);

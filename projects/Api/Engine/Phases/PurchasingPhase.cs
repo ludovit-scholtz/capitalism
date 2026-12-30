@@ -389,8 +389,11 @@ public sealed partial class PurchasingPhase : ITickPhase
                             context.Db,
                             sellerCompany.PlayerId,
                             PlayerNotificationType.B2BSaleFulfilled,
-                            "B2B sale fulfilled",
-                            $"{company.Name} bought {withdrawn.Quantity:0.####} {itemName} from {supply.Building.Name}.",
+                            new NotificationText(
+                                "b2bSale",
+                                "B2B sale fulfilled",
+                                $"{company.Name} bought {withdrawn.Quantity:0.####} {itemName} from {supply.Building.Name}.",
+                                new { buyer = company.Name, quantity = decimal.Round(withdrawn.Quantity, 4), item = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, resourceId, productId, itemName), building = supply.Building.Name }),
                             context.CurrentTick,
                             sellerCompany.Id,
                             supply.Building.Id,

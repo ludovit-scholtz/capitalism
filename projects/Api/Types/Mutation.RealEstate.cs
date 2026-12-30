@@ -256,8 +256,11 @@ public sealed partial class Mutation
             db,
             userId,
             PlayerNotificationType.Generic,
-            "Building destroyed",
-            $"'{building.Name}' was destroyed. {refundAmount.ToString("N2", CultureInfo.InvariantCulture)} {marketValuation.CurrencyCode} was credited to your account.",
+            new NotificationText(
+                "buildingDestroyed",
+                "Building destroyed",
+                $"'{building.Name}' was destroyed. {refundAmount.ToString("N2", CultureInfo.InvariantCulture)} {marketValuation.CurrencyCode} was credited to your account.",
+                new { building = building.Name, refund = decimal.Round(refundAmount, 2), currency = marketValuation.CurrencyCode }),
             currentTick,
             building.CompanyId,
             building.Id,

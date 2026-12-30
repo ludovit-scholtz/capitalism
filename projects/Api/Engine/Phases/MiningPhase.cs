@@ -171,8 +171,11 @@ public sealed class MiningPhase : ITickPhase
                 context.Db,
                 company.PlayerId,
                 PlayerNotificationType.MineLowReserveWarning,
-                $"Mine Reserve Warning: {resourceName}",
-                $"Your mine {building.Name} has fallen below 20% remaining deposit. Remaining: {decimal.Round(currentRatio * 100m, 1):0.#}%.\nPlan replacement lots soon.",
+                new NotificationText(
+                    "mineLowReserve",
+                    $"Mine Reserve Warning: {resourceName}",
+                    $"Your mine {building.Name} has fallen below 20% remaining deposit. Remaining: {decimal.Round(currentRatio * 100m, 1):0.#}%.\nPlan replacement lots soon.",
+                    new { building = building.Name, resource = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, lot.ResourceTypeId, null, resourceName), percent = decimal.Round(currentRatio * 100m, 1) }),
                 context.CurrentTick,
                 company.Id,
                 building.Id);
@@ -190,8 +193,11 @@ public sealed class MiningPhase : ITickPhase
                 context.Db,
                 company.PlayerId,
                 PlayerNotificationType.MineDepleting,
-                $"Mine depleting: {resourceName}",
-                $"Your mine {building.Name} dropped below 15% reserves ({decimal.Round(currentRatio * 100m, 1):0.#}% remaining).",
+                new NotificationText(
+                    "mineDepleting",
+                    $"Mine depleting: {resourceName}",
+                    $"Your mine {building.Name} dropped below 15% reserves ({decimal.Round(currentRatio * 100m, 1):0.#}% remaining).",
+                    new { building = building.Name, resource = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, lot.ResourceTypeId, null, resourceName), percent = decimal.Round(currentRatio * 100m, 1) }),
                 context.CurrentTick,
                 company.Id,
                 building.Id,
@@ -206,8 +212,11 @@ public sealed class MiningPhase : ITickPhase
                 context.Db,
                 company.PlayerId,
                 PlayerNotificationType.MineCriticalReserveWarning,
-                $"Mine Critical Reserve: {resourceName}",
-                $"Your mine {building.Name} has fallen below 5% remaining deposit. Remaining: {decimal.Round(currentRatio * 100m, 1):0.#}%.\nProduction efficiency is now critically reduced.",
+                new NotificationText(
+                    "mineCritical",
+                    $"Mine Critical Reserve: {resourceName}",
+                    $"Your mine {building.Name} has fallen below 5% remaining deposit. Remaining: {decimal.Round(currentRatio * 100m, 1):0.#}%.\nProduction efficiency is now critically reduced.",
+                    new { building = building.Name, resource = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, lot.ResourceTypeId, null, resourceName), percent = decimal.Round(currentRatio * 100m, 1) }),
                 context.CurrentTick,
                 company.Id,
                 building.Id);
@@ -245,8 +254,11 @@ public sealed class MiningPhase : ITickPhase
             context.Db,
             company.PlayerId,
             PlayerNotificationType.MineFullyDepleted,
-            $"Mine Depleted: {resourceName}",
-            $"Your {resourceName} mine in {building.Name} has been fully extracted. Consider purchasing a new mining lot to maintain production.",
+            new NotificationText(
+                "mineDepleted",
+                $"Mine Depleted: {resourceName}",
+                $"Your {resourceName} mine in {building.Name} has been fully extracted. Consider purchasing a new mining lot to maintain production.",
+                new { building = building.Name, resource = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, lot.ResourceTypeId, null, resourceName) }),
             context.CurrentTick,
             company.Id,
             building.Id);

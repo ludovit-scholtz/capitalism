@@ -38,8 +38,11 @@ public static class MediaHouseRetirement
                 db,
                 advertiser.PlayerId,
                 PlayerNotificationType.MediaCampaignStopped,
-                "Advertising stopped",
-                $"{ruin.Name} no longer stands, so your campaigns booked with it are stopped and cost nothing. Choose another media house.",
+                new NotificationText(
+                    "advertisingStopped",
+                    "Advertising stopped",
+                    $"{ruin.Name} no longer stands, so your campaigns booked with it are stopped and cost nothing. Choose another media house.",
+                    new { mediaHouse = ruin.Name }),
                 currentTick,
                 advertiser.CompanyId,
                 severity: PlayerNotificationSeverity.Warning,

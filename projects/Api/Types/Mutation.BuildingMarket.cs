@@ -144,19 +144,19 @@ public sealed partial class Mutation
 
         // Notify the seller
         var sellerPlayer = building.Company.Player;
-        db.PlayerNotifications.Add(new PlayerNotification
-        {
-            Id = Guid.NewGuid(),
-            PlayerId = sellerPlayer.Id,
-            Type = PlayerNotificationType.BuildingOfferReceived,
-            Title = "New offer on your building",
-            Message = $"{buyerCompany.Name} offered {input.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {building.Name}.",
-            BuildingId = building.Id,
-            CreatedAtTick = gameState?.CurrentTick ?? 0,
-            Severity = PlayerNotificationSeverity.Info,
-            RelatedEntityType = "BUILDING",
-            RelatedEntityId = building.Id,
-        });
+        PlayerNotificationService.Add(
+            db,
+            sellerPlayer.Id,
+            PlayerNotificationType.BuildingOfferReceived,
+            new NotificationText(
+                "offerReceived",
+                "New offer on your building",
+                $"{buyerCompany.Name} offered {input.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {building.Name}.",
+                new { buyer = buyerCompany.Name, price = decimal.Round(input.OfferedPrice, 2), currency = currencyCode, building = building.Name }),
+            gameState?.CurrentTick ?? 0,
+            buildingId: building.Id,
+            relatedEntityType: "BUILDING",
+            relatedEntityId: building.Id);
 
         await db.SaveChangesAsync();
 

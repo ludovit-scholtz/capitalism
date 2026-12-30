@@ -94,7 +94,7 @@ public sealed class PowerDistributionPhase : ITickPhase
                 if (remainingSupply <= 0m)
                 {
                     consumer.PowerStatus = PowerStatus.Offline;
-                    TryNotifyProductionHalt(context, consumer, "power grid offline");
+                    TryNotifyProductionHalt(context, consumer);
                     continue;
                 }
 
@@ -113,7 +113,7 @@ public sealed class PowerDistributionPhase : ITickPhase
         return Task.CompletedTask;
     }
 
-    private static void TryNotifyProductionHalt(TickContext context, Building building, string reason)
+    private static void TryNotifyProductionHalt(TickContext context, Building building)
     {
         if (!context.CompaniesById.TryGetValue(building.CompanyId, out var company))
         {
@@ -134,8 +134,11 @@ public sealed class PowerDistributionPhase : ITickPhase
             context.Db,
             company.PlayerId,
             PlayerNotificationType.ProductionHalted,
-            "Production halted",
-            $"{building.Name} is offline due to {reason}. Restore power to resume operations.",
+            new NotificationText(
+                "productionHaltedPower",
+                "Production halted",
+                $"{building.Name} is offline because the power grid is down. Restore power to resume operations.",
+                new { building = building.Name }),
             context.CurrentTick,
             company.Id,
             building.Id,

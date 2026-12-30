@@ -42,7 +42,13 @@ public static partial class CustomerDeposits
             {
                 StockLimitOrderMatchingService.CancelOrderAndRelease(db, order, deposit, tick);
                 await StockLimitOrderMatchingService.NotifyOwnerAsync(
-                    db, order, $"{bank.Name} was closed. Your {order.StockSymbol} order settled on a deposit there and was cancelled.",
+                    db,
+                    order,
+                    new NotificationText(
+                        "orderAtClosedBank",
+                        "Stock order cancelled",
+                        $"{bank.Name} was closed. Your {order.StockSymbol} order settled on a deposit there and was cancelled.",
+                        new { bank = bank.Name, symbol = order.StockSymbol }),
                     tick, cancellationToken);
             }
 
@@ -77,8 +83,11 @@ public static partial class CustomerDeposits
                 db,
                 playerId.Value,
                 PlayerNotificationType.Generic,
-                "Deposit returned",
-                $"{bank.Name} was closed. Your deposit of {amount.ToString("N2", CultureInfo.InvariantCulture)} {deposit.CurrencyCode} is in account {target.AccountNumber}.",
+                new NotificationText(
+                    "depositReturned",
+                    "Deposit returned",
+                    $"{bank.Name} was closed. Your deposit of {amount.ToString("N2", CultureInfo.InvariantCulture)} {deposit.CurrencyCode} is in account {target.AccountNumber}.",
+                    new { bank = bank.Name, amount = decimal.Round(amount, 2), currency = deposit.CurrencyCode, account = target.AccountNumber }),
                 tick,
                 companyId: deposit.CompanyId,
                 bankAccountId: target.Id);

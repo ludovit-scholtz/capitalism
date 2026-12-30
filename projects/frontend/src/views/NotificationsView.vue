@@ -12,7 +12,7 @@ type NotificationListItem = PlayerNotificationItem & {
   displayMessage: string
 }
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const router = useRouter()
 const notificationsStore = useNotificationsStore()
 const { inbox, loading } = storeToRefs(notificationsStore)
@@ -31,7 +31,7 @@ function groupNotifications(items: NotificationListItem[]) {
 
 const groupedNotifications = computed(() => {
   const items = (inbox.value?.items ?? []).map((item) => {
-    const localized = resolveNotificationCopy(item, t, te)
+    const localized = resolveNotificationCopy(item, t, te, locale.value)
     return {
       ...item,
       displayTitle: localized.title,

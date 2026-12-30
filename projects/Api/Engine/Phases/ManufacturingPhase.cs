@@ -310,8 +310,11 @@ public sealed class ManufacturingPhase : ITickPhase
             context.Db,
             company.PlayerId,
             PlayerNotificationType.ProductionHalted,
-            "Production halted",
-            $"{building.Name} cannot manufacture {productName} due to missing inputs.",
+            new NotificationText(
+                "productionHaltedInputs",
+                "Production halted",
+                $"{building.Name} cannot manufacture {productName} due to missing inputs.",
+                new { building = building.Name, product = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, null, unit.ProductTypeId, productName) }),
             context.CurrentTick,
             company.Id,
             building.Id,

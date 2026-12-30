@@ -1,6 +1,7 @@
 using Api.Data;
 using Api.Data.Entities;
 using Api.Security;
+using Api.Utilities;
 using HotChocolate.Authorization;
 using Microsoft.EntityFrameworkCore;
 
@@ -83,16 +84,16 @@ public sealed partial class Mutation
         db.PlayerAchievementBadges.Add(badge);
 
         // Emit in-game notification so the player sees the badge unlock in the bell panel.
-        db.PlayerNotifications.Add(new PlayerNotification
-        {
-            Id = Guid.NewGuid(),
-            PlayerId = input.PlayerId,
-            Type = PlayerNotificationType.Generic,
-            Title = "Achievement Unlocked!",
-            Message = $"You earned the \"{input.BadgeType.Replace('_', ' ')}\" badge. {Data.Entities.BadgeType.GetUnlockCondition(input.BadgeType)}",
-            CreatedAtTick = currentTick,
-            CreatedAtUtc = DateTime.UtcNow,
-        });
+        PlayerNotificationService.Add(
+            db,
+            input.PlayerId,
+            PlayerNotificationType.Generic,
+            new NotificationText(
+                "achievementUnlocked",
+                "Achievement Unlocked!",
+                $"You earned the \"{input.BadgeType.Replace('_', ' ')}\" badge. {Data.Entities.BadgeType.GetUnlockCondition(input.BadgeType)}",
+                new { badge = NotificationArgs.Text($"badge.{input.BadgeType}"), condition = NotificationArgs.Text($"badgeCondition.{input.BadgeType}") }),
+            currentTick);
 
         await db.SaveChangesAsync(ct);
         return MapBadgeToResult(badge);

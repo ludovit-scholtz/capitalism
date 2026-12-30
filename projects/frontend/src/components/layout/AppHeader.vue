@@ -23,7 +23,7 @@ import { useEndgameStore } from '@/stores/endgame'
 const themeStore = useThemeStore()
 themeStore.init()
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -221,7 +221,7 @@ function formatNotificationAge(createdAtUtc: string) {
 
 const groupedNotifications = computed(() => {
   const items: NotificationPanelItem[] = (notificationsInbox.value?.items ?? []).map((item) => {
-    const localizedCopy = resolveNotificationCopy(item, t, te)
+    const localizedCopy = resolveNotificationCopy(item, t, te, locale.value)
     return {
       ...item,
       displayTitle: localizedCopy.title,

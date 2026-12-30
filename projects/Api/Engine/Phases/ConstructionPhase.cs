@@ -38,8 +38,11 @@ public sealed class ConstructionPhase : ITickPhase
                 context.Db,
                 building.Company.PlayerId,
                 PlayerNotificationType.BuildingConstructionCompleted,
-                "Construction completed",
-                $"{building.Name} is now operational.",
+                new NotificationText(
+                    "constructionCompleted",
+                    "Construction completed",
+                    $"{building.Name} is now operational.",
+                    new { building = building.Name }),
                 context.CurrentTick,
                 building.CompanyId,
                 building.Id,

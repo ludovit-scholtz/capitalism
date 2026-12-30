@@ -316,8 +316,11 @@ public static partial class BuildingConfigurationService
                     db,
                     plan.Building.Company.PlayerId,
                     PlayerNotificationType.BuildingUpgradeApplied,
-                    "Building upgrade applied",
-                    $"{plan.Building.Name} applied {totalAppliedChanges} pending layout change(s).",
+                    new NotificationText(
+                        "upgradeApplied",
+                        "Building upgrade applied",
+                        $"{plan.Building.Name} applied {totalAppliedChanges} pending layout change(s).",
+                        new { building = plan.Building.Name, changes = totalAppliedChanges }),
                     currentTick,
                     plan.Building.CompanyId,
                     plan.BuildingId,

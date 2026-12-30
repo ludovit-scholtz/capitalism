@@ -156,14 +156,14 @@ public sealed class CityExpansionUnlockPhase : ITickPhase
                         context.Db,
                         company.PlayerId,
                         PlayerNotificationType.CityExpansionUnlocked,
-                        $"🎉 {city.Name} is now unlocked!",
-                        $"You can now expand {company.Name} into {city.Name}.",
+                        new NotificationText(
+                            "cityUnlocked",
+                            $"🎉 {city.Name} is now unlocked!",
+                            $"You can now expand {company.Name} into {city.Name}.",
+                            new { city = city.Name, company = company.Name }),
                         context.CurrentTick,
                         companyId: company.Id,
                         severity: PlayerNotificationSeverity.Info,
-                        titleKey: "cityExpansion.notificationTitle",
-                        bodyKey: "cityExpansion.notificationMessage",
-                        bodyParamsJson: $$"""{"city":"{{city.Name}}","company":"{{company.Name}}"}""",
                         relatedEntityType: "CITY",
                         relatedEntityId: city.Id);
                 }

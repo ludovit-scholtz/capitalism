@@ -287,8 +287,11 @@ public sealed partial class Mutation
                 db,
                 winnerCompany.PlayerId,
                 PlayerNotificationType.ContractFulfillmentComplete,
-                "Government contract completed",
-                $"Contract '{contract.Title}' has been fulfilled. Revenue credited: {netRevenue:N2} {contract.City.CurrencyCode}.",
+                new NotificationText(
+                    "governmentContractCompleted",
+                    "Government contract completed",
+                    $"Contract '{contract.Title}' has been fulfilled. Revenue credited: {netRevenue:N2} {contract.City.CurrencyCode}.",
+                    new { contract = contract.Title, revenue = decimal.Round(netRevenue, 2), currency = contract.City.CurrencyCode }),
                 currentTick,
                 winnerCompany.Id,
                 severity: PlayerNotificationSeverity.Info,

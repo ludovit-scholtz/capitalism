@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Api.Data;
 using Api.Data.Entities;
 
@@ -9,8 +10,7 @@ public static class PlayerNotificationService
         AppDbContext db,
         Guid playerId,
         string type,
-        string title,
-        string message,
+        NotificationText text,
         long currentTick,
         Guid? companyId = null,
         Guid? buildingId = null,
@@ -18,9 +18,6 @@ public static class PlayerNotificationService
         Guid? bankAccountId = null,
         Guid? loanId = null,
         string severity = PlayerNotificationSeverity.Info,
-        string? titleKey = null,
-        string? bodyKey = null,
-        string? bodyParamsJson = null,
         string? relatedEntityType = null,
         Guid? relatedEntityId = null,
         DateTime? expiresAtUtc = null)
@@ -30,12 +27,12 @@ public static class PlayerNotificationService
             Id = Guid.NewGuid(),
             PlayerId = playerId,
             Type = type,
-            Title = title,
-            Message = message,
+            Title = text.Title,
+            Message = text.Message,
             Severity = severity,
-            TitleKey = titleKey,
-            BodyKey = bodyKey,
-            BodyParamsJson = bodyParamsJson,
+            TitleKey = $"serverNotifications.{text.Key}.title",
+            BodyKey = $"serverNotifications.{text.Key}.body",
+            BodyParamsJson = JsonSerializer.Serialize(text.Args ?? new { }),
             IsRead = false,
             CreatedAtTick = currentTick,
             CreatedAtUtc = DateTime.UtcNow,

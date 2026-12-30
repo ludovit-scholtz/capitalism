@@ -83,8 +83,11 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                     context,
                     proposal.CompanyId,
                     currentTick,
-                    "Dividend proposal rejected",
-                    $"{proposal.Company.Name} dividend proposal was rejected by shareholder vote.",
+                    new NotificationText(
+                        "dividendRejected",
+                        "Dividend proposal rejected",
+                        $"{proposal.Company.Name} dividend proposal was rejected by shareholder vote.",
+                        new { company = proposal.Company.Name }),
                     PlayerNotificationType.DividendProposalSettled);
             }
         }
@@ -188,8 +191,11 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                 context,
                 proposal.CompanyId,
                 currentTick,
-                "Dividend policy approved",
-                $"{proposal.Company.Name} dividend policy was updated to {(proposal.Company.DividendPayoutRatio * 100m):0.##}%.",
+                new NotificationText(
+                    "dividendPolicyApproved",
+                    "Dividend policy approved",
+                    $"{proposal.Company.Name} dividend policy was updated to {(proposal.Company.DividendPayoutRatio * 100m):0.##}%.",
+                    new { company = proposal.Company.Name, percent = decimal.Round(proposal.Company.DividendPayoutRatio * 100m, 2) }),
                 PlayerNotificationType.DividendProposalSettled);
             return;
         }
@@ -202,8 +208,11 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             context,
             proposal.CompanyId,
             currentTick,
-            "Dividend policy vote closed",
-            $"{proposal.Company.Name} dividend policy proposal expired without majority approval.",
+            new NotificationText(
+                "dividendPolicyExpired",
+                "Dividend policy vote closed",
+                $"{proposal.Company.Name} dividend policy proposal expired without majority approval.",
+                new { company = proposal.Company.Name }),
             PlayerNotificationType.DividendProposalSettled);
     }
 
@@ -255,8 +264,11 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                     context.Db,
                     playerId,
                     PlayerNotificationType.DividendProposalSettled,
-                    "Dividend payout settled",
-                    $"{proposal.Company.Name} paid {payout:0.####} to your personal account ({proposal.DividendPerShare:0.####} per share).",
+                    new NotificationText(
+                        "dividendReceived",
+                        "Dividend payout settled",
+                        $"{proposal.Company.Name} paid {payout:0.####} to your personal account ({proposal.DividendPerShare:0.####} per share).",
+                        new { company = proposal.Company.Name, amount = decimal.Round(payout, 4), perShare = decimal.Round(proposal.DividendPerShare, 4) }),
                     currentTick,
                     companyId: proposal.CompanyId);
             }
@@ -303,8 +315,11 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                     context.Db,
                     ownerCompany.PlayerId,
                     PlayerNotificationType.DividendProposalSettled,
-                    "Dividend payout settled",
-                    $"{ownerCompany.Name} received {payout:0.####} from {proposal.Company.Name} dividend vote.",
+                    new NotificationText(
+                        "dividendReceivedByCompany",
+                        "Dividend payout settled",
+                        $"{ownerCompany.Name} received {payout:0.####} from {proposal.Company.Name} dividend vote.",
+                        new { owner = ownerCompany.Name, amount = decimal.Round(payout, 4), company = proposal.Company.Name }),
                     currentTick,
                     companyId: proposal.CompanyId);
             }
@@ -334,8 +349,11 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
             context,
             proposal.CompanyId,
             currentTick,
-            "Dividend proposal approved",
-            $"{proposal.Company.Name} dividend proposal was approved and settled at tick {currentTick}.",
+            new NotificationText(
+                "dividendApproved",
+                "Dividend proposal approved",
+                $"{proposal.Company.Name} dividend proposal was approved and settled at tick {currentTick}.",
+                new { company = proposal.Company.Name, tick = currentTick }),
             PlayerNotificationType.DividendProposalSettled);
     }
 
@@ -343,8 +361,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
         TickContext context,
         Guid companyId,
         long currentTick,
-        string title,
-        string message,
+        NotificationText text,
         string notificationType)
     {
         var shareholdings = await context.Db.Shareholdings
@@ -377,8 +394,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                 context.Db,
                 playerId,
                 notificationType,
-                title,
-                message,
+                text,
                 currentTick,
                 companyId: companyId);
         }

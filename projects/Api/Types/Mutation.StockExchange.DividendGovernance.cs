@@ -173,8 +173,11 @@ public sealed partial class Mutation
             db,
             companyId,
             currentTick,
-            "Dividend proposal opened",
-            $"{company.Name} proposed a dividend of {dividendPerShare:0.####} per share. Voting closes at tick {proposal.VotingCloseTick}.",
+            new NotificationText(
+                "dividendOpened",
+                "Dividend proposal opened",
+                $"{company.Name} proposed a dividend of {dividendPerShare:0.####} per share. Voting closes at tick {proposal.VotingCloseTick}.",
+                new { company = company.Name, perShare = decimal.Round(dividendPerShare, 4), tick = proposal.VotingCloseTick }),
             PlayerNotificationType.DividendProposalOpened);
 
         await db.SaveChangesAsync();

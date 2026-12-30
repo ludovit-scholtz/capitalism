@@ -360,17 +360,7 @@ public sealed partial class Mutation
             rejected.ResolvedAtUtc = nowUtc;
             rejected.OfferVersion = Guid.NewGuid();
 
-            // Notify other buyers of rejection
-            db.PlayerNotifications.Add(new PlayerNotification
-            {
-                Id = Guid.NewGuid(),
-                PlayerId = rejected.BuyerPlayerId,
-                Type = PlayerNotificationType.BuildingOfferRejected,
-                Title = "Your offer was not accepted",
-                Message = $"Your offer of {rejected.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {building.Name} was not accepted (building sold to another buyer).",
-                BuildingId = building.Id,
-                CreatedAtTick = currentTick,
-            });
+            NotifyOfferSoldElsewhere(db, rejected, building, currencyCode, currentTick);
         }
 
         // Ledger: buyer (expense)
@@ -430,31 +420,8 @@ public sealed partial class Mutation
             RecordedAtUtc = nowUtc,
         });
 
-        // Notify seller
-        db.PlayerNotifications.Add(new PlayerNotification
-        {
-            Id = Guid.NewGuid(),
-            PlayerId = userId,
-            Type = PlayerNotificationType.BuildingSoldSuccessfully,
-            Title = "Building sold",
-            Message = debtPaidInLoanCurrency > 0m
-                ? $"Your building {building.Name} was sold to {offer.BuyerCompany.Name} for {salePrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode}. Debt settlement: {debtPaidInLoanCurrency.ToString("N2", CultureInfo.InvariantCulture)} {debtCurrencyCode}. Net proceeds: {sellerNetProceeds.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode}."
-                : $"Your building {building.Name} was sold to {offer.BuyerCompany.Name} for {salePrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode}.",
-            BuildingId = building.Id,
-            CreatedAtTick = currentTick,
-        });
-
-        // Notify buyer
-        db.PlayerNotifications.Add(new PlayerNotification
-        {
-            Id = Guid.NewGuid(),
-            PlayerId = offer.BuyerPlayerId,
-            Type = PlayerNotificationType.BuildingOfferAccepted,
-            Title = "Offer accepted!",
-            Message = $"Your offer of {salePrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {building.Name} was accepted. Building transferred to {offer.BuyerCompany.Name}.",
-            BuildingId = building.Id,
-            CreatedAtTick = currentTick,
-        });
+        NotifySaleParties(
+            db, offer, userId, building, currencyCode, salePrice, debtPaidInLoanCurrency, debtCurrencyCode, sellerNetProceeds, currentTick);
 
         try
         {

@@ -218,9 +218,12 @@ public static class CompanyMergeReferences
                 db,
                 playerId,
                 PlayerNotificationType.VendorLockCompanyMerged,
-                "Your supplier was merged",
-                $"{absorbed.Name} was merged into another company. Purchasing units locked to it can no longer buy from it "
+                new NotificationText(
+                    "supplierMerged",
+                    "Your supplier was merged",
+                    $"{absorbed.Name} was merged into another company. Purchasing units locked to it can no longer buy from it "
                 + "(those that also use the global exchange still buy there); choose a new supplier.",
+                    new { company = absorbed.Name }),
                 currentTick,
                 severity: PlayerNotificationSeverity.Warning);
         }

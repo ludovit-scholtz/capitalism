@@ -1,4 +1,7 @@
+import serverNotifications from './serverNotifications/sk'
+
 export default {
+  serverNotifications,
   legal: {
     terms: 'Všeobecné obchodné podmienky',
     privacy: 'Zásady ochrany osobných údajov',
