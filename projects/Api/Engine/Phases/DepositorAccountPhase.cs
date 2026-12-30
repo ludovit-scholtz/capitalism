@@ -3,10 +3,11 @@ using Api.Utilities;
 namespace Api.Engine.Phases;
 
 /// <summary>
-/// Gives a company that keeps all its money of a currency in deposits an ordinary account in it, before anything is paid or
-/// charged, when something could be paid into it: income never goes into a deposit, and would otherwise have nowhere to go.
-/// A company with a building in that currency needs one, and so does a company with no ordinary account at all. Otherwise
-/// an account the player closed stays closed until something is paid in that currency, deposit interest included.
+/// Opens the ordinary accounts a tick needs before anything is paid or charged. A company with a building gets one in the
+/// city's currency, so rent and building costs are never booked one to one into another currency or paid nowhere. A company
+/// that keeps all its money in deposits gets one too: income never goes into a deposit. Otherwise an account the player
+/// closed stays closed until something is paid in that currency, deposit interest included. A bank that keeps its base
+/// capital in the currency pays and is paid through it, so it needs no other account.
 /// </summary>
 public sealed class DepositorAccountPhase : ITickPhase
 {
@@ -26,11 +27,20 @@ public sealed class DepositorAccountPhase : ITickPhase
             .Where(building => context.CitiesById.ContainsKey(building.CityId))
             .Select(building => (building.CompanyId, context.CitiesById[building.CityId].CurrencyCode))
             .ToHashSet();
+        var standing = context.StandingBuildings.Select(building => (building.Id, building.CompanyId)).ToHashSet();
+        // Capital left behind a demolished bank is for its customers, not for the company's other buildings.
+        var ownCapital = open
+            .Where(account => account.IsBaseCapitalDeposit && account.CompanyId.HasValue
+                && account.BankBuildingId is { } bankId && standing.Contains((bankId, account.CompanyId.Value)))
+            .Select(account => (account.CompanyId!.Value, account.CurrencyCode))
+            .ToHashSet();
         var missing = open
             .Where(account => account.IsCustomerDeposit && account.CompanyId.HasValue)
             .Select(account => (CompanyId: account.CompanyId!.Value, account.CurrencyCode))
+            .Where(key => operating.Contains(key) || !banking.Contains(key.CompanyId))
+            .Concat(operating.Where(key => !ownCapital.Contains(key)))
+            .Where(key => !ordinary.Contains(key))
             .Distinct()
-            .Where(key => !ordinary.Contains(key) && (operating.Contains(key) || !banking.Contains(key.CompanyId)))
             .ToList();
 
         foreach (var (companyId, currencyCode) in missing)
@@ -39,26 +49,38 @@ public sealed class DepositorAccountPhase : ITickPhase
             context.BankAccountsById.TryAdd(account.Id, account);
         }
 
-        await MoveBuildingsOffDepositsAsync(context);
+        await MoveBuildingsOffUnusableAccountsAsync(context);
     }
 
-    /// <summary>Buildings assigned a deposit before that was refused move to an ordinary account.</summary>
-    private static async Task MoveBuildingsOffDepositsAsync(TickContext context)
+    /// <summary>Buildings assigned a closed account, or a deposit before that was refused, move to one that can pay.</summary>
+    private static async Task MoveBuildingsOffUnusableAccountsAsync(TickContext context)
     {
-        foreach (var building in context.BuildingsById.Values)
+        foreach (var building in context.StandingBuildings)
         {
             if (building.BankAccountId is not { } assigned
                 || !context.BankAccountsById.TryGetValue(assigned, out var account)
-                || !account.IsCustomerDeposit
+                || !(account.IsCustomerDeposit || account.ClosedAtUtc is not null)
                 || account.CompanyId != building.CompanyId)
             {
                 continue;
             }
 
-            var ordinary = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(
-                context.Db, building.CompanyId, context.CitiesById.GetValueOrDefault(building.CityId)?.CurrencyCode ?? account.CurrencyCode);
-            context.BankAccountsById.TryAdd(ordinary.Id, ordinary);
-            building.BankAccountId = ordinary.Id;
+            var currency = context.CitiesById.GetValueOrDefault(building.CityId)?.CurrencyCode ?? account.CurrencyCode;
+            var usable = context.GetCompanyFundingAccount(building.CompanyId, currency);
+            usable = usable?.CurrencyCode == currency ? usable : null;
+            // A bank's capital already pays for the building without being assigned to it; an empty account would only
+            // get ahead of the capital. So the unusable assignment is just dropped.
+            if (usable is { IsBaseCapitalDeposit: true })
+            {
+                building.BankAccountId = null;
+                continue;
+            }
+
+            var replacement = usable is { IsBankDeposit: false }
+                ? usable
+                : await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, building.CompanyId, currency);
+            context.BankAccountsById.TryAdd(replacement.Id, replacement);
+            building.BankAccountId = replacement.Id;
         }
     }
 }

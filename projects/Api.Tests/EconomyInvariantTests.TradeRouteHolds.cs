@@ -122,6 +122,8 @@ public sealed partial class EconomyInvariantTests
                 Id = destinationId, CompanyId = seller.CompanyId, CityId = abroad.Id, Type = BuildingType.Factory, Name = "Small",
                 Latitude = abroad.Latitude, Longitude = abroad.Longitude, BuiltAtUtc = DateTime.UtcNow,
             });
+            // Its running costs are paid in the currency of the city it stands in.
+            db.BankAccounts.Add(NewAccount(seller.CompanyId, abroad.CurrencyCode, 1_000_000m));
             db.BuildingUnits.Add(new BuildingUnit
             {
                 Id = unitId, BuildingId = destinationId, UnitType = UnitType.Purchase, ResourceTypeId = world.ResourceTypeId, Level = 1,
