@@ -40,20 +40,22 @@ public sealed partial class TickContext
             && accounts.Where(a => a.IsCustomerDeposit && a.CurrencyCode == currencyCode).Sum(a => a.Balance) < shortfall)
             return;
 
-        await CoverFromDepositsAsync(companyId, shortfall, currencyCode, account);
+        await CoverFromDepositsAsync(companyId, shortfall, currencyCode, account, convertOwnCurrencies: true);
     }
 
     /// <summary>
     /// Withdraws from the company's deposits what a charge that may be paid in part is short of; see
-    /// <see cref="CustomerDeposits"/>.
+    /// <see cref="CustomerDeposits"/>. Set <paramref name="convertOwnCurrencies"/> only for a charge paid from accounts
+    /// of one currency.
     /// </summary>
-    public async Task CoverFromDepositsAsync(Guid companyId, decimal shortfall, string? currencyCode = null, BankAccount? into = null)
+    public async Task CoverFromDepositsAsync(
+        Guid companyId, decimal shortfall, string? currencyCode = null, BankAccount? into = null, bool convertOwnCurrencies = false)
     {
         if (shortfall <= 0m || !HasDeposits(companyId))
             return;
 
         foreach (var account in await CustomerDeposits.CoverShortfallAsync(
-                     Db, companyId, shortfall, CurrentTick, currencyCode, into, convertOwnCurrencies: true))
+                     Db, companyId, shortfall, CurrentTick, currencyCode, into, convertOwnCurrencies))
             BankAccountsById.TryAdd(account.Id, account);
     }
 }

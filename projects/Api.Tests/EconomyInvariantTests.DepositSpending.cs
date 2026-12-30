@@ -169,6 +169,24 @@ public sealed partial class EconomyInvariantTests
 
         Assert.Equal(foreignBefore, foreign.Balance);
         Assert.Equal(debtBefore + 500m, bank.CentralBankDebt);
+
+        // An account left overdrawn by a charge takes the converted money first: nothing is paid out that is not there.
+        ordinary.Balance = -500_000m;
+        var depositBefore = deposit.Balance;
+        var debt = bank.CentralBankDebt;
+        foreignBefore = foreign.Balance;
+        await Api.Utilities.CustomerDeposits.CoverShortfallAsync(
+            db, bank.CompanyId, 80m, 3, into: ordinary, convertOwnCurrencies: true);
+        await db.SaveChangesAsync();
+
+        var arrived = -(await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.BankAccountId == foreign.Id && e.RecordedAtTick == 3).SumAsync(e => e.Amount));
+        Assert.True(arrived > 0m && foreign.Balance < foreignBefore);
+        Assert.Equal(depositBefore - 80m, deposit.Balance);
+        Assert.Equal(debt + 80m, bank.CentralBankDebt);
+        var tickRows = await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.BankAccountId == ordinary.Id && e.RecordedAtTick == 3).SumAsync(e => e.Amount);
+        Assert.Equal(ordinary.Balance - -500_000m, tickRows);
     }
 
     /// <summary>The largest balance is the deposit, but purchases are charged to the ordinary account.</summary>

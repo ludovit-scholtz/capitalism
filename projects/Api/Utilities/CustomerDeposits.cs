@@ -75,6 +75,8 @@ public static partial class CustomerDeposits
                 : default;
             if (converted.Account is not null)
             {
+                // Part of what arrived may only have filled an overdraft: that part is not there to be paid out.
+                converted.Received = Math.Min(converted.Received, Math.Max(0m, converted.Account.Balance));
                 // All of a batch converted beyond the shortfall is paid out too, to cover the coming ticks.
                 amount = Math.Max(amount, Math.Min(converted.Received, deposit.Balance));
                 if (!paidInto.Contains(converted.Account))
