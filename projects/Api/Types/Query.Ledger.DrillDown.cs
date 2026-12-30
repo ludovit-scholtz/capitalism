@@ -121,22 +121,18 @@ public sealed partial class Query
         return tick >= startTick && tick <= endTick;
     }
 
+    /// <summary>In USD, so that companies of different currencies compare.</summary>
     private static decimal ComputeCompanyAssetValue(
         Company company,
         IReadOnlyCollection<BuildingLot> allOwnedLots,
-        IReadOnlyCollection<Inventory> allInventories)
+        IReadOnlyCollection<Inventory> allInventories,
+        CompanyValuation valuation)
     {
         var buildingIds = company.Buildings.Where(building => building.DestroyedAtUtc is null).Select(building => building.Id).ToHashSet();
-        var inventoryValue = allInventories
-            .Where(inventory => buildingIds.Contains(inventory.BuildingId))
-            .Sum(WealthCalculator.GetItemBasePrice);
-        var lotValue = allOwnedLots
-            .Where(lot => lot.OwnerCompanyId == company.Id)
-            .Sum(WealthCalculator.GetLandValue);
-
-        return CompanyBankingService.GetTotalBalance(company) + company.Buildings.Sum(WealthCalculator.GetBuildingValue) + lotValue + allInventories
-            .Where(inventory => buildingIds.Contains(inventory.BuildingId))
-            .Sum(inventory => inventory.Quantity * WealthCalculator.GetItemBasePrice(inventory));
+        return valuation.Cash(company.BankAccounts, CompanyMoney.Usd)
+            + valuation.Buildings(company.Buildings, CompanyMoney.Usd)
+            + valuation.Land(allOwnedLots.Where(lot => lot.OwnerCompanyId == company.Id), CompanyMoney.Usd)
+            + valuation.Inventory(allInventories.Where(inventory => buildingIds.Contains(inventory.BuildingId)), CompanyMoney.Usd);
     }
 
     private static string? ResolveLedgerEventTag(

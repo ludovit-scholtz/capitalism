@@ -180,9 +180,14 @@ public sealed partial class Mutation
 
         var dateStr = DateTime.UtcNow.ToString("yyyy-MM-dd");
 
+        var valuation = await CompanyValuation.LoadAsync(db);
+        var cashEurByCompany = companies.ToDictionary(
+            company => company.Id,
+            company => valuation.Cash(company.BankAccounts, CompanyValuation.CatalogueCurrency));
+
         if (input.Format == "CSV")
         {
-            var csv = BuildCsvExport(targetPlayer, companies, snapshots, badges, currentTick);
+            var csv = BuildCsvExport(targetPlayer, companies, cashEurByCompany, snapshots, badges, currentTick);
             return new StatsExportResult
             {
                 Format = "CSV",
@@ -192,7 +197,7 @@ public sealed partial class Mutation
         }
         else
         {
-            var html = BuildHtmlExport(targetPlayer, companies, snapshots, badges, currentTick);
+            var html = BuildHtmlExport(targetPlayer, companies, cashEurByCompany, snapshots, badges, currentTick);
             return new StatsExportResult
             {
                 Format = "HTML",
@@ -222,6 +227,7 @@ public sealed partial class Mutation
     private static string BuildCsvExport(
         Player player,
         List<Company> companies,
+        IReadOnlyDictionary<Guid, decimal> cashEurByCompany,
         List<PlayerRankSnapshot> snapshots,
         List<PlayerAchievementBadge> badges,
         long currentTick)
@@ -239,7 +245,7 @@ public sealed partial class Mutation
         sb.AppendLine("CompanyName,BuildingCount,TotalCashEur");
         foreach (var company in companies)
         {
-            var cash = company.BankAccounts.Where(a => a.ClosedAtUtc == null).Sum(a => a.Balance);
+            var cash = cashEurByCompany[company.Id];
             sb.AppendLine($"\"{company.Name}\",{company.Buildings.Count},{cash:F2}");
         }
         sb.AppendLine();
@@ -267,6 +273,7 @@ public sealed partial class Mutation
     private static string BuildHtmlExport(
         Player player,
         List<Company> companies,
+        IReadOnlyDictionary<Guid, decimal> cashEurByCompany,
         List<PlayerRankSnapshot> snapshots,
         List<PlayerAchievementBadge> badges,
         long currentTick)
@@ -277,7 +284,7 @@ public sealed partial class Mutation
 
         var companyRows = string.Concat(companies.Select(c =>
         {
-            var cash = c.BankAccounts.Where(a => a.ClosedAtUtc == null).Sum(a => a.Balance);
+            var cash = cashEurByCompany[c.Id];
             return $"<tr><td>{System.Web.HttpUtility.HtmlEncode(c.Name)}</td><td>{c.Buildings.Count}</td><td>€{cash:N0}</td></tr>";
         }));
 

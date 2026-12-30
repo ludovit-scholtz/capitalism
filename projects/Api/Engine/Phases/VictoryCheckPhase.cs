@@ -52,14 +52,6 @@ public sealed class VictoryCheckPhase(
         var lots = context.LotsByCompany.Values.SelectMany(list => list).DistinctBy(l => l.Id).ToList();
         var inventories = context.InventoryByBuilding.Values.SelectMany(list => list).DistinctBy(i => i.Id).ToList();
 
-        var companyCurrencyById = companies.ToDictionary(
-            c => c.Id,
-            c => buildings
-                .Where(b => b.CompanyId == c.Id)
-                .Select(b => b.City?.CurrencyCode)
-                .FirstOrDefault(code => !string.IsNullOrWhiteSpace(code))
-                ?? "EUR");
-
         var personalAccounts = context.BankAccountsById.Values
             .Where(a => a.PlayerId.HasValue && a.ClosedAtUtc == null)
             .ToList();
@@ -70,18 +62,15 @@ public sealed class VictoryCheckPhase(
 
         var currencies = personalAccounts
             .Select(a => a.CurrencyCode)
-            .Concat(companyCurrencyById.Values)
             .Concat(pools.Select(p => p.CurrencyCode))
             .Append("USD")
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var eurRates = await FxRateHelper.BuildEurRatesLookupAsync(db, currencies);
 
-        var baseEquity = SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, lots, inventories);
-        var quotedSharePriceLocal = SharePriceCalculator.ComputeQuotedSharePriceByCompany(companies, baseEquity, shareholdings);
-        var quotedSharePriceUsd = quotedSharePriceLocal.ToDictionary(
-            kvp => kvp.Key,
-            kvp => FxRateHelper.ConvertToUsd(kvp.Value, companyCurrencyById.GetValueOrDefault(kvp.Key, "EUR"), eurRates));
+        var baseEquity = SharePriceCalculator.ComputeBaseEquityByCompany(
+            companies, buildings, lots, inventories, await CompanyValuation.LoadAsync(context.Db));
+        var quotedSharePriceUsd = SharePriceCalculator.ComputeQuotedSharePriceByCompany(companies, baseEquity, shareholdings);
 
         var poolGoldPriceUsd = pools.ToDictionary(
             p => p.Id,

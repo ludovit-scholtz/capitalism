@@ -89,21 +89,14 @@ public sealed partial class Query
             .ToListAsync();
         var allShareholdings = await db.Shareholdings.AsNoTracking().ToListAsync();
 
-        var sharePriceByCompany = BuildQuotedSharePriceLookup(allCompaniesForShares, allBuildings, lots, inventories, allShareholdings);
-        var companyCurrencyCodeById = allCompaniesForShares.ToDictionary(
-            c => c.Id,
-            c => ResolvePrimaryCurrencyCode(c.Id, allBuildings));
-
-        var allCurrenciesForShares = companyCurrencyCodeById.Values.Distinct().ToList();
-        var eurRatesForShares = await BuildEurRatesLookupAsync(db, allCurrenciesForShares);
-
+        var valuation = await CompanyValuation.LoadAsync(db);
+        var sharePriceByCompany = BuildQuotedSharePriceLookup(
+            allCompaniesForShares, allBuildings, lots, inventories, allShareholdings, valuation);
         var sharesValue = allShareholdings
             .Where(sh => sh.OwnerPlayerId == playerId && sh.ShareCount > 0m)
             .Sum(sh =>
             {
-                var localPrice = sharePriceByCompany.GetValueOrDefault(sh.CompanyId);
-                var currencyCode = companyCurrencyCodeById.GetValueOrDefault(sh.CompanyId, "EUR");
-                var priceUsd = ConvertToUsd(localPrice, currencyCode, eurRatesForShares, usdRate);
+                var priceUsd = sharePriceByCompany.GetValueOrDefault(sh.CompanyId);
                 return decimal.Round(sh.ShareCount * priceUsd, 2, MidpointRounding.AwayFromZero);
             });
 
@@ -114,18 +107,11 @@ public sealed partial class Query
         var totalCompanyEquityUsd = decimal.Round(
             companies.Sum(c =>
             {
-                var currencyCode = ResolvePrimaryCurrencyCode(c.Id, allBuildings);
-                var companyCashUsd = c.BankAccounts
-                    .Where(a => a.ClosedAtUtc == null)
-                    .Sum(a => ConvertToUsd(a.Balance, a.CurrencyCode, eurRatesByCode, usdRate));
-                var buildingValueLocal = c.Buildings.Sum(b => WealthCalculator.GetBuildingValue(b));
-                var inventoryValueLocal = c.Buildings.Where(b => b.DestroyedAtUtc is null).Sum(b =>
-                    inventoryByBuilding.TryGetValue(b.Id, out var inv)
-                        ? inv.Sum(i => i.Quantity * WealthCalculator.GetItemBasePrice(i))
-                        : 0m);
-                return companyCashUsd
-                    + ConvertToUsd(buildingValueLocal, currencyCode, eurRatesByCode, usdRate)
-                    + ConvertToUsd(inventoryValueLocal, currencyCode, eurRatesByCode, usdRate);
+                var stock = c.Buildings.Where(b => b.DestroyedAtUtc is null)
+                    .SelectMany(b => inventoryByBuilding.GetValueOrDefault(b.Id) ?? []);
+                return valuation.Cash(c.BankAccounts, CompanyMoney.Usd)
+                    + valuation.Buildings(c.Buildings, CompanyMoney.Usd)
+                    + valuation.Inventory(stock, CompanyMoney.Usd);
             }),
             2, MidpointRounding.AwayFromZero);
 
@@ -155,10 +141,7 @@ public sealed partial class Query
                 .Where(sh => sh.OwnerPlayerId == pid && sh.ShareCount > 0m)
                 .Sum(sh =>
                 {
-                    var localPrice = sharePriceByCompany.GetValueOrDefault(sh.CompanyId);
-                    var currCode = companyCurrencyCodeById.GetValueOrDefault(sh.CompanyId, "EUR");
-                    var priceUsd = ConvertToUsd(localPrice, currCode, eurRatesForShares, usdRate);
-                    return sh.ShareCount * priceUsd;
+                    return sh.ShareCount * sharePriceByCompany.GetValueOrDefault(sh.CompanyId);
                 }));
 
         var rankedPlayers = allPlayerIds

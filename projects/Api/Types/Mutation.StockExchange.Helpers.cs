@@ -34,28 +34,9 @@ public sealed partial class Mutation
             .ToListAsync();
         var shareholdings = await db.Shareholdings.ToListAsync();
 
-        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, lots, inventories);
-        var localSharePrices = SharePriceCalculator.ComputeQuotedSharePriceByCompany(companies, baseEquityByCompany, shareholdings);
-        var companyCurrencyCodeById = companies.ToDictionary(
-            company => company.Id,
-            company => buildings
-                .Where(building => building.CompanyId == company.Id)
-                .Select(building => building.City?.CurrencyCode)
-                .FirstOrDefault(code => !string.IsNullOrWhiteSpace(code))
-                ?? "EUR");
-
-        var usdRate = await GetEurToUsdRateAsync(db);
-        var eurRatesByCode = await BuildEurRatesLookupAsync(db, companyCurrencyCodeById.Values);
-        var sharePricesUsd = companies.ToDictionary(
-            company => company.Id,
-            company => decimal.Round(
-                ConvertToUsd(
-                    localSharePrices.GetValueOrDefault(company.Id),
-                    companyCurrencyCodeById.GetValueOrDefault(company.Id, "EUR"),
-                    eurRatesByCode,
-                    usdRate),
-                4,
-                MidpointRounding.AwayFromZero));
+        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(
+            companies, buildings, lots, inventories, await CompanyValuation.LoadAsync(db));
+        var sharePricesUsd = SharePriceCalculator.ComputeQuotedSharePriceByCompany(companies, baseEquityByCompany, shareholdings);
 
         var governmentCompanyIds = await GovernmentCompanyQueries.GetGovernmentCompanyIdsAsync(db);
 

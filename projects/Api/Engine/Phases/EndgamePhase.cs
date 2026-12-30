@@ -59,10 +59,6 @@ public sealed class EndgamePhase(
         var lots = context.LotsByCompany.Values.SelectMany(list => list).DistinctBy(lot => lot.Id).ToList();
         var inventories = context.InventoryByBuilding.Values.SelectMany(list => list).DistinctBy(item => item.Id).ToList();
 
-        var companyCurrencyById = companies.ToDictionary(
-            company => company.Id,
-            company => ResolvePrimaryCurrencyCode(company.Id, buildings));
-
         var personalAccounts = context.BankAccountsById.Values
             .Where(account => account.PlayerId.HasValue
                 && account.ClosedAtUtc == null)
@@ -80,21 +76,15 @@ public sealed class EndgamePhase(
 
         var currencies = personalAccounts
             .Select(account => account.CurrencyCode)
-            .Concat(companyCurrencyById.Values)
             .Concat(pools.Select(pool => pool.CurrencyCode))
             .Append("USD")
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var eurRates = await FxRateHelper.BuildEurRatesLookupAsync(db, currencies);
 
-        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, lots, inventories);
-        var quotedSharePriceLocalByCompany = SharePriceCalculator.ComputeQuotedSharePriceByCompany(companies, baseEquityByCompany, shareholdings);
-        var quotedSharePriceUsdByCompany = quotedSharePriceLocalByCompany.ToDictionary(
-            pair => pair.Key,
-            pair => FxRateHelper.ConvertToUsd(
-                pair.Value,
-                companyCurrencyById.GetValueOrDefault(pair.Key, "EUR"),
-                eurRates));
+        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(
+            companies, buildings, lots, inventories, await CompanyValuation.LoadAsync(context.Db));
+        var quotedSharePriceUsdByCompany = SharePriceCalculator.ComputeQuotedSharePriceByCompany(companies, baseEquityByCompany, shareholdings);
 
         var poolGoldPriceUsdByPoolId = pools.ToDictionary(
             pool => pool.Id,
@@ -279,13 +269,6 @@ public sealed class EndgamePhase(
             },
         ];
     }
-
-    private static string ResolvePrimaryCurrencyCode(Guid companyId, IEnumerable<Building> buildings) =>
-        buildings
-            .Where(building => building.CompanyId == companyId)
-            .Select(building => building.City?.CurrencyCode)
-            .FirstOrDefault(code => !string.IsNullOrWhiteSpace(code))
-        ?? "EUR";
 
     private sealed record EndgameRankingRow(Guid PlayerId, string DisplayName, decimal TotalWealthUsd);
 }

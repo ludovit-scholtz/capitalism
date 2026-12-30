@@ -64,30 +64,15 @@ public sealed partial class Query
                 group => group.Key,
                 group => group.Select(badge => badge.BadgeType).Distinct().Take(3).ToList());
 
-        var sharePriceByCompany = BuildQuotedSharePriceLookup(companies, buildings, lots, inventories, shareholdings);
-        var companyCurrencyCodeById = companies.ToDictionary(
-            company => company.Id,
-            company => ResolvePrimaryCurrencyCode(company.Id, buildings));
+        var valuation = await CompanyValuation.LoadAsync(db);
+        var sharePriceUsdByCompany = BuildQuotedSharePriceLookup(companies, buildings, lots, inventories, shareholdings, valuation);
 
         // Load FX rates once for USD normalization.
         // All stored rates are EUR-based (1 EUR = Rate units). EUR→USD = UsdRate.
         var usdRate = await GetEurToUsdRateAsync(db);
-        // Company and personal currencies → EUR rate lookup (EUR per 1 unit of currency = 1/EurRate)
-        var companyCurrencies = companyCurrencyCodeById.Values
-            .Concat(personalAccounts.Select(account => account.CurrencyCode))
-            .Distinct()
-            .ToList();
-        var eurRatesByCode = await BuildEurRatesLookupAsync(db, companyCurrencies);
-
-        // Compute per-company share price in USD (share price is denominated in company currency).
-        var sharePriceUsdByCompany = companies.ToDictionary(
-            c => c.Id,
-            c =>
-            {
-                var localPrice = sharePriceByCompany.GetValueOrDefault(c.Id);
-                var currencyCode = companyCurrencyCodeById.GetValueOrDefault(c.Id, "EUR");
-                return ConvertToUsd(localPrice, currencyCode, eurRatesByCode, usdRate);
-            });
+        // Personal currencies → EUR rate lookup (EUR per 1 unit of currency = 1/EurRate)
+        var eurRatesByCode = await BuildEurRatesLookupAsync(
+            db, personalAccounts.Select(account => account.CurrencyCode).Distinct().ToList());
 
         return players
             .Select(p =>
@@ -155,32 +140,16 @@ public sealed partial class Query
             .GroupBy(i => i.BuildingId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // Load FX rates once for USD normalization.
-        var usdRate = await GetEurToUsdRateAsync(db);
-        var companyCurrencyCodeById = companies.ToDictionary(
-            company => company.Id,
-            company => ResolvePrimaryCurrencyCode(company));
-        var companyCurrencies = companyCurrencyCodeById.Values.Distinct().ToList();
-        var eurRatesByCode = await BuildEurRatesLookupAsync(db, companyCurrencies);
+        var valuation = await CompanyValuation.LoadAsync(db);
 
         return companies
             .Select(c =>
             {
-                var buildingValue = c.Buildings
-                    .Sum(b => WealthCalculator.GetBuildingValue(b));
-                var inventoryValue = c.Buildings.Where(b => b.DestroyedAtUtc is null)
-                    .Sum(b => inventoryByBuilding.TryGetValue(b.Id, out var inv)
-                        ? inv.Sum(i => i.Quantity * WealthCalculator.GetItemBasePrice(i))
-                        : 0m);
-                var currencyCode = companyCurrencyCodeById.GetValueOrDefault(c.Id, "EUR");
-                var companyCashUsd = decimal.Round(
-                    c.BankAccounts
-                        .Where(account => account.ClosedAtUtc == null)
-                        .Sum(account => ConvertToUsd(account.Balance, account.CurrencyCode, eurRatesByCode, usdRate)),
-                    4,
-                    MidpointRounding.AwayFromZero);
-                var buildingValueUsd = decimal.Round(ConvertToUsd(buildingValue, currencyCode, eurRatesByCode, usdRate), 4, MidpointRounding.AwayFromZero);
-                var inventoryValueUsd = decimal.Round(ConvertToUsd(inventoryValue, currencyCode, eurRatesByCode, usdRate), 4, MidpointRounding.AwayFromZero);
+                var stock = c.Buildings.Where(b => b.DestroyedAtUtc is null)
+                    .SelectMany(b => inventoryByBuilding.GetValueOrDefault(b.Id) ?? []);
+                var companyCashUsd = valuation.Cash(c.BankAccounts, CompanyMoney.Usd);
+                var buildingValueUsd = valuation.Buildings(c.Buildings, CompanyMoney.Usd);
+                var inventoryValueUsd = valuation.Inventory(stock, CompanyMoney.Usd);
                 var totalWealthUsd = companyCashUsd + buildingValueUsd + inventoryValueUsd;
                 var ownerDisplayName = PlayerDisplayNameProvisioning.ResolveDisplayName(
                     c.Player?.DisplayName,
@@ -206,19 +175,6 @@ public sealed partial class Query
             .OrderByDescending(r => r.TotalWealthUsd)
             .ToList();
     }
-
-    private static string ResolvePrimaryCurrencyCode(Company company) =>
-        company.Buildings
-            .Select(building => building.City?.CurrencyCode)
-            .FirstOrDefault(currencyCode => !string.IsNullOrWhiteSpace(currencyCode))
-        ?? "EUR";
-
-    private static string ResolvePrimaryCurrencyCode(Guid companyId, IEnumerable<Building> buildings) =>
-        buildings
-            .Where(building => building.CompanyId == companyId)
-            .Select(building => building.City?.CurrencyCode)
-            .FirstOrDefault(currencyCode => !string.IsNullOrWhiteSpace(currencyCode))
-        ?? "EUR";
 
     // ── FX normalization helpers ──────────────────────────────────────────────────
 

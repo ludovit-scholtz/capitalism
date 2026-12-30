@@ -80,22 +80,8 @@ public sealed partial class Query
             .ToListAsync();
         var shareholdings = await db.Shareholdings.AsNoTracking().ToListAsync();
         var governmentCompanyIds = await GovernmentCompanyQueries.GetGovernmentCompanyIdsAsync(db);
-        var localSharePriceByCompany = BuildQuotedSharePriceLookup(companies, buildings, lots, inventories, shareholdings);
-        var companyCurrencyCodeById = companies.ToDictionary(
-            company => company.Id,
-            company => ResolvePrimaryCurrencyCode(company.Id, buildings));
-        var usdRate = await GetEurToUsdRateAsync(db);
-        var eurRatesByCode = await BuildEurRatesLookupAsync(db, companyCurrencyCodeById.Values);
-        var sharePriceByCompany = companies.ToDictionary(
-            company => company.Id,
-            company => decimal.Round(
-                ConvertToUsd(
-                    localSharePriceByCompany.GetValueOrDefault(company.Id),
-                    companyCurrencyCodeById.GetValueOrDefault(company.Id, "EUR"),
-                    eurRatesByCode,
-                    usdRate),
-                4,
-                MidpointRounding.AwayFromZero));
+        var sharePriceByCompany = BuildQuotedSharePriceLookup(
+            companies, buildings, lots, inventories, shareholdings, await CompanyValuation.LoadAsync(db));
         var companiesById = companies.ToDictionary(company => company.Id);
 
         var personalAccounts = await db.BankAccounts
@@ -104,6 +90,7 @@ public sealed partial class Query
             .ToListAsync();
         var personalCurrencies = personalAccounts.Select(account => account.CurrencyCode).Distinct().ToList();
         var personalEurRatesByCode = await BuildEurRatesLookupAsync(db, personalCurrencies);
+        var usdRate = await GetEurToUsdRateAsync(db);
 
         var portfolio = shareholdings
             .Where(holding =>

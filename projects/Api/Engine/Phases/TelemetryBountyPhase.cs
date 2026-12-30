@@ -405,7 +405,7 @@ public sealed class TelemetryBountyPhase(
                 Company = c,
                 TotalBalance = context.BankAccountsById.Values
                     .Where(a => a.CompanyId == c.Id)
-                    .Sum(a => a.Balance)
+                    .Sum(a => CompanyMoney.Convert(a.Balance, a.CurrencyCode, "EUR", context.EurFxRates))
             })
             .Where(x => x.TotalBalance > 0 && IsCompetitiveCompany(x.Company.Id))
             .OrderByDescending(x => x.TotalBalance)

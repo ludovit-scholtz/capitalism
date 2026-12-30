@@ -136,8 +136,9 @@ public sealed partial class Query
             .Where(lot => lot.OwnerCompanyId == companyId)
             .ToListAsync();
 
-        var propertyValue = ownedLots.Sum(WealthCalculator.GetLandValue);
-        var buildingValue = company.Buildings.Sum(b => WealthCalculator.GetBuildingValue(b));
+        var valuation = await CompanyValuation.LoadAsync(db);
+        var propertyValue = valuation.Land(ownedLots, primaryCurrencyCode);
+        var buildingValue = valuation.Buildings(company.Buildings, primaryCurrencyCode);
 
         var buildingIds = company.Buildings.Where(b => b.DestroyedAtUtc is null).Select(b => b.Id).ToList();
         var inventories = await db.Inventories
@@ -146,7 +147,7 @@ public sealed partial class Query
             .Include(i => i.ResourceType)
             .Include(i => i.ProductType)
             .ToListAsync();
-        var inventoryValue = inventories.Sum(i => i.Quantity * WealthCalculator.GetItemBasePrice(i));
+        var inventoryValue = valuation.Inventory(inventories, primaryCurrencyCode);
 
         // Active deposits placed by this company appear as assets on the balance sheet
         // Accounts of different currencies are converted before they are added up.
@@ -323,8 +324,16 @@ public sealed partial class Query
                 && e.RecordedAtTick <= endTick
                 && !LedgerCalculator.BuildingInvestmentCategories.Contains(e.Category)
                 && !LedgerCalculator.MoneyMovements.Contains(e.Category))
-            .Select(e => new { e.BuildingId, e.Amount, e.RecordedAtTick })
             .ToListAsync();
+
+        // A row can be in another currency than its city's, such as one paid from a foreign account.
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        var rowCurrencies = await CompanyMoney.RowCurrenciesAsync(db, entries);
+        foreach (var entry in entries)
+        {
+            var cityCurrency = cityByBuildingId.GetValueOrDefault(entry.BuildingId!.Value)?.CurrencyCode ?? rowCurrencies[entry.Id];
+            entry.Amount = CompanyMoney.Convert(entry.Amount, rowCurrencies[entry.Id], cityCurrency, rates);
+        }
 
         var summaries = new List<CompanyCityFinancialSummary>();
         foreach (var city in buildings

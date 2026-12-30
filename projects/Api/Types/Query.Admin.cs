@@ -36,6 +36,7 @@ public sealed partial class Query
             db,
             players.Select(player => player.Id),
             httpContextAccessor.HttpContext.RequestAborted);
+        var valuation = await CompanyValuation.LoadAsync(db);
         var effectiveAccountType = principal.GetEffectiveAccountType() ?? effectivePlayer.ActiveAccountType;
         var effectiveCompanyId = principal.GetEffectiveCompanyId() ?? effectivePlayer.ActiveCompanyId;
         var effectiveCompanyName = principal.GetEffectiveCompanyName()
@@ -48,8 +49,8 @@ public sealed partial class Query
             IsRootAdministrator = accessContext.IsRootAdministrator,
             CanAccessAdminDashboard = accessContext.CanAccessAdminDashboard,
             IsImpersonating = accessContext.IsImpersonating,
-            AdminActor = ToGameAdminPlayerSummary(adminActor, personalCashByPlayerId),
-            EffectivePlayer = ToGameAdminPlayerSummary(effectivePlayer, personalCashByPlayerId),
+            AdminActor = ToGameAdminPlayerSummary(adminActor, personalCashByPlayerId, valuation),
+            EffectivePlayer = ToGameAdminPlayerSummary(effectivePlayer, personalCashByPlayerId, valuation),
             EffectiveAccountType = effectiveAccountType,
             EffectiveCompanyId = effectiveCompanyId,
             EffectiveCompanyName = effectiveCompanyName,
@@ -102,7 +103,11 @@ public sealed partial class Query
         var inventories = await db.Inventories
             .AsNoTracking()
             .Where(inventory => buildingIds.Contains(inventory.BuildingId))
+            .Include(inventory => inventory.ResourceType)
+            .Include(inventory => inventory.ProductType)
             .ToListAsync(httpContextAccessor.HttpContext.RequestAborted);
+        var valuation = await CompanyValuation.LoadAsync(db);
+        var companyCashUsd = companies.Sum(company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd));
         var cityNamesById = await db.Cities
             .AsNoTracking()
             .ToDictionaryAsync(city => city.Id, city => city.Name, httpContextAccessor.HttpContext.RequestAborted);
@@ -126,7 +131,7 @@ public sealed partial class Query
             db,
             players.Select(player => player.Id),
             httpContextAccessor.HttpContext.RequestAborted);
-        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, ownedLots, inventories);
+        var baseEquityByCompany = SharePriceCalculator.ComputeBaseEquityByCompany(companies, buildings, ownedLots, inventories, valuation);
         var totalCompanyEquityByPlayerId = players.ToDictionary(
             player => player.Id,
             player => player.Companies.Sum(company => baseEquityByCompany.GetValueOrDefault(company.Id)));
@@ -147,8 +152,8 @@ public sealed partial class Query
         {
             ServerKey = masterServerOptions.Value.ServerKey,
             TotalPersonalCash = players.Sum(player => PersonalBankAccountService.GetGrossCash(player, personalCashByPlayerId)),
-            TotalCompanyCash = companies.Sum(CompanyBankingService.GetTotalBalance),
-            MoneySupply = players.Sum(player => PersonalBankAccountService.GetGrossCash(player, personalCashByPlayerId)) + companies.Sum(CompanyBankingService.GetTotalBalance),
+            TotalCompanyCash = companyCashUsd,
+            MoneySupply = players.Sum(player => PersonalBankAccountService.GetGrossCash(player, personalCashByPlayerId)) + companyCashUsd,
             ExternalMoneyInflowLast100Ticks = recentLedgerEntries
                 .Where(entry => entry.Amount > 0m)
                 .Where(entry => entry.Category is LedgerCategory.Revenue or LedgerCategory.MediaHouseIncome or LedgerCategory.RentIncome)
@@ -158,16 +163,16 @@ public sealed partial class Query
                 .Sum(entry => entry.Amount)),
             InflowSummaries = inflowSummaries,
             ShippingCostSummaries = shippingCostSummaries,
-            MultiAccountAlerts = BuildMultiAccountAlerts(players, companies, loans, shareholdings, personalCashByPlayerId),
+            MultiAccountAlerts = BuildMultiAccountAlerts(players, companies, loans, shareholdings, personalCashByPlayerId, valuation),
             Players = players
                 .Where(player => player.Email != GovernmentActorConstants.GovernmentEmail)
-                .Select(player => ToGameAdminPlayerSummary(player, personalCashByPlayerId, totalCompanyEquityByPlayerId, cityNamesByPlayerId)).ToList(),
+                .Select(player => ToGameAdminPlayerSummary(player, personalCashByPlayerId, valuation, totalCompanyEquityByPlayerId, cityNamesByPlayerId)).ToList(),
             InvisiblePlayers = players
                 .Where(player => player.Email != GovernmentActorConstants.GovernmentEmail && player.IsInvisibleInChat)
-                .Select(player => ToGameAdminPlayerSummary(player, personalCashByPlayerId, totalCompanyEquityByPlayerId, cityNamesByPlayerId)).ToList(),
+                .Select(player => ToGameAdminPlayerSummary(player, personalCashByPlayerId, valuation, totalCompanyEquityByPlayerId, cityNamesByPlayerId)).ToList(),
             GovernmentPlayer = players
                 .Where(player => player.Email == GovernmentActorConstants.GovernmentEmail)
-                .Select(player => ToGameAdminPlayerSummary(player, personalCashByPlayerId, totalCompanyEquityByPlayerId, cityNamesByPlayerId))
+                .Select(player => ToGameAdminPlayerSummary(player, personalCashByPlayerId, valuation, totalCompanyEquityByPlayerId, cityNamesByPlayerId))
                 .FirstOrDefault(),
             GlobalGameAdminGrants = globalAdminGrants,
             RecentAuditLogs = auditLogs.Select(log => new GameAdminAuditLogRecord
@@ -203,6 +208,7 @@ public sealed partial class Query
     private static GameAdminPlayerSummary ToGameAdminPlayerSummary(
         Player player,
         IReadOnlyDictionary<Guid, decimal> personalCashByPlayerId,
+        CompanyValuation valuation,
         IReadOnlyDictionary<Guid, decimal>? totalCompanyEquityByPlayerId = null,
         IReadOnlyDictionary<Guid, List<string>>? cityNamesByPlayerId = null)
     {
@@ -216,8 +222,9 @@ public sealed partial class Query
             CreatedAtUtc = player.CreatedAtUtc,
             LastLoginAtUtc = player.LastLoginAtUtc,
             PersonalCash = PersonalBankAccountService.GetGrossCash(player, personalCashByPlayerId),
-            TotalCompanyCash = player.Companies.Sum(CompanyBankingService.GetTotalBalance),
-            TotalCompanyEquity = totalCompanyEquityByPlayerId?.GetValueOrDefault(player.Id) ?? player.Companies.Sum(CompanyBankingService.GetTotalBalance),
+            TotalCompanyCash = player.Companies.Sum(company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd)),
+            TotalCompanyEquity = totalCompanyEquityByPlayerId?.GetValueOrDefault(player.Id)
+                ?? player.Companies.Sum(company => valuation.Cash(company.BankAccounts, CompanyMoney.Usd)),
             CompanyCount = player.Companies.Count,
             CityNames = cityNamesByPlayerId?.GetValueOrDefault(player.Id)?.ToList() ?? [],
             Companies = player.Companies
@@ -226,7 +233,7 @@ public sealed partial class Query
                 {
                     Id = company.Id,
                     Name = company.Name,
-                    Cash = CompanyBankingService.GetTotalBalance(company),
+                    Cash = valuation.Cash(company.BankAccounts, CompanyMoney.Usd),
                 })
                 .ToList(),
         };
@@ -281,7 +288,8 @@ public sealed partial class Query
         IReadOnlyCollection<Company> companies,
         IReadOnlyCollection<Loan> loans,
         IReadOnlyCollection<Shareholding> shareholdings,
-        IReadOnlyDictionary<Guid, decimal> personalCashByPlayerId)
+        IReadOnlyDictionary<Guid, decimal> personalCashByPlayerId,
+        CompanyValuation valuation)
     {
         var playersById = players.ToDictionary(player => player.Id);
         var companiesById = companies.ToDictionary(company => company.Id);
@@ -311,8 +319,8 @@ public sealed partial class Query
                 ConfidenceScore = confidenceScore,
                 SupportingEntityType = "LOAN",
                 SupportingEntityName = $"{lenderCompany.Name} → {borrowerCompany.Name}",
-                PrimaryPlayer = ToGameAdminPlayerSummary(lenderPlayer, personalCashByPlayerId),
-                RelatedPlayer = ToGameAdminPlayerSummary(borrowerPlayer, personalCashByPlayerId),
+                PrimaryPlayer = ToGameAdminPlayerSummary(lenderPlayer, personalCashByPlayerId, valuation),
+                RelatedPlayer = ToGameAdminPlayerSummary(borrowerPlayer, personalCashByPlayerId, valuation),
             });
         }
 
@@ -353,8 +361,8 @@ public sealed partial class Query
                 ConfidenceScore = Math.Clamp(0.55m + ownershipRatio, 0m, 0.99m),
                 SupportingEntityType = "SHAREHOLDING",
                 SupportingEntityName = $"{targetCompany.Name} ({decimal.Round(ownershipRatio * 100m, 1, MidpointRounding.AwayFromZero)}% stake)",
-                PrimaryPlayer = ToGameAdminPlayerSummary(ownerPlayer, personalCashByPlayerId),
-                RelatedPlayer = ToGameAdminPlayerSummary(targetPlayer, personalCashByPlayerId),
+                PrimaryPlayer = ToGameAdminPlayerSummary(ownerPlayer, personalCashByPlayerId, valuation),
+                RelatedPlayer = ToGameAdminPlayerSummary(targetPlayer, personalCashByPlayerId, valuation),
             });
         }
 

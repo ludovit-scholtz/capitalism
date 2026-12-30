@@ -233,8 +233,8 @@ public static class CityUnlockService
 
         var buildingValueUsd = company.Buildings.Sum(building =>
         {
-            var currencyCode = building.City?.CurrencyCode ?? primaryCurrencyCode;
-            return FxRateHelper.ConvertToUsd(WealthCalculator.GetBuildingValue(building), currencyCode, eurRates);
+            return FxRateHelper.ConvertToUsd(
+                WealthCalculator.GetBuildingValue(building), CompanyValuation.CatalogueCurrency, eurRates);
         });
 
         var lotValueUsd = ownedLots.Sum(lot =>
@@ -246,7 +246,7 @@ public static class CityUnlockService
         var inventoryValueLocal = inventories
             .Where(inventory => buildingIds.Contains(inventory.BuildingId))
             .Sum(inventory => inventory.Quantity * WealthCalculator.GetItemBasePrice(inventory));
-        var inventoryValueUsd = FxRateHelper.ConvertToUsd(inventoryValueLocal, primaryCurrencyCode, eurRates);
+        var inventoryValueUsd = FxRateHelper.ConvertToUsd(inventoryValueLocal, CompanyValuation.CatalogueCurrency, eurRates);
 
         // Borrowed cash sits in the bank balance, so the outstanding principal must come off or borrowing would buy city access (#654).
         var loanLiabilityUsd = activeLoans.Sum(loan => FxRateHelper.ConvertToUsd(
