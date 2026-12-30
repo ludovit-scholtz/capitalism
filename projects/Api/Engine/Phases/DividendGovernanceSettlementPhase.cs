@@ -170,7 +170,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
 
             if (holding.OwnerPlayerId is Guid playerId && playersById.TryGetValue(playerId, out var player))
             {
-                await PersonalBankAccountService.CreditTrackedGrossCashAsync(context.Db, player, payout);
+                await PersonalBankAccountService.CreditTrackedGrossCashAsync(context.Db, player, payout, movement: WalletMovement.Dividend(proposal.Company.Name));
                 context.Db.DividendPayments.Add(new DividendPayment
                 {
                     Id = Guid.NewGuid(),

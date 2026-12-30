@@ -50,6 +50,7 @@ public sealed partial class AppDbInitializer
         {
             var wallet = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, deposit.PlayerId!.Value, deposit.CurrencyCode);
             wallet.Balance += deposit.Balance;
+            db.NoteWalletMovement(wallet.Id, WalletMovement.RetiredDeposit, deposit.Balance);
             wallet.AlertMinBalanceThreshold ??= deposit.AlertMinBalanceThreshold;
             wallet.ConcurrencyToken = Guid.NewGuid();
 

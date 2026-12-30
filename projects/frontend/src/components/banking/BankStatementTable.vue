@@ -104,6 +104,7 @@ const SIGNED_BY_AMOUNT = [
   'BANK_ACCOUNT_TRANSFER_IN',
   'BANK_ACCOUNT_TRANSFER_OUT',
   'MERGER_BALANCE',
+  'FOUNDER_CONTRIBUTION',
 ]
 
 function categoryIcon(cat: string, amount: number): string {
@@ -113,7 +114,7 @@ function categoryIcon(cat: string, amount: number): string {
   if (isInterestCategory(cat)) {
     return '💰'
   }
-  if (['REVENUE', 'MEDIA_HOUSE_INCOME', 'RENT_INCOME', 'DEPOSIT_INTEREST_RECEIVED', 'LOAN_INTEREST_INCOME', 'STOCK_SALE', 'GOODS_SALE', 'FOUNDER_CONTRIBUTION', 'IPO_RAISE'].includes(cat)) {
+  if (['REVENUE', 'MEDIA_HOUSE_INCOME', 'RENT_INCOME', 'DEPOSIT_INTEREST_RECEIVED', 'LOAN_INTEREST_INCOME', 'STOCK_SALE', 'GOODS_SALE', 'IPO_RAISE'].includes(cat)) {
     return '+'
   }
 

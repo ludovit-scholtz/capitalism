@@ -70,6 +70,7 @@ public sealed partial class Mutation
             }
 
             settlementAccount.Balance -= reserveRequired;
+            db.NoteWalletMovement(settlementAccount.Id, WalletMovement.OrderReserve(StockSymbolCodec.FromCompanyId(companyId), -reserveRequired), -reserveRequired);
         }
         else
         {

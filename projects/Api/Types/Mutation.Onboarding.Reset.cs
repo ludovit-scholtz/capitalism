@@ -219,7 +219,7 @@ public sealed partial class Mutation
             city.CurrencyCode,
             httpContextAccessor.HttpContext!.RequestAborted);
         fundingAccount.Balance += founderContributionLocal + ipoRaiseLocal;
-        await PersonalBankAccountService.DebitTrackedBalanceAsync(db, player.Id, "USD", StarterFounderContribution, httpContextAccessor.HttpContext!.RequestAborted);
+        await PersonalBankAccountService.DebitTrackedBalanceAsync(db, player.Id, "USD", StarterFounderContribution, httpContextAccessor.HttpContext!.RequestAborted, WalletMovement.FounderContribution);
 
         // Record the two opening capital events in the company ledger so the bank statement
         // shows a clear audit trail: government starter deposit and IPO public investment.

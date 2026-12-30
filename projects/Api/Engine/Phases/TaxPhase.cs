@@ -86,7 +86,7 @@ public sealed class TaxPhase : ITickPhase
 
             if (taxPaid > 0m)
             {
-                await PersonalBankAccountService.DebitTrackedGrossCashAsync(context.Db, player, taxPaid);
+                await PersonalBankAccountService.DebitTrackedGrossCashAsync(context.Db, player, taxPaid, movement: WalletMovement.Tax);
             }
 
             player.PersonalTaxReserve = 0m;

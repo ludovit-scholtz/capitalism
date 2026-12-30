@@ -161,6 +161,8 @@ public static partial class StockLimitOrderMatchingService
             }
 
             sellerAccount.Balance += tradeCost;
+            db.NoteWalletMovement(buyerAccount.Id, WalletMovement.SharePurchase($"{tradeQuantity} {buy.StockSymbol}"), -tradeCost);
+            db.NoteWalletMovement(sellerAccount.Id, WalletMovement.ShareSale($"{tradeQuantity} {sell.StockSymbol}"), tradeCost);
             // A transfer or trade that read either balance before this fill must not save over it.
             if (rebate > 0m)
             {
@@ -336,6 +338,7 @@ public static partial class StockLimitOrderMatchingService
     {
         if (!order.OwnerCompanyId.HasValue || amount == 0m)
         {
+            db.NoteWalletMovement(order.SettlementBankAccountId, WalletMovement.OrderReserve(order.StockSymbol, amount), amount);
             return;
         }
 

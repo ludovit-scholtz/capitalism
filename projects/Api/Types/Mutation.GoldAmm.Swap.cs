@@ -191,11 +191,12 @@ public sealed partial class Mutation
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage($"No {currencyCode} balance found.").SetCode("INSUFFICIENT_FUNDS").Build());
 
         bal.Balance -= amount;
+        db.NoteWalletMovement(bal.Id, WalletMovement.SwapOut(currencyCode, "XAU"), -amount);
     }
 
     private static async Task CreditFiat(AppDbContext db, Guid playerId, string currencyCode, decimal amount)
     {
-        await PersonalBankAccountService.CreditTrackedBalanceAsync(db, playerId, currencyCode, amount);
+        await PersonalBankAccountService.CreditTrackedBalanceAsync(db, playerId, currencyCode, amount, movement: WalletMovement.SwapIn("XAU", currencyCode));
     }
 
     private static async Task DeductGold(AppDbContext db, Guid playerId, decimal amount)

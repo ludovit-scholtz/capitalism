@@ -1,0 +1,85 @@
+using Api.Data.Entities;
+using Api.Utilities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Api.Data;
+
+public sealed partial class AppDbContext
+{
+    private readonly List<(Guid AccountId, WalletMovement Movement, decimal Amount)> _walletNotes = [];
+
+    public DbSet<WalletEntry> WalletEntries => Set<WalletEntry>();
+
+    /// <summary>Names part of an account's next balance change. Ignored for accounts that are not personal.</summary>
+    public void NoteWalletMovement(Guid accountId, WalletMovement movement, decimal amount)
+    {
+        if (amount != 0m)
+        {
+            _walletNotes.Add((accountId, movement, amount));
+        }
+    }
+
+    /// <summary>
+    /// Adds a row for every personal balance about to be saved: one per described movement and one for whatever of the
+    /// change was not described, so the rows of an account always add up to what happened to its balance.
+    /// </summary>
+    private async Task<List<WalletEntry>> AddWalletEntriesAsync(CancellationToken cancellationToken)
+    {
+        var notes = _walletNotes.ToLookup(note => note.AccountId);
+        var changes = ChangeTracker.Entries<BankAccount>()
+            .Where(entry => entry.Entity is { PlayerId: not null, CompanyId: null }
+                && entry.State is EntityState.Added or EntityState.Modified or EntityState.Unchanged)
+            .Select(entry => (
+                Account: entry.Entity,
+                Opening: entry.State == EntityState.Added,
+                Delta: entry.State == EntityState.Added
+                    ? entry.Entity.Balance
+                    : entry.Entity.Balance - entry.Property(account => account.Balance).OriginalValue))
+            .Where(change => change.Opening || change.Delta != 0m || notes.Contains(change.Account.Id))
+            .ToList();
+        var rows = new List<WalletEntry>();
+        if (changes.Count == 0)
+        {
+            return rows;
+        }
+
+        var tick = ChangeTracker.Entries<GameState>().FirstOrDefault()?.Entity.CurrentTick
+            ?? await GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        foreach (var (account, opening, delta) in changes)
+        {
+            var parts = notes[account.Id].Select(note => (note.Movement, note.Amount)).ToList();
+            var rest = delta - parts.Sum(part => part.Amount);
+            if (rest != 0m || (opening && parts.Count == 0))
+            {
+                var movement = opening ? WalletMovement.StarterFunding : WalletMovement.Other;
+                parts.Insert(0, (movement, rest));
+            }
+
+            rows.AddRange(parts.Select((part, index) => new WalletEntry
+            {
+                Id = Guid.NewGuid(),
+                BankAccountId = account.Id,
+                Category = part.Movement.Category,
+                Description = part.Movement.Description,
+                Amount = part.Amount,
+                IsOpening = opening && index == 0,
+                RecordedAtTick = tick,
+                // Keeps the rows of one save in the order they were described.
+                RecordedAtUtc = now.AddMicroseconds(rows.Count + index),
+            }));
+        }
+
+        WalletEntries.AddRange(rows);
+        return rows;
+    }
+
+    /// <summary>A save that failed leaves no rows behind: whoever tries again is recorded then.</summary>
+    private void DiscardWalletEntries(List<WalletEntry> rows)
+    {
+        foreach (var row in rows)
+        {
+            Entry(row).State = EntityState.Detached;
+        }
+    }
+}

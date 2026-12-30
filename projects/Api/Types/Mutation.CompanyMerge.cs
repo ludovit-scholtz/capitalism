@@ -419,7 +419,7 @@ public sealed partial class Mutation
         fundingAccount.Balance += founderContributionLocal + ipoRaiseLocal;
 
         // Debit founder contribution from player's personal USD settlement account.
-        await PersonalBankAccountService.DebitTrackedBalanceAsync(db, userId, "USD", StarterFounderContribution, ct);
+        await PersonalBankAccountService.DebitTrackedBalanceAsync(db, userId, "USD", StarterFounderContribution, ct, WalletMovement.FounderContribution);
 
         // Record the two opening capital events for full auditability.
         db.LedgerEntries.Add(new LedgerEntry

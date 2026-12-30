@@ -163,6 +163,16 @@ public sealed partial class AppDbContext
             e.HasIndex(x => new { x.StockSymbol, x.ExecutedAtTick });
         });
 
+        modelBuilder.Entity<WalletEntry>(e =>
+        {
+            e.HasKey(entry => entry.Id);
+            e.Property(entry => entry.Category).HasMaxLength(50);
+            e.Property(entry => entry.Description).HasMaxLength(300);
+            e.Property(entry => entry.Amount).HasPrecision(18, 4);
+            e.HasIndex(entry => new { entry.BankAccountId, entry.RecordedAtTick });
+            e.HasOne(entry => entry.BankAccount).WithMany().HasForeignKey(entry => entry.BankAccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<LedgerEntry>(e =>
         {
             e.HasKey(l => l.Id);

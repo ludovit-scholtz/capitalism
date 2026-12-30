@@ -4487,6 +4487,45 @@ namespace Api.Data.Migrations
                     b.ToTable("VictoryNewsletters");
                 });
 
+            modelBuilder.Entity("Api.Data.Entities.WalletEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("IsOpening")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("RecordedAtTick")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BankAccountId", "RecordedAtTick");
+
+                    b.ToTable("WalletEntries");
+                });
+
             modelBuilder.Entity("Api.Data.Entities.BankAccount", b =>
                 {
                     b.HasOne("Api.Data.Entities.Building", "BankBuilding")
@@ -5773,6 +5812,17 @@ namespace Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("Api.Data.Entities.WalletEntry", b =>
+                {
+                    b.HasOne("Api.Data.Entities.BankAccount", "BankAccount")
+                        .WithMany()
+                        .HasForeignKey("BankAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BankAccount");
                 });
 
             modelBuilder.Entity("Api.Data.Entities.Building", b =>

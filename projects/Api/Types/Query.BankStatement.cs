@@ -261,12 +261,34 @@ public sealed partial class Query
             });
         }
 
-        // These movements are all in the USD wallet. None touched a deposit or a wallet in another currency.
+        // The rows above rebuild the history of a USD wallet from before every movement was recorded. None of it touched a
+        // deposit or a wallet in another currency, and an account opened since then has no such history.
+        var recorded = await db.WalletEntries
+            .AsNoTracking()
+            .Where(entry => entry.BankAccountId == personalAccount.Id)
+            .ToListAsync();
         if (personalAccount.BankBuildingId is not null
-            || !string.Equals(personalAccount.CurrencyCode, PersonalBankAccountService.SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(personalAccount.CurrencyCode, PersonalBankAccountService.SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase)
+            || recorded.Any(entry => entry.IsOpening))
         {
             movementEntries.Clear();
         }
+        else if (recorded.Count > 0)
+        {
+            var recordedSince = recorded.Min(entry => entry.RecordedAtTick);
+            movementEntries.RemoveAll(entry => entry.RecordedAtTick >= recordedSince && entry.RecordedAtTick > 0);
+        }
+
+        movementEntries.AddRange(recorded.Where(entry => entry.Amount != 0m).Select(entry => new BankStatementRow
+        {
+            Id = entry.Id,
+            RecordedAtTick = entry.RecordedAtTick,
+            RecordedAtUtc = entry.RecordedAtUtc,
+            Description = entry.Description,
+            Category = entry.Category,
+            Amount = entry.Amount,
+            RunningBalance = 0m,
+        }));
 
         // As for a company, rows after toTick stay until the running balance has been counted back past them.
         var filteredEntries = movementEntries
