@@ -412,3 +412,5 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Accepted limit: a gate wait past the 60 s execution timeout cancels the request, calls from the master included. A tick that long is a fault in itself.
 
 - NPC financiers buy a bank lot only when the paying account covers the lot and the base capital, and open the bank in the same tick; a financier with no building takes one sales shop on a lot no bank could use and then saves up, so bank lots stay free for players (#810).
+
+- Building money stays in the city's currency: `DepositorAccountPhase` opens the missing account at the start of the tick. A new account is empty, so a building whose company only holds other currencies is suspended for funds until the player converts money; it is never charged one to one from another currency (#816).

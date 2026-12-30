@@ -256,7 +256,7 @@ public sealed partial class TickContext
     {
         // A sold building can still point at the seller's account, which must neither pay nor be paid for it.
         if (building.BankAccountId.HasValue && BankAccountsById.TryGetValue(building.BankAccountId.Value, out var bankAccount)
-            && bankAccount.CompanyId == building.CompanyId && !bankAccount.IsCustomerDeposit)
+            && bankAccount.CompanyId == building.CompanyId && !bankAccount.IsCustomerDeposit && bankAccount.ClosedAtUtc == null)
         {
             return bankAccount;
         }

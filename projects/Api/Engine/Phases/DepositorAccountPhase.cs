@@ -3,10 +3,10 @@ using Api.Utilities;
 namespace Api.Engine.Phases;
 
 /// <summary>
-/// Gives a company that keeps all its money of a currency in deposits an ordinary account in it, before anything is paid or
-/// charged, when something could be paid into it: income never goes into a deposit, and would otherwise have nowhere to go.
-/// A company with a building in that currency needs one, and so does a company with no ordinary account at all. Otherwise
-/// an account the player closed stays closed until something is paid in that currency, deposit interest included.
+/// Opens the ordinary accounts a tick needs before anything is paid or charged. A company with a building gets one in the
+/// city's currency, so rent and building costs are never booked one to one into another currency or paid nowhere. A company
+/// that keeps all its money in deposits gets one too: income never goes into a deposit. Otherwise an account the player
+/// closed stays closed until something is paid in that currency, deposit interest included.
 /// </summary>
 public sealed class DepositorAccountPhase : ITickPhase
 {
@@ -29,8 +29,10 @@ public sealed class DepositorAccountPhase : ITickPhase
         var missing = open
             .Where(account => account.IsCustomerDeposit && account.CompanyId.HasValue)
             .Select(account => (CompanyId: account.CompanyId!.Value, account.CurrencyCode))
+            .Where(key => !banking.Contains(key.CompanyId))
+            .Concat(operating)
+            .Where(key => !ordinary.Contains(key))
             .Distinct()
-            .Where(key => !ordinary.Contains(key) && (operating.Contains(key) || !banking.Contains(key.CompanyId)))
             .ToList();
 
         foreach (var (companyId, currencyCode) in missing)

@@ -253,6 +253,49 @@ public sealed partial class EconomyInvariantTests
             e => e.CompanyId == earnsInterest && e.Category == LedgerCategory.DepositInterestReceived && e.Amount > 0m));
     }
 
+    /// <summary>Rent and maintenance stay in the city's currency, also without deposits or an account left in it.</summary>
+    [Fact]
+    public async Task APropertyWithoutAnAccountInItsCurrency_GetsOne_AndTheOtherCurrencyIsUntouched()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 978);
+        Guid companyId, foreignId, closedId, buildingId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cityId = (await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId)).CityId;
+            companyId = (await db.Companies.SingleAsync(c => c.Id == world.Players[0].CompanyId)).Id;
+            db.BankAccounts.RemoveRange(db.BankAccounts.Where(a => a.CompanyId == companyId && a.CurrencyCode == world.CityCurrency && a.BankBuildingId == null));
+            var foreign = NewAccount(companyId, world.ForeignCurrency, 5_000m);
+            var closed = NewAccount(companyId, world.CityCurrency, 0m);
+            closed.ClosedAtUtc = DateTime.UtcNow;
+            db.BankAccounts.AddRange(foreign, closed);
+            var building = new Building
+            {
+                Id = Guid.NewGuid(), CompanyId = companyId, CityId = cityId, Type = BuildingType.Apartment, Name = "Flats",
+                TotalAreaSqm = 1_000m, PricePerSqm = 10m, OccupancyPercent = 70, BankAccountId = closed.Id,
+            };
+            db.Buildings.Add(building);
+            (foreignId, closedId, buildingId) = (foreign.Id, closed.Id, building.Id);
+            await db.SaveChangesAsync();
+        }
+
+        await TickAsync(factory);
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var rows = await after.LedgerEntries.AsNoTracking().Where(e => e.BuildingId == buildingId
+            && (e.Category == LedgerCategory.RentIncome || e.Category == LedgerCategory.PropertyMaintenance)).ToListAsync();
+        Assert.NotEmpty(rows);
+        var paying = await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == rows[0].BankAccountId);
+        Assert.Equal(world.CityCurrency, paying.CurrencyCode);
+        Assert.Null(paying.ClosedAtUtc);
+        Assert.All(rows, row => Assert.Equal(paying.Id, row.BankAccountId));
+        Assert.Equal(5_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == foreignId)).Balance);
+        Assert.Equal(0m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == closedId)).Balance);
+    }
+
     /// <summary>An instalment opens the lender's closed account rather than reaching no account.</summary>
     [Fact]
     public async Task ALoanInstalment_OpensTheLendersClosedAccount()
