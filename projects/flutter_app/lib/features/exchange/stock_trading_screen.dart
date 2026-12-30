@@ -445,7 +445,7 @@ class _StockTradingScreenState extends State<StockTradingScreen> {
     final cash = companyId == null
         ? personAccount?.availableCash
         : double.tryParse(_settlementAccounts.where((a) => a['id'] == _selectedAccountId).firstOrNull?['balance'] ?? '');
-    final languageCode = context.read<LocaleState>().languageCode;
+    final languageCode = context.watch<LocaleState>().languageCode;
     String usd(double amount) => AppNumberFormat.money(amount, currencyCode: 'USD', languageCode: languageCode);
 
     return Card(

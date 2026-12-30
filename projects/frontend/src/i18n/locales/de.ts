@@ -2824,6 +2824,8 @@ export default {
     estimatedProceeds: 'Gesch. Erlöse {total}',
     yourPositionTitle: 'Ihre Position',
     yourPositionDesc: 'Persönliche Bestandsübersicht für dieses Unternehmen inklusive Einstandspreis und unrealisiertem P&L.',
+    companyPositionTitle: 'Position Ihres Unternehmens',
+    companyPositionDesc: 'Anteile an diesem Unternehmen, die das Unternehmen hält, als das Sie handeln, mit dem Guthaben des gewählten Verrechnungskontos.',
     averageBuyPrice: 'Durchschnittlicher Kaufpreis',
     unrealizedPnl: 'Unrealisiertes P&L',
     prevPage: 'Vorherige Seite',

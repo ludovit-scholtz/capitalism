@@ -3318,7 +3318,7 @@ test.describe('Personal Ledger view', () => {
     await expect(page.getByRole('heading', { name: 'Trade Desk Corp' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Limit-order book' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Order book depth' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Your position' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Your company's position" })).toBeVisible()
   })
 
   test('stocks table trade desk link opens company route', async ({ page }) => {
@@ -3410,6 +3410,6 @@ test.describe('Personal Ledger view', () => {
 
     await expect(page.getByRole('heading', { name: 'Order book depth' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Execute trade' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Your position' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Your company's position" })).toBeVisible()
   })
 })
