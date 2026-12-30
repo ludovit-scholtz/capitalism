@@ -8,7 +8,7 @@ namespace Api.Utilities;
 /// Money in a customer deposit is lent to the bank. Charges never take it directly: it is withdrawn first, the bank
 /// paying the cash and lowering its deposit total.
 /// </summary>
-public static class CustomerDeposits
+public static partial class CustomerDeposits
 {
     /// <summary>
     /// Withdraws up to <paramref name="shortfall"/> of the company's deposits so that a charge it cannot avoid can be paid,
@@ -108,7 +108,8 @@ public static class CustomerDeposits
         long tick,
         string customerName,
         CancellationToken cancellationToken,
-        bool useBankCash = true)
+        bool useBankCash = true,
+        bool midTick = false)
     {
         if (amount <= 0m)
         {
@@ -122,6 +123,13 @@ public static class CustomerDeposits
         var bankAccounts = (await db.BankAccounts
                 .Where(account => account.CompanyId == bank.CompanyId && account.ClosedAtUtc == null)
                 .ToListAsync(cancellationToken))
+            // An account the running tick has opened, such as for a liquidation surplus, is not in the database yet.
+            .Concat(midTick
+                ? db.ChangeTracker.Entries<BankAccount>()
+                    .Where(entry => entry.State == EntityState.Added && entry.Entity.CompanyId == bank.CompanyId)
+                    .Select(entry => entry.Entity)
+                    .ToList()
+                : [])
             .Where(account => !account.IsCustomerDeposit && (!account.IsBaseCapitalDeposit || (account.BankBuildingId == bank.Id && !ownDeposit)))
             .ToList();
         if (useBankCash)

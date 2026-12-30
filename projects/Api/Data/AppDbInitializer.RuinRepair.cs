@@ -65,5 +65,14 @@ public sealed partial class AppDbInitializer
         }
 
         await db.SaveChangesAsync();
+
+        // Saved bank by bank, so the next one sees the accounts just opened.
+        foreach (var bank in await db.Buildings
+            .Where(building => building.DestroyedAtUtc != null && building.Type == BuildingType.Bank)
+            .ToListAsync())
+        {
+            await CustomerDeposits.ReturnAllAsync(db, bank, currentTick);
+            await db.SaveChangesAsync();
+        }
     }
 }

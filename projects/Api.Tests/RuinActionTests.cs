@@ -152,6 +152,79 @@ public sealed class RuinActionTests
         Assert.Equal(ownerMoney, account.Balance);
     }
 
+    [Theory]
+    [InlineData("foreclosure")]
+    [InlineData("startup")]
+    [InlineData("laterTick")]
+    [InlineData("surplus")]
+    public async Task AForeclosedBank_PaysItsCustomersBack(string when)
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var (db, owner, building, account, customer) = await SeedAsync(scope);
+        building.Type = BuildingType.Bank;
+        building.TotalDeposits = 40_000m;
+        var deposit = new BankAccount
+        {
+            Id = Guid.NewGuid(), AccountNumber = "9000000000000002", CurrencyCode = account.CurrencyCode, CompanyId = customer.Id,
+            BankBuildingId = building.Id, DepositedAtTick = 1, Balance = 40_000m,
+        };
+        db.BankAccounts.Add(deposit);
+
+        // The liquidation surplus, in an account the tick opens, pays the depositors.
+        var surplus = when == "surplus";
+        if (surplus)
+        {
+            db.BankAccounts.Remove(account);
+        }
+
+        if (when == "foreclosure" || surplus)
+        {
+            building.IsForSale = true;
+            db.Loans.Add(new Loan
+            {
+                Id = Guid.NewGuid(), LoanOfferId = Guid.NewGuid(), BorrowerCompanyId = owner.Id, BankBuildingId = Guid.NewGuid(),
+                LenderCompanyId = customer.Id, OriginalPrincipal = 500_000m, RemainingPrincipal = surplus ? 1_000m : 500_000m, DurationTicks = 1440L,
+                DueTick = 1440L, NextPaymentTick = 10_000L, PaymentAmount = 10_000m, TotalPayments = 10, MissedPayments = 3,
+                Status = LoanStatus.Defaulted, DefaultedAtTick = DefaultedAtTick, CollateralBuildingId = building.Id,
+                CollateralAppraisedValue = surplus ? 200_000m : 0m,
+            });
+            (await db.GameStates.FindAsync(1))!.CurrentTick = DefaultedAtTick + BuildingDestructionPhase.ForeclosureWindowTicks;
+            await db.SaveChangesAsync();
+            await CreateProcessor(scope).ProcessTickAsync();
+        }
+        else if (when == "laterTick")
+        {
+            // The bank was destroyed, but its payout failed then.
+            building.DestroyedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await CreateProcessor(scope).ProcessTickAsync();
+        }
+        else
+        {
+            building.DestroyedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await AppDbInitializer.RetireRuinSalesAsync(db);
+            await AppDbInitializer.RetireRuinSalesAsync(db);
+        }
+
+        await using var verify = factory.Services.CreateAsyncScope();
+        var after = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var closed = await after.BankAccounts.SingleAsync(a => a.Id == deposit.Id);
+        Assert.Equal(0m, closed.Balance);
+        Assert.NotNull(closed.ClosedAtUtc);
+        var repaidLoan = surplus ? 1_000m : 0m;
+        Assert.Equal(40_000m + repaidLoan, await after.BankAccounts.Where(a => a.CompanyId == customer.Id && a.Id != deposit.Id).SumAsync(a => a.Balance));
+        // Without a surplus the owner had no cash, so the central bank lent the whole payout.
+        var bank = await after.Buildings.SingleAsync(b => b.Id == building.Id);
+        Assert.InRange(bank.CentralBankDebt, surplus ? 0m : 40_000m, surplus ? 0m : 40_100m);
+        Assert.Equal(0m, bank.TotalDeposits);
+        Assert.Equal(40_000m, await after.LedgerEntries
+            .Where(e => e.CompanyId == customer.Id && e.Category == LedgerCategory.DepositWithdrawn).SumAsync(e => e.Amount));
+        Assert.True(await after.PlayerNotifications.AnyAsync(n => n.PlayerId == customer.PlayerId && n.Title == "Deposit returned"));
+    }
+
     [Fact]
     public async Task StartupRepair_ReturnsOfferMoneyOfAnEarlierRuinOnce()
     {

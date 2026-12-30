@@ -316,7 +316,7 @@ public sealed partial class Mutation
     {
         // Count banks with outstanding central-bank debt (synchronous — called from sync context only)
         var borrowingBanks = db.Buildings
-            .Where(b => b.Type == BuildingType.Bank && b.CentralBankDebt > 0m)
+            .Where(b => b.Type == BuildingType.Bank && b.CentralBankDebt > 0m && b.DestroyedAtUtc == null)
             .Count();
 
         // Linear interpolation: 0 banks → 2%, 5+ banks → 5%
