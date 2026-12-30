@@ -77,6 +77,9 @@ public sealed partial class Mutation
         var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync();
         var currentTick = gameState?.CurrentTick ?? 0L;
 
+        // Older than every row the merger books, so that a statement shows the balance arriving before anything is paid from it.
+        var balancesReceivedAtUtc = DateTime.UtcNow;
+
         // Orders of the absorbed company, and orders for its shares, end here: their reserved cash goes back first.
         await StockLimitOrderMatchingService.CancelOrdersInvolvingAsync(db, targetCompany.Id, currentTick);
 
@@ -155,7 +158,7 @@ public sealed partial class Mutation
                     Description = $"Merger: bank-account balance received from {targetCompany.Name}",
                     Amount = received,
                     RecordedAtTick = currentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
+                    RecordedAtUtc = balancesReceivedAtUtc,
                 });
             }
 

@@ -216,6 +216,15 @@ public sealed class CompanyMergeTaxTests
                     .Where(e => e.CompanyId == destinationCompanyId && e.BankAccountId == account.Id)
                     .SumAsync(e => e.Amount);
                 Assert.Equal(account.Balance, rowsTotal);
+
+                // In statement order the account never shows below zero.
+                var running = 0m;
+                foreach (var row in await db.LedgerEntries.Where(e => e.BankAccountId == account.Id)
+                    .OrderBy(e => e.RecordedAtTick).ThenBy(e => e.RecordedAtUtc).ToListAsync())
+                {
+                    running += row.Amount;
+                    Assert.True(running >= 0m, $"running balance {running}");
+                }
             }
 
             if (targetCrownBalance > 0m)

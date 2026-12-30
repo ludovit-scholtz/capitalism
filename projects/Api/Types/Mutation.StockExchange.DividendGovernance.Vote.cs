@@ -16,6 +16,8 @@ public sealed partial class Mutation
         [Service] AppDbContext db,
         [Service] IHttpContextAccessor httpContextAccessor)
     {
+        // Not between the steps of a merger, which removes the absorbed company's proposals.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var currentTick = await GetCurrentTickAsync(db);
         var proposal = await db.DividendProposals
             .FirstOrDefaultAsync(candidate =>
