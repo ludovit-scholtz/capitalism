@@ -17,6 +17,12 @@ public static partial class CustomerDeposits
     private const decimal OwnBankConversionBatchUsd = 100m;
 
     /// <summary>
+    /// What an account spent on running costs in this many last ticks is not converted away: its own charges will need it,
+    /// some of them later in the same tick.
+    /// </summary>
+    private const int OwnCurrencyReserveTicks = 24;
+
+    /// <summary>
     /// Withdraws up to <paramref name="shortfall"/> of the company's deposits so that a charge it cannot avoid can be paid,
     /// cheapest deposits first. The money lands in <paramref name="into"/>, or in the company's ordinary account of the
     /// deposit's currency, which is opened if missing. Returns the accounts paid into.
@@ -125,9 +131,26 @@ public static partial class CustomerDeposits
 
         var rates = await CompanyMoney.LoadRatesAsync(db);
         var batch = CompanyMoney.FromUsd(OwnBankConversionBatchUsd, deposit.CurrencyCode, rates);
+        // An overdraft of the receiving currency takes the converted money first, so it is converted on top.
+        var overdraft = accounts
+            .Where(account => !account.IsCustomerDeposit && !account.IsBaseCapitalDeposit
+                && account.CurrencyCode == deposit.CurrencyCode)
+            .Sum(account => Math.Max(0m, -account.Balance));
+
+        var sourceIds = sources.Select(account => account.Id).ToList();
+        var since = tick - OwnCurrencyReserveTicks;
+        var spent = await db.LedgerEntries
+            .AsNoTracking()
+            .Where(entry => entry.CompanyId == companyId && entry.RecordedAtTick > since && entry.Amount < 0m
+                && entry.BankAccountId != null && sourceIds.Contains(entry.BankAccountId.Value)
+                && !LedgerCalculator.NotOperatingProfit.Contains(entry.Category))
+            .Select(entry => new { AccountId = entry.BankAccountId!.Value, entry.Amount })
+            .ToListAsync(cancellationToken);
+        var keep = spent.GroupBy(entry => entry.AccountId).ToDictionary(group => group.Key, group => -group.Sum(entry => entry.Amount));
+
         return await BankCurrencyCover.ConvertAsync(
-            db, companyId, sources, deposit.CurrencyCode, Math.Min(deposit.Balance, Math.Max(amount, batch)), rates, tick,
-            cancellationToken);
+            db, companyId, sources, deposit.CurrencyCode, Math.Min(deposit.Balance, Math.Max(amount, batch)) + overdraft, rates,
+            tick, cancellationToken, keep);
     }
 
     private static LedgerEntry Row(Guid companyId, Guid bankId, Guid accountId, string category, decimal amount, string description, long tick)

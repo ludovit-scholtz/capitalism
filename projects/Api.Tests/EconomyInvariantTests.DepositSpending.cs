@@ -170,8 +170,8 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(foreignBefore, foreign.Balance);
         Assert.Equal(debtBefore + 500m, bank.CentralBankDebt);
 
-        // An account left overdrawn by a charge takes the converted money first: nothing is paid out that is not there.
-        ordinary.Balance = -500_000m;
+        // An account left overdrawn by a charge takes the converted money first, so that much more is converted.
+        ordinary.Balance = -500m;
         var depositBefore = deposit.Balance;
         var debt = bank.CentralBankDebt;
         foreignBefore = foreign.Balance;
@@ -182,11 +182,27 @@ public sealed partial class EconomyInvariantTests
         var arrived = -(await db.LedgerEntries.AsNoTracking()
             .Where(e => e.BankAccountId == foreign.Id && e.RecordedAtTick == 3).SumAsync(e => e.Amount));
         Assert.True(arrived > 0m && foreign.Balance < foreignBefore);
-        Assert.Equal(depositBefore - 80m, deposit.Balance);
-        Assert.Equal(debt + 80m, bank.CentralBankDebt);
+        Assert.True(deposit.Balance <= depositBefore - 80m, "the whole batch beyond the overdraft is paid out");
+        Assert.Equal(debt, bank.CentralBankDebt);
+        Assert.True(ordinary.Balance >= 80m);
         var tickRows = await db.LedgerEntries.AsNoTracking()
             .Where(e => e.BankAccountId == ordinary.Id && e.RecordedAtTick == 3).SumAsync(e => e.Amount);
-        Assert.Equal(ordinary.Balance - -500_000m, tickRows);
+        Assert.Equal(ordinary.Balance - -500m, tickRows);
+
+        // What the other account spent on running costs lately stays there for its next charges.
+        db.LedgerEntries.Add(new LedgerEntry
+        {
+            Id = Guid.NewGuid(), CompanyId = bank.CompanyId, BankAccountId = foreign.Id, Category = LedgerCategory.LaborCost,
+            Amount = -foreign.Balance, RecordedAtTick = 3, Description = "wages", RecordedAtUtc = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        foreignBefore = foreign.Balance;
+        debt = bank.CentralBankDebt;
+        await Api.Utilities.CustomerDeposits.CoverShortfallAsync(
+            db, bank.CompanyId, 80m, 4, into: ordinary, convertOwnCurrencies: true);
+        await db.SaveChangesAsync();
+
+        Assert.Equal((foreignBefore, debt + 80m), (foreign.Balance, bank.CentralBankDebt));
     }
 
     /// <summary>The largest balance is the deposit, but purchases are charged to the ordinary account.</summary>
