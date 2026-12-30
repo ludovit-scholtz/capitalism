@@ -117,7 +117,7 @@ const CONSTRUCTION_COSTS: Record<string, number> = {
 const referralDiscount = useReferralPurchaseDiscount()
 const selectedLotTotalCost = computed<number>(() => {
   if (!selectedLot.value || !props.selectedType) return 0
-  return (selectedLot.value.price + (CONSTRUCTION_COSTS[props.selectedType] ?? 10_000)) * (1 - referralDiscount.value)
+  return (selectedLot.value.price + (CONSTRUCTION_COSTS[props.selectedType] ?? 10_000)) * (1 - (referralDiscount.value ?? 0))
 })
 
 const availableLocalBalance = computed<number>(() => {

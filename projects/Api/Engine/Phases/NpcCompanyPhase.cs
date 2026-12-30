@@ -162,10 +162,14 @@ public sealed class NpcCompanyPhase : ITickPhase
             .ToListAsync();
 
         var account = await CompanyBankingService.EnsurePreferredAccountAsync(context.Db, npc.CompanyId, availableLots.FirstOrDefault()?.City.CurrencyCode ?? "EUR");
-        BuildingLot? CheapestAffordable(string type, decimal reserved) => availableLots.FirstOrDefault(lot =>
-            lot.SuitableTypes
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Contains(type, StringComparer.OrdinalIgnoreCase)
+        static bool Suits(BuildingLot lot, string type) => lot.SuitableTypes
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains(type, StringComparer.OrdinalIgnoreCase);
+        // The query cannot see a lot another NPC took earlier in this tick, the tracked entity can.
+        BuildingLot? CheapestAffordable(string type, decimal reserved, string? excluding = null) => availableLots.FirstOrDefault(lot =>
+            lot.OwnerCompanyId is null
+            && Suits(lot, type)
+            && (excluding is null || !Suits(lot, excluding))
             && (type != BuildingType.Mine || lot.ResourceTypeId.HasValue)
             && lot.Price + reserved <= account.Balance);
 
@@ -175,8 +179,12 @@ public sealed class NpcCompanyPhase : ITickPhase
         var matchingLot = CheapestAffordable(preferredType, baseCapital);
         if (matchingLot is null && preferredType == BuildingType.Bank)
         {
+            // One shop to earn with, on a lot no bank could use; after that the financier saves up.
             preferredType = BuildingType.SalesShop;
-            matchingLot = CheapestAffordable(preferredType, 0m);
+            if (currentBuildingCount == 0)
+            {
+                matchingLot = CheapestAffordable(preferredType, 0m, excluding: BuildingType.Bank);
+            }
         }
 
         if (matchingLot is null)
@@ -231,7 +239,7 @@ public sealed class NpcCompanyPhase : ITickPhase
 
         if (preferredType == BuildingType.Bank)
         {
-            await Mutation.OpenBankWithBaseCapitalAsync(context.Db, newBuilding, matchingLot.City.CurrencyCode, context.GameState.CurrentTick, CancellationToken.None);
+            await Mutation.OpenBankWithBaseCapitalAsync(context.Db, newBuilding, matchingLot.City.CurrencyCode, context.GameState.CurrentTick, CancellationToken.None, discardOnFailure: false);
         }
 
         context.Db.NpcDecisionLogs.Add(new NpcDecisionLog

@@ -112,7 +112,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
     return null;
   }
 
-  double _discountRate = 0;
+  double _discountRate = 0.1; // The largest one until known, so nobody entitled to it is held back.
 
   /// The balances of the company's accounts in the city's currency that can pay.
   List<double> get _payingBalances => payingBalances(_companyBankAccounts, widget.companyId, _selectedCity?.currencyCode ?? '');
@@ -153,7 +153,7 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
       final discount = await _service.fetchReferralDiscountRate();
       if (mounted) setState(() => _discountRate = discount);
     } catch (_) {
-      // Without it the full price is assumed, which only asks for more money.
+      // It stays unknown: the server checks the exact price.
     }
   }
 

@@ -19,6 +19,8 @@ const props = defineProps<{
   buildingType: string
   companyId: string | null
   currencyCode: string
+  /** Changes when the balances may have: a new tick or a refused purchase. */
+  refreshKey: string
 }>()
 
 const emit = defineEmits<{ 'update:affordable': [affordable: boolean] }>()
@@ -40,23 +42,27 @@ async function loadAccounts() {
 }
 
 onMounted(loadAccounts)
-watch(() => props.companyId, loadAccounts)
+watch(() => [props.companyId, props.refreshKey], loadAccounts)
 
 const constructionCost = computed(() =>
   props.buildingType ? constructionCostForType(props.buildingType) : 0,
 )
 const cost = computed(() =>
-  lotPurchaseCost(props.lotPrice, constructionCost.value, discount.value),
+  lotPurchaseCost(props.lotPrice, constructionCost.value, discount.value ?? 0),
 )
 const available = computed(() =>
   accounts.value && props.companyId
     ? largestAccountBalance(accounts.value, props.companyId, props.currencyCode)
     : null,
 )
-const remaining = computed(() => (available.value === null ? null : available.value - cost.value.total))
+const remaining = computed(() =>
+  available.value === null ? null : Math.round((available.value - cost.value.total) * 100) / 100,
+)
 const baseCapital = computed(() => bankBaseCapital(props.currencyCode))
 
 const shortfall = computed<'funds' | 'bankCapital' | null>(() => {
+  // Without the player's discount a shortfall cannot be judged, so the server decides.
+  if (discount.value === null) return null
   if (!accounts.value || !props.companyId || remaining.value === null) return null
   if (remaining.value < 0) return 'funds'
   if (props.buildingType !== 'BANK') return null

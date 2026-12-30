@@ -228,6 +228,7 @@
             :building-type="selectedBuildingType"
             :company-id="activeCompany?.id ?? null"
             :currency-code="city?.currencyCode ?? 'EUR'"
+            :refresh-key="`${gameStateStore.gameState?.currentTick ?? 0}:${purchaseError ?? ''}`"
             @update:affordable="affordable = $event"
           />
           <div v-if="purchaseError" class="error-message" role="alert">{{ purchaseError }}</div>
@@ -368,7 +369,6 @@ const isOwnedByActiveCompany = computed(() => !!props.lot.ownerCompanyId && prop
 const isOwnedByDifferentControlledCompany = computed(() => lotStatus.value === 'yours' && !!props.lot.ownerCompanyId && props.lot.ownerCompanyId !== props.activeCompany?.id)
 
 const canPurchase = computed(() => props.isCompanyAccountActive && isPurchasable(props.isAuthenticated, props.companies.length, props.lot.ownerCompanyId))
-
 const affordable = ref(true)
 
 const canSubmitPurchase = computed(() => {

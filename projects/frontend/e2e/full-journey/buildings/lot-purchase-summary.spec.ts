@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { makePlayer, restoreMockSession, setupMockApi } from '../../helpers/mock-api'
 
 /** A company with a lot of money on the books but only `balance` in the account that pays. */
-async function openSalesShopPurchase(page: Page, balance: number) {
+async function openSalesShopPurchase(page: Page, balance: number, discountRate = 0) {
   const player = makePlayer({
     onboardingCompletedAtUtc: '2026-01-01T00:00:00Z',
     companies: [
@@ -32,6 +32,15 @@ async function openSalesShopPurchase(page: Page, balance: number) {
     ownerType: 'COMPANY',
     ownerDisplayName: 'Test Empire',
   })
+  await page.route('**/graphql', (route) =>
+    route.request().postData()?.includes('myReferralProgram')
+      ? route.fulfill({
+          json: {
+            data: { myReferralProgram: { discountRate, hasPurchaseDiscount: discountRate > 0 } },
+          },
+        })
+      : route.fallback(),
+  )
   await restoreMockSession(page, `token-${player.id}`)
 
   await page.goto('/city/city-ba/buildings')
@@ -56,4 +65,11 @@ test('warns and blocks a purchase the paying account cannot cover', async ({ pag
 
   await expect(page.getByRole('alert')).toContainText('Not enough money in your EUR account')
   await expect(page.getByRole('button', { name: /Confirm Purchase/i })).toBeDisabled()
+})
+
+test('takes the referral discount off before judging the balance', async ({ page }) => {
+  await openSalesShopPurchase(page, 600_000, 0.1)
+
+  await expect(page.getByTestId('referral-discount')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Confirm Purchase/i })).toBeEnabled()
 })

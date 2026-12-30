@@ -31,7 +31,16 @@ public sealed class NpcFinancierTests
         Assert.True(bankLot.Building.BaseCapitalDeposited);
     }
 
-    private static async Task<(BuildingLot Bank, BuildingLot Shop)> ExpandFinancierAsync(decimal balance)
+    [Fact]
+    public async Task Financier_WithoutBaseCapital_NeverTakesAMixedBankLot_AndSavesAfterOneShop()
+    {
+        var (bankLot, shopLot) = await ExpandFinancierAsync(balance: 600_000m, bankTypes: "BANK,SALES_SHOP", ticks: 3);
+
+        Assert.Null(bankLot.OwnerCompanyId);
+        Assert.NotNull(shopLot.OwnerCompanyId);
+    }
+
+    private static async Task<(BuildingLot Bank, BuildingLot Shop)> ExpandFinancierAsync(decimal balance, string bankTypes = BuildingType.Bank, int ticks = 1)
     {
         await using var factory = new ApiWebApplicationFactory();
         await using var scope = factory.Services.CreateAsyncScope();
@@ -55,7 +64,7 @@ public sealed class NpcFinancierTests
             Id = Guid.NewGuid(), CityId = city.Id, Name = name, Description = name, District = "Centre",
             Latitude = city.Latitude, Longitude = city.Longitude, PopulationIndex = 1m, BasePrice = 50_000m, Price = 50_000m, SuitableTypes = type,
         };
-        var bankLot = Lot("Bank lot", BuildingType.Bank);
+        var bankLot = Lot("Bank lot", bankTypes);
         var shopLot = Lot("Shop lot", BuildingType.SalesShop);
         db.AddRange(city, player, company, bankLot, shopLot);
         var account = await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(db, company.Id, "EUR");
@@ -67,7 +76,11 @@ public sealed class NpcFinancierTests
         });
         await db.SaveChangesAsync();
 
-        _ = await scope.ServiceProvider.GetRequiredService<TickProcessor>().ProcessTickAsync();
+        var processor = scope.ServiceProvider.GetRequiredService<TickProcessor>();
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            _ = await processor.ProcessTickAsync();
+        }
 
         var lots = await db.BuildingLots.AsNoTracking().Include(lot => lot.Building).Where(lot => lot.CityId == city.Id).ToListAsync();
         return (lots.Single(lot => lot.Id == bankLot.Id), lots.Single(lot => lot.Id == shopLot.Id));

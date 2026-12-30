@@ -1,9 +1,9 @@
 import { onMounted, ref } from 'vue'
 import { gqlRequest } from '@/lib/graphql'
 
-/** The share the server takes off lot purchases for a referred player, or 0. */
+/** The share the server takes off lot purchases for a referred player, 0 for others, null until known. */
 export function useReferralPurchaseDiscount() {
-  const discountRate = ref(0)
+  const discountRate = ref<number | null>(null)
 
   onMounted(async () => {
     try {
@@ -13,7 +13,7 @@ export function useReferralPurchaseDiscount() {
       const program = data.myReferralProgram
       discountRate.value = program?.hasPurchaseDiscount ? program.discountRate : 0
     } catch {
-      // Without it the full price is assumed, which only errs on the side of asking for more money.
+      // It stays unknown: the server decides.
     }
   })
 
