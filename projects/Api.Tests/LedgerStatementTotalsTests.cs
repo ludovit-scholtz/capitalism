@@ -176,7 +176,7 @@ public sealed class LedgerStatementTotalsTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var city = await db.Cities.FirstAsync(c => c.Name == "Bratislava");
-            var tick = (await db.GameStates.FirstAsync()).CurrentTick;
+            var tick = (await db.GameStates.SingleAsync()).CurrentTick;
             db.Companies.Add(new Company { Id = companyId, PlayerId = playerId, Name = "Statements" });
             db.Buildings.Add(new Building
             {

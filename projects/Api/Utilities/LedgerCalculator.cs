@@ -71,7 +71,7 @@ public static class LedgerCalculator
     public static readonly string[] MarketingCategories =
         [LedgerCategory.Marketing, LedgerCategory.MediaHouseExpense, LedgerCategory.MediaHouseContent];
 
-    /// <summary>A contract penalty is income to the buyer who got it and a cost to the seller who paid it.</summary>
+    /// <summary>Contract penalties and cancellation fees are on both "other" lines: the sign says who got the money.</summary>
     public static readonly string[] OtherIncomeCategories =
     [
         LedgerCategory.SupplyContractRevenue, LedgerCategory.EnergyRevenue, LedgerCategory.GridSurplusIncome,

@@ -47,7 +47,7 @@ class LedgerDrillPanel extends StatelessWidget {
             else
               for (var i = 0; i < entries.length; i++) ...[
                 // A product name alone would not tell a penalty from a sale.
-                _EntryRow(entry: entries[i], languageCode: languageCode, describe: category.startsWith('OTHER')),
+                _EntryRow(entry: entries[i], languageCode: languageCode, describe: category.startsWith('OTHER') || entries[i].category.startsWith('SUPPLY')),
                 if (i < entries.length - 1) const Divider(height: 12),
               ],
           ],
