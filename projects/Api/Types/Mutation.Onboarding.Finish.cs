@@ -185,6 +185,7 @@ public sealed partial class Mutation
         var required = StarterFounderContribution + player.PersonalTaxReserve;
         if (settlementAccount.Balance < required)
         {
+            db.NoteWalletMovement(settlementAccount, WalletMovement.StarterTopUp, required - settlementAccount.Balance);
             settlementAccount.Balance = required;
         }
 

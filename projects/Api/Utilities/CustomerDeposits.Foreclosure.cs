@@ -71,6 +71,8 @@ public static partial class CustomerDeposits
             paidInto.Add(target);
 
             target.Balance += amount;
+            db.NoteWalletMovement(deposit, WalletMovement.ClosedBankDeposit(bank.Name), -amount);
+            db.NoteWalletMovement(target, WalletMovement.ClosedBankDeposit(bank.Name), amount);
             target.ConcurrencyToken = Guid.NewGuid();
             if (deposit.CompanyId is Guid paid)
             {

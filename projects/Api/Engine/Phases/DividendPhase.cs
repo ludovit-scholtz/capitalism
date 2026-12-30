@@ -94,7 +94,7 @@ public sealed class DividendPhase : ITickPhase
 
                 if (holding.OwnerPlayerId is Guid ownerPlayerId && playersById.TryGetValue(ownerPlayerId, out var player))
                 {
-                    await PersonalBankAccountService.CreditTrackedGrossCashAsync(context.Db, player, payout);
+                    await PersonalBankAccountService.CreditTrackedGrossCashAsync(context.Db, player, payout, movement: WalletMovement.Dividend(company.Name));
                 }
                 else if (holding.OwnerCompanyId is Guid ownerCompanyId && companiesById.TryGetValue(ownerCompanyId, out var ownerCompany))
                 {

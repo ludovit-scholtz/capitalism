@@ -153,7 +153,7 @@ public static partial class StockLimitOrderMatchingService
 
             buy.ReservedCashRemaining -= limitReservedForFill;
             // The fill spends the reserve: it comes back on the statement, and the purchase row below takes the price.
-            RecordReserve(db, buy, limitReservedForFill, currentTick);
+            RecordReserve(db, buy, limitReservedForFill, currentTick, buyerAccount);
             var rebate = decimal.Round(limitReservedForFill - tradeCost, 4, MidpointRounding.AwayFromZero);
             if (rebate > 0m)
             {
@@ -161,6 +161,8 @@ public static partial class StockLimitOrderMatchingService
             }
 
             sellerAccount.Balance += tradeCost;
+            db.NoteWalletMovement(buyerAccount, WalletMovement.SharePurchase($"{tradeQuantity} {buy.StockSymbol}"), -tradeCost);
+            db.NoteWalletMovement(sellerAccount, WalletMovement.ShareSale($"{tradeQuantity} {sell.StockSymbol}"), tradeCost);
             // A transfer or trade that read either balance before this fill must not save over it.
             if (rebate > 0m)
             {
@@ -207,7 +209,7 @@ public static partial class StockLimitOrderMatchingService
             {
                 buyerAccount.Balance += buy.ReservedCashRemaining;
                 buyerAccount.ConcurrencyToken = Guid.NewGuid();
-                RecordReserve(db, buy, buy.ReservedCashRemaining, currentTick);
+                RecordReserve(db, buy, buy.ReservedCashRemaining, currentTick, buyerAccount);
                 buy.ReservedCashRemaining = 0m;
             }
 
@@ -330,12 +332,17 @@ public static partial class StockLimitOrderMatchingService
 
     /// <summary>
     /// The statement row for cash a company's buy order sets aside (negative) or gets back (positive), so the account's
-    /// rows add up to its balance while the order rests. A person has no ledger.
+    /// rows add up to its balance while the order rests. A person's row is noted on the wallet given as <paramref name="account"/>.
     /// </summary>
-    public static void RecordReserve(AppDbContext db, LimitOrder order, decimal amount, long tick)
+    public static void RecordReserve(AppDbContext db, LimitOrder order, decimal amount, long tick, BankAccount? account = null)
     {
         if (!order.OwnerCompanyId.HasValue || amount == 0m)
         {
+            if (account is not null)
+            {
+                db.NoteWalletMovement(account, WalletMovement.OrderReserve(order.StockSymbol, amount), amount);
+            }
+
             return;
         }
 
@@ -358,7 +365,7 @@ public static partial class StockLimitOrderMatchingService
     {
         if (order.ReservedCashRemaining > 0m)
         {
-            RecordReserve(db, order, order.ReservedCashRemaining, currentTick);
+            RecordReserve(db, order, order.ReservedCashRemaining, currentTick, settlementAccount);
             settlementAccount.Balance += order.ReservedCashRemaining;
             settlementAccount.ConcurrencyToken = Guid.NewGuid();
             order.ReservedCashRemaining = 0m;
@@ -383,7 +390,7 @@ public static partial class StockLimitOrderMatchingService
     {
         if (order.ReservedCashRemaining > 0m)
         {
-            RecordReserve(db, order, order.ReservedCashRemaining, currentTick);
+            RecordReserve(db, order, order.ReservedCashRemaining, currentTick, settlementAccount);
             settlementAccount.Balance += order.ReservedCashRemaining;
             settlementAccount.ConcurrencyToken = Guid.NewGuid();
         }

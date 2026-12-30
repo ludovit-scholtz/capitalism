@@ -10,16 +10,25 @@ public sealed partial class AppDbContext
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         var autoDetectChanges = BeginSingleChangeDetection();
+        List<WalletEntry> walletRows = [];
         try
         {
             RotateBalanceTokens();
+            walletRows = AddWalletEntriesAsync(CancellationToken.None).GetAwaiter().GetResult();
             StampNewBuildingUnitsAsync(CancellationToken.None).GetAwaiter().GetResult();
             if (EnsureLedgerEntryBankAccountIdsAsync(CancellationToken.None).GetAwaiter().GetResult())
             {
                 ChangeTracker.DetectChanges();
             }
 
-            return base.SaveChanges(acceptAllChangesOnSuccess);
+            var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+            _walletNotes.Clear();
+            return saved;
+        }
+        catch
+        {
+            DiscardWalletEntries(walletRows);
+            throw;
         }
         finally
         {
@@ -33,16 +42,25 @@ public sealed partial class AppDbContext
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         var autoDetectChanges = BeginSingleChangeDetection();
+        List<WalletEntry> walletRows = [];
         try
         {
             RotateBalanceTokens();
+            walletRows = await AddWalletEntriesAsync(cancellationToken);
             await StampNewBuildingUnitsAsync(cancellationToken);
             if (await EnsureLedgerEntryBankAccountIdsAsync(cancellationToken))
             {
                 ChangeTracker.DetectChanges();
             }
 
-            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            _walletNotes.Clear();
+            return saved;
+        }
+        catch
+        {
+            DiscardWalletEntries(walletRows);
+            throw;
         }
         finally
         {

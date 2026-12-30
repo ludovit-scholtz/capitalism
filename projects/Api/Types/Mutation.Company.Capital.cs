@@ -11,6 +11,8 @@ public sealed partial class Mutation
     /// <summary>The least, in USD, a company is founded again with.</summary>
     private const decimal MinimumRestartCapital = 50_000m;
 
+    internal const string FirstCompanyGrantDescription = "Initial founder company funding";
+
     /// <summary>
     /// The EUR a company founded by createCompany starts with. A player's first ever company gets the starter grant. One
     /// who was funded before and has no company left puts in what their wallet can spend, up to the founder contribution.
@@ -21,7 +23,7 @@ public sealed partial class Mutation
     {
         if (player.OnboardingCompletedAtUtc is null && player.OnboardingCompanyId is null && player.OnboardingCurrentStep is null)
         {
-            return (FirstCompanyGrantEur, "Initial founder company funding");
+            return (FirstCompanyGrantEur, FirstCompanyGrantDescription);
         }
 
         var rate = await Query.ComputeForexRateAsync(db, "USD", "EUR");
@@ -43,6 +45,7 @@ public sealed partial class Mutation
         }
 
         wallet.Balance -= own;
+        db.NoteWalletMovement(wallet, WalletMovement.FounderContribution, -own);
         wallet.ConcurrencyToken = Guid.NewGuid();
         var eur = Math.Round((own + relief) * rate, 2);
         var topUp = relief > 0m ? $" and {relief:N0} USD restart top-up" : string.Empty;

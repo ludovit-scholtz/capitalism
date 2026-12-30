@@ -65,7 +65,7 @@ public sealed partial class Mutation
         db.GoldAmmPositions.Add(position);
 
         // Deduct fiat
-        await DeductFiat(db, playerId, currencyCode, input.FiatAmount);
+        await DeductFiat(db, playerId, currencyCode, input.FiatAmount, WalletMovement.PoolDeposit);
         // Deduct gold
         await DeductGold(db, playerId, input.GoldAmount);
 
@@ -163,7 +163,7 @@ public sealed partial class Mutation
             position.UpdatedAtUtc = DateTime.UtcNow;
         }
 
-        await DeductFiat(db, playerId, pool.CurrencyCode, input.FiatAmount);
+        await DeductFiat(db, playerId, pool.CurrencyCode, input.FiatAmount, WalletMovement.PoolDeposit);
         await DeductGold(db, playerId, goldRequired);
 
         await db.SaveChangesAsync();
@@ -250,7 +250,7 @@ public sealed partial class Mutation
         }
 
         // Credit fiat back to player
-        await CreditFiat(db, playerId, pool.CurrencyCode, fiatReturn);
+        await CreditFiat(db, playerId, pool.CurrencyCode, fiatReturn, WalletMovement.PoolWithdrawal);
         // Credit gold back
         await CreditGold(db, playerId, goldReturn);
 

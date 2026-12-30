@@ -47,7 +47,6 @@ public sealed partial class Query
             {
                 return await BuildPersonalBankStatementAsync(
                     db,
-                    userId,
                     personalAccount,
                     pageSize,
                     pageOffset,
@@ -193,80 +192,26 @@ public sealed partial class Query
 
     private static async Task<BankStatementResult> BuildPersonalBankStatementAsync(
         AppDbContext db,
-        Guid playerId,
         BankAccount personalAccount,
         int pageSize,
         int pageOffset,
         long? fromTick,
         long? toTick)
     {
-        var founderEntries = await db.LedgerEntries
+        var recorded = await db.WalletEntries
             .AsNoTracking()
-            .Where(entry => entry.Category == LedgerCategory.FounderContribution && entry.Company.PlayerId == playerId)
-            .OrderBy(entry => entry.RecordedAtTick)
-            .ThenBy(entry => entry.RecordedAtUtc)
+            .Where(entry => entry.BankAccountId == personalAccount.Id && entry.Amount != 0m)
             .ToListAsync();
-        var dividendPayments = await db.DividendPayments
-            .AsNoTracking()
-            .Where(payment => payment.RecipientPlayerId == playerId)
-            .OrderBy(payment => payment.RecordedAtTick)
-            .ThenBy(payment => payment.RecordedAtUtc)
-            .ToListAsync();
-
-        var movementEntries = new List<BankStatementRow>();
-
-        if (string.Equals(personalAccount.CurrencyCode, "USD", StringComparison.OrdinalIgnoreCase))
+        var movementEntries = recorded.Select(entry => new BankStatementRow
         {
-            movementEntries.Add(new BankStatementRow
-            {
-                Id = Guid.NewGuid(),
-                RecordedAtTick = 0,
-                RecordedAtUtc = personalAccount.CreatedAtUtc,
-                Description = "Government starter funding deposit",
-                Category = LedgerCategory.BankAccountTransferIn,
-                Amount = 200_000m,
-                RunningBalance = 0m,
-            });
-        }
-
-        foreach (var founderEntry in founderEntries)
-        {
-            movementEntries.Add(new BankStatementRow
-            {
-                Id = Guid.NewGuid(),
-                RecordedAtTick = founderEntry.RecordedAtTick,
-                RecordedAtUtc = founderEntry.RecordedAtUtc,
-                Description = string.IsNullOrWhiteSpace(founderEntry.Description)
-                    ? "Founder contribution to starter company (USD converted to city currency)"
-                    : founderEntry.Description,
-                Category = LedgerCategory.FounderContribution,
-                Amount = -200_000m,
-                RunningBalance = 0m,
-            });
-        }
-
-        foreach (var payment in dividendPayments)
-        {
-            movementEntries.Add(new BankStatementRow
-            {
-                Id = Guid.NewGuid(),
-                RecordedAtTick = payment.RecordedAtTick,
-                RecordedAtUtc = payment.RecordedAtUtc,
-                Description = string.IsNullOrWhiteSpace(payment.Description)
-                    ? "Dividend payout"
-                    : payment.Description,
-                Category = LedgerCategory.Dividend,
-                Amount = payment.TotalAmount,
-                RunningBalance = 0m,
-            });
-        }
-
-        // These movements are all in the USD wallet. None touched a deposit or a wallet in another currency.
-        if (personalAccount.BankBuildingId is not null
-            || !string.Equals(personalAccount.CurrencyCode, PersonalBankAccountService.SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase))
-        {
-            movementEntries.Clear();
-        }
+            Id = entry.Id,
+            RecordedAtTick = entry.RecordedAtTick,
+            RecordedAtUtc = entry.RecordedAtUtc,
+            Description = entry.Description,
+            Category = entry.Category,
+            Amount = entry.Amount,
+            RunningBalance = 0m,
+        }).ToList();
 
         // As for a company, rows after toTick stay until the running balance has been counted back past them.
         var filteredEntries = movementEntries

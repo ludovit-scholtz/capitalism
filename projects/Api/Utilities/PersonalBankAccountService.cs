@@ -136,10 +136,12 @@ public static class PersonalBankAccountService
         Guid playerId,
         string currencyCode,
         decimal amount,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        WalletMovement? movement = null)
     {
         var account = await EnsureTrackedAccountAsync(db, playerId, currencyCode, cancellationToken);
         account.Balance -= amount;
+        db.NoteWalletMovement(account, movement ?? WalletMovement.Other, -amount);
         return account.Balance;
     }
 
@@ -148,10 +150,12 @@ public static class PersonalBankAccountService
         Guid playerId,
         string currencyCode,
         decimal amount,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        WalletMovement? movement = null)
     {
         var account = await EnsureTrackedAccountAsync(db, playerId, currencyCode, cancellationToken);
         account.Balance += amount;
+        db.NoteWalletMovement(account, movement ?? WalletMovement.Other, amount);
         return account.Balance;
     }
 
@@ -216,10 +220,12 @@ public static class PersonalBankAccountService
         AppDbContext db,
         Player player,
         decimal amount,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        WalletMovement? movement = null)
     {
         var settlementAccount = await EnsureTrackedSettlementAccountAsync(db, player, cancellationToken);
         settlementAccount.Balance -= amount;
+        db.NoteWalletMovement(settlementAccount, movement ?? WalletMovement.Other, -amount);
         return settlementAccount.Balance;
     }
 
@@ -227,10 +233,12 @@ public static class PersonalBankAccountService
         AppDbContext db,
         Player player,
         decimal amount,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        WalletMovement? movement = null)
     {
         var settlementAccount = await EnsureTrackedSettlementAccountAsync(db, player, cancellationToken);
         settlementAccount.Balance += amount;
+        db.NoteWalletMovement(settlementAccount, movement ?? WalletMovement.Other, amount);
         return settlementAccount.Balance;
     }
 

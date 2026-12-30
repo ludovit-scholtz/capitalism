@@ -232,6 +232,8 @@ public sealed partial class Mutation
         // Move the money.
         fromAccount.Balance -= input.Amount;
         toAccount.Balance += input.Amount;
+        db.NoteWalletMovement(fromAccount, WalletMovement.TransferOut(input.Description, toName), -input.Amount);
+        db.NoteWalletMovement(toAccount, WalletMovement.TransferIn(input.Description, fromName), input.Amount);
         if (IsCustomerDeposit(toAccount))
         {
             await ReceiveCustomerCashAsync(db, toAccount, input.Amount, currentTick, toName, cancellationToken);
