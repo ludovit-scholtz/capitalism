@@ -49,8 +49,8 @@ public sealed partial class AppDbInitializer
                 db.LedgerEntries.Add(new LedgerEntry
                 {
                     Id = Guid.NewGuid(), CompanyId = bank.CompanyId, BuildingId = bank.Id, BankAccountId = account.Id,
-                    // A positive purchase row, so the statements no longer count a lot the company does not own.
-                    Category = LedgerCategory.PropertyPurchase, Description = "Refund for a bank lot that was never opened",
+                    // Booked like the refund of a demolished building.
+                    Category = LedgerCategory.BuildingSale, Description = "Refund for a bank lot that was never opened",
                     Amount = paid, RecordedAtTick = currentTick, RecordedAtUtc = DateTime.UtcNow,
                 });
             }
