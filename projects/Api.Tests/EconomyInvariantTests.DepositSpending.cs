@@ -176,6 +176,15 @@ public sealed partial class EconomyInvariantTests
         await CoverAsync(5_000m, 4);
         Assert.Equal((idleBefore, debt + 10_000.05m), (idle.Balance, bank.CentralBankDebt));
 
+        // What the idle money does not cover is borrowed, and a loan in its currency keeps it there.
+        ordinary.Balance = 0m;
+        idle.Balance = idleBefore = 100m;
+        await db.SaveChangesAsync();
+        debt = bank.CentralBankDebt;
+        await CoverAsync(500_000m, 5);
+        Assert.Equal(0m, idle.Balance);
+        Assert.True(bank.CentralBankDebt > debt && bank.CentralBankDebt < debt + 500_000m);
+
         // Money in the currency of one of its own cities is left for that city's charges.
         ordinary.Balance = 0m;
         idle.CurrencyCode = world.ForeignCurrency;
@@ -185,9 +194,12 @@ public sealed partial class EconomyInvariantTests
             CityId = (await db.Cities.FirstAsync(c => c.CurrencyCode == world.ForeignCurrency && c.Name != bank.City.Name)).Id,
             BuiltAtUtc = DateTime.UtcNow,
         });
+        idle.Balance = idleBefore = 1_000_000m;
         await db.SaveChangesAsync();
-        await CoverAsync(5_000m, 5);
-        Assert.Equal((idleBefore, debt + 15_000.05m), (idle.Balance, bank.CentralBankDebt));
+        debt = bank.CentralBankDebt;
+        ordinary.Balance = 0m;
+        await CoverAsync(5_000m, 6);
+        Assert.Equal((idleBefore, debt + 5_000m), (idle.Balance, bank.CentralBankDebt));
     }
 
     /// <summary>The largest balance is the deposit, but purchases are charged to the ordinary account.</summary>

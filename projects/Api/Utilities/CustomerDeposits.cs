@@ -68,7 +68,7 @@ public static partial class CustomerDeposits
             // it would add nothing. What it holds in other currencies would, and the central bank lends only the rest.
             var ownBank = bank.CompanyId == companyId;
             var converted = ownBank && convertOwnCurrencies
-                ? await ConvertOwnCurrenciesAsync(db, companyId, accounts, deposit, amount, tick, cancellationToken)
+                ? await ConvertOwnCurrenciesAsync(db, companyId, accounts, deposit, amount, shortfall, tick, cancellationToken)
                 : default;
             if (converted.Account is not null && !paidInto.Contains(converted.Account))
             {
@@ -106,9 +106,14 @@ public static partial class CustomerDeposits
     /// </summary>
     private static async Task<(BankAccount? Account, decimal Received)> ConvertOwnCurrenciesAsync(
         AppDbContext db, Guid companyId, IReadOnlyCollection<BankAccount> accounts, BankAccount deposit, decimal amount,
-        long tick, CancellationToken cancellationToken)
+        decimal shortfall, long tick, CancellationToken cancellationToken)
     {
-        var ordinary = accounts.Where(account => !account.IsCustomerDeposit && !account.IsBaseCapitalDeposit).ToList();
+        // With the accounts the running tick has opened, which are not in the database yet.
+        var ordinary = accounts
+            .Concat(db.BankAccounts.Local.Where(account => account.CompanyId == companyId && account.ClosedAtUtc == null))
+            .Distinct()
+            .Where(account => !account.IsCustomerDeposit && !account.IsBaseCapitalDeposit)
+            .ToList();
         // An overdraft would swallow what is converted, at a fee and without paying the charge: such a shortfall is borrowed.
         if (ordinary.Any(account => account.CurrencyCode == deposit.CurrencyCode && account.Balance < 0m)
             || !ordinary.Any(account => account.Balance > 0m && account.CurrencyCode != deposit.CurrencyCode))
@@ -116,16 +121,25 @@ public static partial class CustomerDeposits
             return default;
         }
 
-        var buildingCurrencies = await db.Buildings
+        var buildings = await db.Buildings
             .Where(building => building.CompanyId == companyId && building.DestroyedAtUtc == null)
-            .Select(building => building.City.CurrencyCode)
+            .Select(building => new { building.City.CurrencyCode, building.BankAccountId })
             .ToListAsync(cancellationToken);
+        // A building in a currency the company has no account in pays from whichever account it can: all may be needed.
+        if (buildings.Any(building => !ordinary.Any(account => account.CurrencyCode == building.CurrencyCode)))
+        {
+            return default;
+        }
         var loanCurrencies = await db.Loans
             .Where(loan => loan.BorrowerCompanyId == companyId
                 && (loan.Status == LoanStatus.Active || loan.Status == LoanStatus.Overdue))
             .Select(loan => loan.BankBuilding.City.CurrencyCode)
             .ToListAsync(cancellationToken);
-        var inUse = buildingCurrencies.Concat(loanCurrencies).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var assigned = buildings.Select(building => building.BankAccountId).ToHashSet();
+        var inUse = buildings.Select(building => building.CurrencyCode)
+            .Concat(loanCurrencies)
+            .Concat(ordinary.Where(account => assigned.Contains(account.Id)).Select(account => account.CurrencyCode))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var idle = ordinary
             .Where(account => account.Balance > 0m && account.CurrencyCode != deposit.CurrencyCode
                 && !inUse.Contains(account.CurrencyCode))
@@ -136,7 +150,9 @@ public static partial class CustomerDeposits
         }
 
         var rates = await CompanyMoney.LoadRatesAsync(db);
-        if (CompanyMoney.ToUsd(amount, deposit.CurrencyCode, rates) < SmallestOwnConversionUsd)
+        // Both ways round: cents to cover, or only cents to convert, are not worth a pair of forex rows.
+        if (CompanyMoney.ToUsd(shortfall, deposit.CurrencyCode, rates) < SmallestOwnConversionUsd
+            || idle.Sum(account => CompanyMoney.ToUsd(account.Balance, account.CurrencyCode, rates)) < SmallestOwnConversionUsd)
         {
             return default;
         }
@@ -214,7 +230,7 @@ public static partial class CustomerDeposits
         // Only cash in the deposit's currency can be paid out, its own or just converted; the central bank covers the rest.
         var actualBankPay = useBankCash
             ? Math.Min(amount, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)))
-            : Math.Min(amount, ownCash?.Received ?? 0m);
+            : Math.Min(amount, Math.Min(ownCash?.Received ?? 0m, Math.Max(0m, ownCash?.Account?.Balance ?? 0m)));
         var centralBankCoverage = amount - actualBankPay;
 
         // A deposit at the company's own bank is not cash the bank can pay itself from.
