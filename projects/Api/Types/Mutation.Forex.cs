@@ -317,7 +317,7 @@ public sealed partial class Mutation
     // ── Quote nonce & slippage helpers ────────────────────────────────────────
 
     /// <summary>
-    /// Validates that the given quote nonce: (1) exists in the database for this player,
+    /// Validates that the given quote nonce: (1) was issued to this player (still open in <see cref="FxQuoteStore"/>, or recorded),
     /// (2) has not already been consumed (replay protection), and (3) was issued within
     /// the configurable TTL window (stale-quote protection).
     /// On success, atomically marks the nonce as consumed.
@@ -330,6 +330,12 @@ public sealed partial class Mutation
         {
             nonceRecord = issued;
             db.FxQuoteNonces.Add(issued);
+        }
+
+        if (nonceRecord is null && quotes.IsTaken(quoteNonce, playerId))
+        {
+            await LogFxSecurityRejectionAsync(db, playerId, quoteNonce, "QUOTE_ALREADY_USED");
+            throw new GraphQLException(ErrorBuilder.New().SetMessage("This quote has already been used. Please request a new quote.").SetCode("QUOTE_ALREADY_USED").Build());
         }
 
         if (nonceRecord is null)

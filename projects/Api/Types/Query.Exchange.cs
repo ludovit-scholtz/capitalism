@@ -16,6 +16,7 @@ public sealed partial class Query
     public async Task<List<BuildingLot>> GetCityLots(Guid cityId, [Service] AppDbContext db)
     {
         return await db.BuildingLots
+            .Include(lot => lot.City)
             .Include(lot => lot.OwnerCompany)
             .Include(lot => lot.Building)
             .Include(lot => lot.ResourceType)
@@ -30,6 +31,8 @@ public sealed partial class Query
     public async Task<BuildingLot?> GetLot(Guid id, [Service] AppDbContext db)
     {
         return await db.BuildingLots
+            .AsNoTracking()
+            .Include(lot => lot.City)
             .Include(lot => lot.OwnerCompany)
             .Include(lot => lot.Building)
             .Include(lot => lot.ResourceType)

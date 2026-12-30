@@ -44,6 +44,7 @@ public sealed class ReadsNeverWriteTests
         Assert.Null(store.Take(quote.Nonce, Guid.NewGuid()));
         Assert.Same(quote, store.Take(quote.Nonce, quote.PlayerId));
         Assert.Null(store.Take(quote.Nonce, quote.PlayerId));
+        Assert.True(store.IsTaken(quote.Nonce, quote.PlayerId));
     }
 
     [Fact]
@@ -51,7 +52,7 @@ public sealed class ReadsNeverWriteTests
     {
         var store = new FxQuoteStore();
         var player = Guid.NewGuid();
-        var quotes = Enumerable.Range(0, 11).Select(second => Quote(player, DateTime.UtcNow.AddSeconds(second))).ToList();
+        var quotes = Enumerable.Range(0, 51).Select(second => Quote(player, DateTime.UtcNow.AddSeconds(second))).ToList();
         quotes.ForEach(store.Add);
 
         Assert.Null(store.Take(quotes[0].Nonce, player));

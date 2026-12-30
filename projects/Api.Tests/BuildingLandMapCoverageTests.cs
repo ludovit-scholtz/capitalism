@@ -453,24 +453,17 @@ public sealed class BuildingLandMapCoverageTests
         Assert.True(lot.GetProperty("materialQuantity").GetDecimal() > 0m);
     }
 
-    // ── AC: EnsureMinimumAvailableLots self-heals on cityLots query ───────────
+    // ── AC: a city has lots to buy from the start ───────────
 
-    /// <summary>
-    /// AC: At least 10 available lands per building type per city must always be present.
-    /// When the cityLots query is called for a city with very few lots, the
-    /// EnsureMinimumAvailableLotsAsync self-heal must run automatically.
-    /// This test verifies the live HTTP query path triggers lot generation.
-    /// </summary>
+    /// <summary>Startup fills every city with lots, so the read-only cityLots query has them to show.</summary>
     [Fact]
-    public async Task CityLots_SelfHealsToMinimumLots_WhenQueryCalled()
+    public async Task CityLots_HasFactoryLots_FromStartup()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
 
-        // Use Vienna (starts with zero seeded lots) — calling cityLots must generate minimum lots
         var viennaId = await GetCityIdAsync(client, "Vienna");
 
-        // First call triggers EnsureMinimumAvailableLotsAsync
         var result = await GqlAsync(client,
             "query CL($cityId: UUID!) { cityLots(cityId: $cityId) { id suitableTypes } }",
             new { cityId = viennaId });
@@ -480,7 +473,6 @@ public sealed class BuildingLandMapCoverageTests
 
         var lots = result.GetProperty("data").GetProperty("cityLots").EnumerateArray().ToList();
 
-        // After self-heal, Vienna should have lots for at least FACTORY type
         Assert.NotEmpty(lots);
         var factoryLots = lots.Where(l => l.GetProperty("suitableTypes").GetString()!.Contains("FACTORY")).ToList();
         Assert.NotEmpty(factoryLots);
