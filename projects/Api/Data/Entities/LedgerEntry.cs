@@ -86,6 +86,8 @@ public static class LedgerCategory
 
     /// <summary>Cash taken over from a company that was merged into this one.</summary>
     public const string MergerBalance = "MERGER_BALANCE";
+    /// <summary>Tax settled on an absorbed company. Its income leaves with its ledger, so this is not the successor's cost.</summary>
+    public const string MergerTax = "MERGER_TAX";
     /// <summary>
     /// Fuel procurement cost for thermal power plants (COAL/GAS).
     /// Charged each tick when FUEL_PURCHASE units procure fuel and store it in the plant's reserve.

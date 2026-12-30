@@ -69,7 +69,7 @@ public sealed class CompanyMergeTaxTests
     /// reported cash transferred to the destination and its post-merge bank balance.
     /// </summary>
     private static async Task<(decimal CashTransferred, decimal DestinationBalance)> RunMergeAsync(
-        decimal targetBalance, decimal taxableRevenue, decimal targetCrownBalance = 0m)
+        decimal targetBalance, decimal taxableRevenue, decimal targetCrownBalance = 0m, decimal reservedDividend = 0m)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -143,6 +143,45 @@ public sealed class CompanyMergeTaxTests
                 RecordedAtUtc = DateTime.UtcNow,
             });
 
+            if (reservedDividend > 0m)
+            {
+                // A vote still open, its payout already taken off the account.
+                db.DividendProposals.Add(new DividendProposal
+                {
+                    Id = Guid.NewGuid(), CompanyId = target.Id, StockSymbol = "TGT", ProposedByAccountId = playerId,
+                    DividendPerShare = reservedDividend / 100m, TotalPayout = reservedDividend,
+                    Status = DividendProposalStatus.Voting, ProposedAtTick = 0L, VotingOpenTick = 0L, VotingCloseTick = 100L,
+                });
+                db.LedgerEntries.Add(new LedgerEntry
+                {
+                    Id = Guid.NewGuid(), CompanyId = target.Id, BankAccountId = targetAccount.Id, Category = LedgerCategory.Dividend,
+                    Description = "Reserved USD dividend payout for shareholder vote.", Amount = -reservedDividend,
+                    RecordedAtTick = 0L, RecordedAtUtc = DateTime.UtcNow,
+                });
+            }
+
+            // Both companies hold shares of a third one, where only the target has voted so far.
+            var third = new Company
+            {
+                Id = Guid.NewGuid(), PlayerId = playerId, Name = "Third Co", TotalSharesIssued = 100m,
+                FoundedAtUtc = DateTime.UtcNow, FoundedAtTick = 0L,
+            };
+            var thirdProposal = new DividendProposal
+            {
+                Id = Guid.NewGuid(), CompanyId = third.Id, StockSymbol = "THD", ProposedByAccountId = playerId,
+                DividendPerShare = 1m, TotalPayout = 100m, Status = DividendProposalStatus.Voting, VotingCloseTick = 100L,
+            };
+            db.Companies.Add(third);
+            db.DividendProposals.Add(thirdProposal);
+            db.Shareholdings.AddRange(
+                new Shareholding { Id = Guid.NewGuid(), CompanyId = third.Id, OwnerCompanyId = target.Id, ShareCount = 30m },
+                new Shareholding { Id = Guid.NewGuid(), CompanyId = third.Id, OwnerCompanyId = destination.Id, ShareCount = 10m });
+            db.DividendVotes.Add(new DividendVote
+            {
+                Id = Guid.NewGuid(), ProposalId = thirdProposal.Id, VoterAccountId = target.Id, VoterAccountType = "COMPANY",
+                SharesVoted = 30m, VoteChoice = DividendVoteChoice.For,
+            });
+
             await db.SaveChangesAsync();
             targetCompanyId = target.Id;
             destinationCompanyId = destination.Id;
@@ -170,10 +209,24 @@ public sealed class CompanyMergeTaxTests
             Assert.False(await db.Companies.AnyAsync(c => c.Id == targetCompanyId));
             // No bank account is left with a negative balance after settlement.
             Assert.False(await db.BankAccounts.AnyAsync(a => a.Balance < 0m));
-            // Each funded account has its own statement row, in its own currency.
-            var rows = await db.LedgerEntries.Where(e => e.Category == LedgerCategory.MergerBalance).ToListAsync();
-            var funded = await db.BankAccounts.Where(a => a.CompanyId == destinationCompanyId && a.Balance > 0m).ToListAsync();
-            Assert.Equal(funded.Select(a => (a.Id, a.Balance)).Order(), rows.Select(e => (e.BankAccountId!.Value, e.Amount)).Order());
+            // The rows of each moved account add up to its balance, so its statement starts from nothing.
+            foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == destinationCompanyId).ToListAsync())
+            {
+                var rowsTotal = await db.LedgerEntries
+                    .Where(e => e.CompanyId == destinationCompanyId && e.BankAccountId == account.Id)
+                    .SumAsync(e => e.Amount);
+                Assert.Equal(account.Balance, rowsTotal);
+
+                // In statement order the account never shows below zero.
+                var running = 0m;
+                foreach (var row in await db.LedgerEntries.Where(e => e.BankAccountId == account.Id)
+                    .OrderBy(e => e.RecordedAtTick).ThenBy(e => e.RecordedAtUtc).ToListAsync())
+                {
+                    running += row.Amount;
+                    Assert.True(running >= 0m, $"running balance {running}");
+                }
+            }
+
             if (targetCrownBalance > 0m)
             {
                 var crownsInUsd = targetCrownBalance * await Query.ComputeForexRateAsync(db, "CZK", "USD");
@@ -181,11 +234,51 @@ public sealed class CompanyMergeTaxTests
                 Assert.True(cashTransferred < targetBalance + targetCrownBalance, "crowns must not count as dollars");
             }
 
-            var destinationBalance = await db.BankAccounts
-                .Where(a => a.CompanyId == destinationCompanyId)
-                .SumAsync(a => a.Balance);
+            var passedOn = await db.DividendVotes.SingleAsync();
+            Assert.Equal((destinationCompanyId, 40m), (passedOn.VoterAccountId, passedOn.SharesVoted));
+
+            var destinationAccounts = await db.BankAccounts.Where(a => a.CompanyId == destinationCompanyId).ToListAsync();
+            var destinationBalance = destinationAccounts.Sum(a => a.Balance);
+
+            // The settlement tax stays on the statement, filed under the successor.
+            var taxDue = taxableRevenue * TaxRatePercent / 100m;
+            var taxRows = await db.LedgerEntries.Where(e => e.CompanyId == destinationCompanyId && e.Category == LedgerCategory.MergerTax).ToListAsync();
+            Assert.Equal(Math.Min(taxDue, targetBalance + reservedDividend + targetCrownBalance), -taxRows.Sum(e => e.Amount), 0);
+
+            if (reservedDividend > 0m)
+            {
+                Assert.Equal(reservedDividend, await db.LedgerEntries
+                    .Where(e => e.CompanyId == destinationCompanyId && e.Category == LedgerCategory.Dividend).SumAsync(e => e.Amount));
+                Assert.True(await db.PlayerNotifications.AnyAsync(n => n.Title == "Dividend vote cancelled"));
+            }
+
+            // Cash in several currencies is converted to the company's currency (EUR without buildings) before it is added up.
+            var ledger = await ExecuteGraphQlAsync(
+                client,
+                "query Cash($companyId: UUID!) { companyLedger(companyId: $companyId) { currentCash } }",
+                new { companyId = destinationCompanyId },
+                token);
+            var expectedCash = 0m;
+            foreach (var account in destinationAccounts)
+            {
+                expectedCash += account.Balance * await Query.ComputeForexRateAsync(db, account.CurrencyCode, "EUR");
+            }
+
+            Assert.InRange(
+                ledger.GetProperty("data").GetProperty("companyLedger").GetProperty("currentCash").GetDecimal(),
+                expectedCash - 0.01m, expectedCash + 0.01m);
             return (cashTransferred, destinationBalance);
         }
+    }
+
+    [Fact]
+    public async Task MergeCompany_WithAnOpenDividendVote_ReturnsTheReserveBeforeTax()
+    {
+        var (cashTransferred, destinationBalance) =
+            await RunMergeAsync(targetBalance: 1_000m, taxableRevenue: 10_000m, reservedDividend: 5_000m);
+
+        Assert.Equal(4_500m, cashTransferred);
+        Assert.Equal(4_500m, destinationBalance);
     }
 
     [Fact]

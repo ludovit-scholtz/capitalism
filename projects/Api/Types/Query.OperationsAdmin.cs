@@ -448,7 +448,7 @@ public sealed partial class Query
         var outflowCategories = new Dictionary<string, (string Label, string[] Categories)>
         {
             ["LABOR"] = ("Labor Costs", [LedgerCategory.LaborCost]),
-            ["TAX"] = ("Tax Payments", [LedgerCategory.Tax]),
+            ["TAX"] = ("Tax Payments", [LedgerCategory.Tax, LedgerCategory.MergerTax]),
             ["ENERGY"] = ("Energy Costs", [LedgerCategory.EnergyCost]),
             ["RESEARCH"] = ("Research & Upgrades", [LedgerCategory.UnitUpgrade]),
             ["PURCHASING"] = ("Raw Material Purchasing", [LedgerCategory.PurchasingCost]),

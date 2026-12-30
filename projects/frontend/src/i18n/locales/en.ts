@@ -3773,6 +3773,7 @@ export default {
       transferIn: 'Transfer In',
       transferOut: 'Transfer Out',
       mergerBalance: 'Merger Balance',
+      mergerTax: 'Merger Settlement Tax',
       mediaHouseExpense: 'Media house expense',
       brandQuality: 'Brand quality record',
       propertyMaintenance: 'Property maintenance',

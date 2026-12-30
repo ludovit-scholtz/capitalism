@@ -77,11 +77,19 @@ public sealed partial class Mutation
         var gameState = await db.GameStates.FirstOrDefaultDeterministicAsync();
         var currentTick = gameState?.CurrentTick ?? 0L;
 
+        // Older than every row the merger books, so that a statement shows the balance arriving before anything is paid from it.
+        var balancesReceivedAtUtc = DateTime.UtcNow;
+
         // Orders of the absorbed company, and orders for its shares, end here: their reserved cash goes back first.
         await StockLimitOrderMatchingService.CancelOrdersInvolvingAsync(db, targetCompany.Id, currentTick);
 
         // Likewise its pending building offers, and any that would leave the player buying from themselves.
         await CancelBuildingOffersAsync(db, targetCompany.Id, userId);
+
+        // Before the tax, which the returned reserve may have to pay.
+        await CancelDividendVotesAsync(db, targetCompany, currentTick);
+
+        await PassOnAbsorbedVotesAsync(db, targetCompany.Id, destinationCompany.Id);
 
         await SettleMergerTaxAsync(db, targetCompany, gameState?.TaxRate ?? 0m, currentTick);
 
@@ -133,9 +141,13 @@ public sealed partial class Mutation
 
         // Currencies are not added together: one row per funded account, and the reported total in USD.
         var transferredBalances = 0m;
+        // Read before any account changes hands: looking at the change tracker halfway through a move would misread it.
+        var mergerRows = MergerRowTotals(db, targetCompany.Id);
         foreach (var account in targetCompany.BankAccounts)
         {
-            if (account.Balance > 0m)
+            // The rows the merger booked on the account are kept beside this one, so it takes over what was there before them.
+            var received = account.Balance - mergerRows.GetValueOrDefault(account.Id);
+            if (received != 0m)
             {
                 db.LedgerEntries.Add(new LedgerEntry
                 {
@@ -144,10 +156,14 @@ public sealed partial class Mutation
                     BankAccountId = account.Id,
                     Category = LedgerCategory.MergerBalance,
                     Description = $"Merger: bank-account balance received from {targetCompany.Name}",
-                    Amount = account.Balance,
+                    Amount = received,
                     RecordedAtTick = currentTick,
-                    RecordedAtUtc = DateTime.UtcNow,
+                    RecordedAtUtc = balancesReceivedAtUtc,
                 });
+            }
+
+            if (account.Balance > 0m)
+            {
                 transferredBalances += account.Balance * await Query.ComputeForexRateAsync(db, account.CurrencyCode, "USD");
             }
 
@@ -182,6 +198,7 @@ public sealed partial class Mutation
             p.ActiveCompanyId = null;
         }
 
+        KeepMergerRows(db, targetCompany.Id, destinationCompany.Id);
         db.Companies.Remove(targetCompany);
 
         try

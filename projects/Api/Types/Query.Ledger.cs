@@ -148,11 +148,13 @@ public sealed partial class Query
         var inventoryValue = inventories.Sum(i => i.Quantity * WealthCalculator.GetItemBasePrice(i));
 
         // Active deposits placed by this company appear as assets on the balance sheet
-        var totalDepositsPlaced = await db.BankAccounts
-            .AsNoTracking()
-            .Where(d => d.CompanyId == companyId && d.BankBuildingId != null && d.ClosedAtUtc == null)
-            .SumAsync(d => (decimal?)d.Balance) ?? 0m;
-        var currentCash = CompanyBankingService.GetTotalBalance(company);
+        // Accounts of different currencies are converted before they are added up.
+        decimal InLedgerCurrency(IEnumerable<BankAccount> accounts) => accounts
+            .Where(account => account.ClosedAtUtc == null)
+            .Sum(account => CompanyMoney.Convert(account.Balance, account.CurrencyCode, primaryCurrencyCode, rates));
+        var totalDepositsPlaced = InLedgerCurrency(company.BankAccounts.Where(account =>
+            account.BankBuildingId != null && (account.DepositedAtTick != null || account.IsBaseCapitalDeposit)));
+        var currentCash = InLedgerCurrency(company.BankAccounts);
 
         var buildingSummaries = entries
             .Where(e => e.BuildingId.HasValue && !LedgerCalculator.MoneyMovements.Contains(e.Category))
@@ -160,14 +162,18 @@ public sealed partial class Query
             .Select(g =>
             {
                 var b = company.Buildings.FirstOrDefault(bld => bld.Id == g.Key);
+                var buildingCurrency = b?.City?.CurrencyCode ?? primaryCurrencyCode;
+                // A row can be in another currency than the building's, such as one paid from a foreign account.
+                decimal InBuildingCurrency(LedgerEntry e) =>
+                    CompanyMoney.Convert(recordedAmounts[e.Id], rowCurrencies[e.Id], buildingCurrency, rates);
                 return new BuildingLedgerSummary
                 {
                     BuildingId = g.Key,
                     BuildingName = b?.Name ?? string.Empty,
                     BuildingType = b?.Type ?? string.Empty,
-                    CurrencyCode = b?.City?.CurrencyCode ?? "EUR",
-                    Revenue = g.Where(e => e.Amount > 0).Sum(e => recordedAmounts[e.Id]),
-                    Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(e => recordedAmounts[e.Id])),
+                    CurrencyCode = buildingCurrency,
+                    Revenue = g.Where(e => e.Amount > 0).Sum(InBuildingCurrency),
+                    Costs = Math.Abs(g.Where(e => e.Amount < 0).Sum(InBuildingCurrency)),
                 };
             })
             .ToList();

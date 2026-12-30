@@ -36,6 +36,10 @@ export default {
     title: 'Hlasovanie o dividendovej politike sa skončilo',
     body: 'Návrh dividendovej politiky spoločnosti {company} nezískal väčšinu.',
   },
+  dividendCancelledByMerger: {
+    title: 'Hlasovanie o dividende zrušené',
+    body: '{company} sa zlúčila s inou spoločnosťou, preto bolo hlasovanie o dividende zrušené.',
+  },
   dividendApproved: {
     title: 'Návrh dividendy schválený',
     body: 'Návrh dividendy spoločnosti {company} bol schválený a vyplatený v ticku {tick}.',

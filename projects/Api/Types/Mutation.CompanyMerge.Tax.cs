@@ -14,7 +14,7 @@ public sealed partial class Mutation
     {
         var yearStart = GameTime.GetStartTickForGameYear(GameTime.GetGameYear(currentTick));
         var entries = await db.LedgerEntries.AsNoTracking()
-            .Where(entry => entry.CompanyId == company.Id && entry.RecordedAtTick >= yearStart && entry.Category != LedgerCategory.Tax)
+            .Where(entry => entry.CompanyId == company.Id && entry.RecordedAtTick >= yearStart && entry.Category != LedgerCategory.Tax && entry.Category != LedgerCategory.MergerTax)
             .ToListAsync();
         var rates = await CompanyMoney.LoadRatesAsync(db);
         var taxDue = GameTime.ComputeEstimatedIncomeTax(
@@ -35,7 +35,7 @@ public sealed partial class Mutation
                 Id = Guid.NewGuid(),
                 CompanyId = company.Id,
                 BankAccountId = account.Id,
-                Category = LedgerCategory.Tax,
+                Category = LedgerCategory.MergerTax,
                 Description = "Merger settlement tax",
                 Amount = -amount,
                 RecordedAtTick = currentTick,
