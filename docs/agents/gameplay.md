@@ -328,7 +328,7 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 ## Own-bank withdrawals (decided 2026-12, #804)
 
-- A charge in one currency that forces a withdrawal from the company's own bank converts its idle currencies first (1% forex fee, cheaper than central bank interest). Idle means the company has no building and no open loan in that currency: money a later charge may need is never converted.
+- A charge in one currency that forces a withdrawal from the company's own bank converts its idle currencies first (1% forex fee, cheaper than central bank interest). Idle means the company has no building, open loan or open supply contract (as buyer) in that currency: money a later charge may need is never converted.
 - A shortfall under 10 USD, or an overdrawn currency, is borrowed as before.
 - Charges counted across currencies (tax, merger tax) do not convert: the other currencies were already counted as available.
 

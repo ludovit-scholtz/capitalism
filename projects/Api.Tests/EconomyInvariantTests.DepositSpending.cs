@@ -143,7 +143,7 @@ public sealed partial class EconomyInvariantTests
         foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == bank.CompanyId).ToListAsync())
             account.Balance = 0m;
         var used = await db.Buildings.Where(b => b.CompanyId == bank.CompanyId).Select(b => b.City.CurrencyCode).ToListAsync();
-        var idleCurrency = (await db.Cities.Select(c => c.CurrencyCode).ToListAsync()).First(code => !used.Contains(code));
+        var idleCurrency = new[] { "USD", "GBP", "CHF" }.First(code => code != world.CityCurrency && !used.Contains(code));
         var deposit = NewAccount(bank.CompanyId, world.CityCurrency, 1_000_000m);
         (deposit.BankBuildingId, deposit.DepositedAtTick) = (bank.Id, 0);
         var ordinary = NewAccount(bank.CompanyId, world.CityCurrency, 0m);
@@ -161,7 +161,9 @@ public sealed partial class EconomyInvariantTests
         }
 
         await CoverAsync(5_000m, 1);
-        Assert.Equal((debt, 5_000m, 995_000m), (bank.CentralBankDebt, ordinary.Balance, deposit.Balance));
+        Assert.Equal((debt, 995_000m), (bank.CentralBankDebt, deposit.Balance));
+        // A source cent can be worth several target cents, and all of it arrives.
+        Assert.InRange(ordinary.Balance, 5_000m, 5_001m);
         Assert.True(idle.Balance < 1_000_000m);
         var rows = await db.LedgerEntries.AsNoTracking().Where(e => e.CompanyId == bank.CompanyId).ToListAsync();
         Assert.Equal(ordinary.Balance, rows.Where(e => e.BankAccountId == ordinary.Id).Sum(e => e.Amount));
@@ -185,6 +187,36 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(0m, idle.Balance);
         Assert.True(bank.CentralBankDebt > debt && bank.CentralBankDebt < debt + 500_000m);
 
+        // Money a loan is repaid in, or a supply contract is paid in, is not idle.
+        idle.CurrencyCode = world.ForeignCurrency;
+        idle.Balance = idleBefore = 1_000_000m;
+        ordinary.Balance = 0m;
+        var lenderCity = await db.Cities.OrderBy(c => c.Name).FirstAsync(c => c.CurrencyCode == world.ForeignCurrency);
+        var lender = new Building
+        {
+            Id = Guid.NewGuid(), CompanyId = world.Players[1].CompanyId, CityId = lenderCity.Id, Type = BuildingType.Bank,
+            Name = "Lender abroad", BuiltAtUtc = DateTime.UtcNow,
+        };
+        var loan = new Loan { Id = Guid.NewGuid(), BorrowerCompanyId = bank.CompanyId, BankBuildingId = lender.Id, Status = LoanStatus.Active };
+        db.AddRange(lender, loan);
+        await db.SaveChangesAsync();
+        debt = bank.CentralBankDebt;
+        await CoverAsync(5_000m, 6);
+        Assert.Equal((idleBefore, debt + 5_000m), (idle.Balance, bank.CentralBankDebt));
+
+        loan.Status = LoanStatus.Repaid;
+        var contract = new SupplyContract
+        {
+            Id = Guid.NewGuid(), BuyerCompanyId = bank.CompanyId, SellerCompanyId = world.Players[1].CompanyId,
+            CurrencyCode = world.ForeignCurrency, Status = SupplyContractStatus.Active,
+        };
+        db.Add(contract);
+        ordinary.Balance = 0m;
+        await db.SaveChangesAsync();
+        await CoverAsync(5_000m, 7);
+        Assert.Equal((idleBefore, debt + 10_000m), (idle.Balance, bank.CentralBankDebt));
+        contract.Status = SupplyContractStatus.Cancelled;
+
         // Money in the currency of one of its own cities is left for that city's charges.
         ordinary.Balance = 0m;
         idle.CurrencyCode = world.ForeignCurrency;
@@ -198,7 +230,7 @@ public sealed partial class EconomyInvariantTests
         await db.SaveChangesAsync();
         debt = bank.CentralBankDebt;
         ordinary.Balance = 0m;
-        await CoverAsync(5_000m, 6);
+        await CoverAsync(5_000m, 8);
         Assert.Equal((idleBefore, debt + 5_000m), (idle.Balance, bank.CentralBankDebt));
     }
 
