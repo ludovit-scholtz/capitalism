@@ -1,4 +1,5 @@
 using Api.Data.Entities;
+using Api.Types;
 using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 
@@ -161,12 +162,30 @@ public sealed class NpcCompanyPhase : ITickPhase
             .ToListAsync();
 
         var account = await CompanyBankingService.EnsurePreferredAccountAsync(context.Db, npc.CompanyId, availableLots.FirstOrDefault()?.City.CurrencyCode ?? "EUR");
-        var matchingLot = availableLots.FirstOrDefault(lot =>
-            lot.SuitableTypes
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Contains(preferredType, StringComparer.OrdinalIgnoreCase)
-            && (preferredType != BuildingType.Mine || lot.ResourceTypeId.HasValue)
-            && lot.Price <= account.Balance);
+        static bool Suits(BuildingLot lot, string type) => lot.SuitableTypes
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains(type, StringComparer.OrdinalIgnoreCase);
+        // The query cannot see a lot another NPC took earlier in this tick, the tracked entity can.
+        BuildingLot? CheapestAffordable(string type, decimal reserved, string? excluding = null) => availableLots.FirstOrDefault(lot =>
+            lot.OwnerCompanyId is null
+            && Suits(lot, type)
+            && (excluding is null || !Suits(lot, excluding))
+            && (type != BuildingType.Mine || lot.ResourceTypeId.HasValue)
+            && lot.Price + reserved <= account.Balance);
+
+        // A bank is only bought when it can be opened at once; until then the financier runs a shop
+        // instead of taking a bank lot away from players.
+        var baseCapital = preferredType == BuildingType.Bank ? Mutation.GetBaseCapitalRequirement(account.CurrencyCode) : 0m;
+        var matchingLot = CheapestAffordable(preferredType, baseCapital);
+        if (matchingLot is null && preferredType == BuildingType.Bank)
+        {
+            // One shop to earn with, on a lot no bank could use; after that the financier saves up.
+            preferredType = BuildingType.SalesShop;
+            if (currentBuildingCount == 0)
+            {
+                matchingLot = CheapestAffordable(preferredType, 0m, excluding: BuildingType.Bank);
+            }
+        }
 
         if (matchingLot is null)
         {
@@ -176,7 +195,9 @@ public sealed class NpcCompanyPhase : ITickPhase
                 NpcCompanyId = npc.Id,
                 Tick = context.GameState.CurrentTick,
                 ActionType = "EXPAND_SKIP",
-                Outcome = $"No affordable suitable lot found for {preferredType} in home city.",
+                Outcome = baseCapital > 0m && currentBuildingCount > 0
+                    ? "Saving for a bank lot and its base capital."
+                    : $"No affordable suitable lot found for {preferredType} in home city.",
                 CreatedAtUtc = DateTime.UtcNow,
             });
             return;
@@ -217,6 +238,11 @@ public sealed class NpcCompanyPhase : ITickPhase
             RecordedAtTick = context.GameState.CurrentTick,
             RecordedAtUtc = DateTime.UtcNow,
         });
+
+        if (preferredType == BuildingType.Bank)
+        {
+            await Mutation.OpenBankWithBaseCapitalAsync(context.Db, newBuilding, matchingLot.City.CurrencyCode, context.GameState.CurrentTick, CancellationToken.None, discardOnFailure: false);
+        }
 
         context.Db.NpcDecisionLogs.Add(new NpcDecisionLog
         {

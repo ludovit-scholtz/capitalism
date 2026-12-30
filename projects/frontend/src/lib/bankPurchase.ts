@@ -52,5 +52,30 @@ export function canBuyAndOpenBank(
   baseCapital: number,
 ): boolean {
   const [largest = 0, second = 0] = payingBalances(accounts, companyId, currencyCode)
-  return largest >= lotCost && Math.max(largest - lotCost, second) >= baseCapital
+  return largest >= lotCost && Math.max(toCents(largest - lotCost), second) >= baseCapital
+}
+
+const toCents = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * What the account that pays for a bank lot holds afterwards. The base capital comes from the same
+ * account unless another one then holds more.
+ */
+export function payingBalanceAfterBank(
+  accounts: FundingAccount[],
+  companyId: string,
+  currencyCode: string,
+  lotCost: number,
+  baseCapital: number,
+): number {
+  const [largest = 0, second = 0] = payingBalances(accounts, companyId, currencyCode)
+  const left = toCents(largest - lotCost)
+  return left >= second ? toCents(left - baseCapital) : left
+}
+
+/** The server's price of a lot with its building: the discount applies to each part, in cents. */
+export function lotPurchaseCost(lotPrice: number, constructionCost: number, discountRate: number) {
+  const off = (value: number) => Math.round(value * (1 - discountRate) * 100) / 100
+  const total = off(lotPrice) + off(constructionCost)
+  return { total: toCents(total), discount: toCents(lotPrice + constructionCost - total) }
 }

@@ -9,7 +9,13 @@ class FakeBuyBuildingService implements BuyBuildingService {
     this.citiesError,
     this.purchaseError,
     this.purchasedBuildingId = 'building-new',
+    this.referralDiscountRate = 0,
   });
+
+  final double referralDiscountRate;
+
+  @override
+  Future<double> fetchReferralDiscountRate() async => referralDiscountRate;
 
   final List<BuyBuildingCity> cities;
   final Map<String, List<CityLot>> lotsByCity;

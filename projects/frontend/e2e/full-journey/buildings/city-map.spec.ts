@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { setupMockApi, makePlayer, makeDefaultBuildingLots, type MockBuildingLot } from '../../helpers/mock-api'
+import { signInWithCompanyAccount } from '../../helpers/company-account'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -18,8 +19,7 @@ function setupAuthenticatedPlayer(page: import('@playwright/test').Page) {
     ],
   })
   const state = setupMockApi(page, { players: [player] })
-  state.currentUserId = player.id
-  state.currentToken = `token-${player.id}`
+  signInWithCompanyAccount(state, player.id)
   return { state, player }
 }
 

@@ -30,6 +30,10 @@ const _purchaseLotMutation = r'''
   }
 ''';
 
+const _referralDiscountQuery = r'''
+  query BuyBuildingReferralDiscount { myReferralProgram { discountRate hasPurchaseDiscount } }
+''';
+
 /// GraphQL calls for the Buy Building screen, matching
 /// `projects/frontend/src/views/BuyBuildingView.vue`'s core contract, plus
 /// the POWER_PLANT-subtype picker ported from `CityLotDetailPanel.vue` (the
@@ -76,6 +80,13 @@ class BuyBuildingService {
       }
     }
     return const [];
+  }
+
+  /// The share the server takes off lot purchases for a referred player, or 0.
+  Future<double> fetchReferralDiscountRate() async {
+    final result = await _graphQlService.request(_referralDiscountQuery);
+    final program = result['myReferralProgram'] as Map<String, dynamic>?;
+    return program?['hasPurchaseDiscount'] == true ? (program!['discountRate'] as num).toDouble() : 0;
   }
 
   /// Returns the id of the newly built building — used by the screen to

@@ -162,8 +162,7 @@
           <div class="form-group">
             <label>{{ t('cityMap.company') }}</label>
             <div class="active-company-summary">
-              <strong>{{ activeCompany?.name }}</strong
-              ><span>{{ activeCompany ? fmtCurrency(activeCompany.cash) : '' }}</span>
+              <strong>{{ activeCompany?.name }}</strong>
             </div>
           </div>
           <!-- Media house channel type -->
@@ -224,31 +223,14 @@
             </div>
             <p class="deposit-investment-hint">{{ t('cityMap.miningInvestmentHint') }}</p>
           </div>
-          <!-- Purchase cost summary -->
-          <div class="purchase-cost-summary" aria-label="Purchase cost summary">
-            <div class="cost-row">
-              <span class="cost-label">{{ t('cityMap.costLotPrice') }}</span
-              ><span class="cost-value cost-debit">{{ fmtCurrency(lot.price) }}</span>
-            </div>
-            <div v-if="selectedBuildingType" class="cost-row">
-              <span class="cost-label">{{ t('cityMap.costConstruction') }}</span
-              ><span class="cost-value cost-debit">{{ fmtCurrency(constructionCostForType(selectedBuildingType)) }}</span>
-            </div>
-            <div v-if="selectedBuildingType" class="cost-row construction-time-row">
-              <span class="cost-label">{{ t('cityMap.constructionTime') }}</span
-              ><span class="cost-value construction-ticks" :title="constructionTicksForType(selectedBuildingType) + ' ticks'">
-                {{ t('cityMap.constructionTicks', { time: formatTickDuration(constructionTicksForType(selectedBuildingType), locale) }) }}
-              </span>
-            </div>
-            <div v-if="activeCompany" class="cost-row">
-              <span class="cost-label">{{ t('cityMap.costCurrentCash') }}</span
-              ><span class="cost-value">{{ fmtCurrency(activeCompany.cash) }}</span>
-            </div>
-            <div v-if="cashAfterPurchase !== null" class="cost-row cost-row-result">
-              <span class="cost-label">{{ t('cityMap.costRemainingCash') }}</span
-              ><span class="cost-value" :class="cashAfterPurchase < 0 ? 'cost-negative' : 'cost-positive'"> {{ fmtCurrency(cashAfterPurchase) }} </span>
-            </div>
-          </div>
+          <LotCostSummary
+            :lot-price="lot.price"
+            :building-type="selectedBuildingType"
+            :company-id="activeCompany?.id ?? null"
+            :currency-code="city?.currencyCode ?? 'EUR'"
+            :refresh-key="`${gameStateStore.gameState?.currentTick ?? 0}:${purchaseError ?? ''}`"
+            @update:affordable="affordable = $event"
+          />
           <div v-if="purchaseError" class="error-message" role="alert">{{ purchaseError }}</div>
           <div class="purchase-actions">
             <button class="btn btn-secondary" @click="purchaseMode = false">{{ t('common.cancel') }}</button
@@ -323,13 +305,13 @@ import { useI18n } from 'vue-i18n'
 import { useGameStateStore } from '@/stores/gameState'
 import { gqlRequest, GraphQLError } from '@/lib/graphql'
 import { formatTickDuration } from '@/lib/gameTime'
+import LotCostSummary from '@/components/cityMap/LotCostSummary.vue'
 import { formatMoney } from '@/lib/currencyFormat'
 import {
   formatPopulationIndex,
   populationIndexClass,
   canPurchaseLot as isPurchasable,
   canSubmitPurchaseForm as isFormSubmittable,
-  constructionCostForType,
   constructionTicksForType,
   constructionTicksRemaining as computeConstructionTicksRemaining,
 } from '@/lib/cityMapHelpers'
@@ -387,18 +369,13 @@ const isOwnedByActiveCompany = computed(() => !!props.lot.ownerCompanyId && prop
 const isOwnedByDifferentControlledCompany = computed(() => lotStatus.value === 'yours' && !!props.lot.ownerCompanyId && props.lot.ownerCompanyId !== props.activeCompany?.id)
 
 const canPurchase = computed(() => props.isCompanyAccountActive && isPurchasable(props.isAuthenticated, props.companies.length, props.lot.ownerCompanyId))
+const affordable = ref(true)
 
 const canSubmitPurchase = computed(() => {
   const baseValid = isFormSubmittable(selectedBuildingType.value, buildingName.value, props.activeCompany?.id ?? '', purchasing.value)
   if (selectedBuildingType.value === 'MEDIA_HOUSE' && !selectedMediaType.value) return false
   if (selectedBuildingType.value === 'POWER_PLANT' && !selectedPowerPlantType.value) return false
-  return baseValid
-})
-
-const cashAfterPurchase = computed(() => {
-  if (!props.activeCompany || !props.lot) return null
-  const constructionCost = selectedBuildingType.value ? constructionCostForType(selectedBuildingType.value) : 0
-  return props.activeCompany.cash - props.lot.price - constructionCost
+  return baseValid && affordable.value
 })
 
 const recommendation = computed(() => {
@@ -1134,46 +1111,6 @@ async function confirmPurchase() {
   color: var(--color-text-muted);
   margin-top: 0.375rem;
   font-style: italic;
-}
-
-.purchase-cost-summary {
-  background: var(--color-surface-secondary, rgba(0, 0, 0, 0.04));
-  border-radius: 8px;
-  padding: 0.75rem;
-  margin-bottom: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-
-.cost-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.85rem;
-}
-
-.cost-row-result {
-  border-top: 1px solid var(--color-border);
-  padding-top: 0.375rem;
-  margin-top: 0.125rem;
-  font-weight: 600;
-}
-
-.cost-label {
-  color: var(--color-text-muted);
-}
-.cost-value {
-  font-weight: 500;
-}
-.cost-debit {
-  color: #f87171;
-}
-.cost-positive {
-  color: #34d399;
-}
-.cost-negative {
-  color: #ef4444;
 }
 
 .error-message {

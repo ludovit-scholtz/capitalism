@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bankBaseCapital, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '../bankPurchase'
+import { bankBaseCapital, lotPurchaseCost, payingBalanceAfterBank, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '../bankPurchase'
 
 const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAccount => ({
   companyId: 'c1',
@@ -9,8 +9,7 @@ const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAc
   ...over,
 })
 
-const check = (accounts: FundingAccount[], lotCost = 100) =>
-  canBuyAndOpenBank(accounts, 'c1', 'CZK', lotCost, 1000)
+const check = (accounts: FundingAccount[], lotCost = 100) => canBuyAndOpenBank(accounts, 'c1', 'CZK', lotCost, 1000)
 
 describe('bankBaseCapital', () => {
   it('scales the capital to the currency', () => {
@@ -57,5 +56,26 @@ describe('largestAccountBalance', () => {
     const accounts = [account(3), account(5), account(9, { canSettleTrades: false })]
     expect(largestAccountBalance(accounts, 'c1', 'EUR')).toBe(5)
     expect(largestAccountBalance(accounts, undefined, 'EUR')).toBe(0)
+  })
+})
+
+describe('lotPurchaseCost', () => {
+  it('takes the referral discount off the lot and the building, each in cents', () => {
+    expect(lotPurchaseCost(100_000.55, 50_000, 0.1)).toEqual({ total: 135_000.5, discount: 15_000.05 })
+  })
+
+  it('charges the full price without a discount', () => {
+    expect(lotPurchaseCost(80_000, 0, 0)).toEqual({ total: 80_000, discount: 0 })
+  })
+})
+
+describe('payingBalanceAfterBank', () => {
+  it('takes the base capital from the same account when it still holds the most', () => {
+    expect(payingBalanceAfterBank([account(20_000_000)], 'c1', 'CZK', 150_000, 10_000_000)).toBe(9_850_000)
+  })
+
+  it('leaves the paying account its rest when another account brings the capital', () => {
+    const accounts = [account(11_000_000), account(10_500_000)]
+    expect(payingBalanceAfterBank(accounts, 'c1', 'CZK', 1_000_000, 10_000_000)).toBe(10_000_000)
   })
 })

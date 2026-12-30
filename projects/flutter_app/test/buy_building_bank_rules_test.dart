@@ -10,8 +10,9 @@ void main() {
     expect(canBuyAndOpenBank(const [], 0, 10000000), isFalse);
   });
 
-  test('the lot cost allows for construction and the largest discount', () {
-    expect(bankLotCost(500000), 495000);
-    expect(bankLotCost(null), 0);
+  test('the lot cost allows for construction and only the discount the player has', () {
+    expect(bankLotCost(500000, 0), 550000);
+    expect(bankLotCost(500000, 0.1), 495000);
+    expect(bankLotCost(null, 0.1), 0);
   });
 }
