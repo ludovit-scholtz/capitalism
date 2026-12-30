@@ -63,7 +63,16 @@ public sealed class DepositorAccountPhase : ITickPhase
             }
 
             var currency = context.CitiesById.GetValueOrDefault(building.CityId)?.CurrencyCode ?? account.CurrencyCode;
-            var replacement = context.GetCompanyFundingAccount(building.CompanyId, currency) is { IsBankDeposit: false } usable && usable.CurrencyCode == currency
+            var usable = context.GetCompanyFundingAccount(building.CompanyId, currency);
+            usable = usable?.CurrencyCode == currency ? usable : null;
+            // A bank's capital already pays for the building without being assigned to it; an empty account would only
+            // get ahead of the capital.
+            if (usable is { IsBaseCapitalDeposit: true })
+            {
+                continue;
+            }
+
+            var replacement = usable is { IsBankDeposit: false }
                 ? usable
                 : await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, building.CompanyId, currency);
             context.BankAccountsById.TryAdd(replacement.Id, replacement);
