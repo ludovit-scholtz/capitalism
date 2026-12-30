@@ -114,8 +114,11 @@ public sealed partial class PlayerAccountPurgeService(AppDbContext db)
                 db,
                 offer.BuyerPlayerId,
                 PlayerNotificationType.BuildingOfferRejected,
-                "Offer rejected",
-                $"Your offer for {names[offer.BuildingId]} was cancelled because its owner left the game. Your money was returned.",
+                new NotificationText(
+                    "offerOwnerLeft",
+                    "Offer rejected",
+                    $"Your offer for {names[offer.BuildingId]} was cancelled because its owner left the game. Your money was returned.",
+                    new { building = names[offer.BuildingId] }),
                 currentTick);
         }
     }

@@ -1,4 +1,7 @@
+import serverNotifications from './serverNotifications/de'
+
 export default {
+  serverNotifications,
   legal: {
     terms: 'Allgemeine Geschäftsbedingungen',
     privacy: 'Datenschutzerklärung',

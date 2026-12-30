@@ -76,8 +76,11 @@ public sealed partial class AppDbInitializer
                 db,
                 bank.Company.PlayerId,
                 PlayerNotificationType.Generic,
-                "Bank needs its base capital",
-                $"{bank.Name} was opened without its base capital, so it takes no new deposits or loans until you pay it. Existing customers keep their money.",
+                new NotificationText(
+                    "bankNeedsCapital",
+                    "Bank needs its base capital",
+                    $"{bank.Name} was opened without its base capital, so it takes no new deposits or loans until you pay it. Existing customers keep their money.",
+                    new { bank = bank.Name }),
                 tick,
                 companyId: bank.CompanyId,
                 buildingId: bank.Id);

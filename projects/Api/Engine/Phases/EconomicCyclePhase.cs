@@ -76,8 +76,11 @@ public sealed class EconomicCyclePhase : ITickPhase
                 context.Db,
                 playerId,
                 PlayerNotificationType.EconomicAlert,
-                "Recession warning",
-                $"A recession is expected in {ticksUntilRecession} ticks. Consider reducing risk and preserving liquidity.",
+                new NotificationText(
+                    "recessionWarning",
+                    "Recession warning",
+                    $"A recession is expected in {ticksUntilRecession} ticks. Consider reducing risk and preserving liquidity.",
+                    new { ticks = ticksUntilRecession }),
                 context.CurrentTick);
         }
 
@@ -142,8 +145,11 @@ public sealed class EconomicCyclePhase : ITickPhase
                 context.Db,
                 playerId,
                 PlayerNotificationType.EconomicAlert,
-                marketEvent.Title,
-                marketEvent.Description,
+                new NotificationText(
+                    directionUp ? "commodityShockUp" : "commodityShockDown",
+                    marketEvent.Title,
+                    marketEvent.Description,
+                    new { resource = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, resource.Id, null, resource.Name) }),
                 context.CurrentTick);
         }
     }

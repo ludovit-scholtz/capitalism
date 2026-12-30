@@ -145,16 +145,17 @@ public sealed partial class Mutation
         }
         await ReleaseOfferEscrowAsync(db, escrowBuyerCompanyId, escrowAmountToRelease, escrowCurrencyToRelease);
 
-        db.PlayerNotifications.Add(new PlayerNotification
-        {
-            Id = Guid.NewGuid(),
-            PlayerId = offer.BuyerPlayerId,
-            Type = PlayerNotificationType.BuildingOfferRejected,
-            Title = "Offer rejected",
-            Message = $"Your offer of {offer.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {offer.Building.Name} was rejected by the seller.",
-            BuildingId = offer.BuildingId,
-            CreatedAtTick = gameState?.CurrentTick ?? 0,
-        });
+        PlayerNotificationService.Add(
+            db,
+            offer.BuyerPlayerId,
+            PlayerNotificationType.BuildingOfferRejected,
+            new NotificationText(
+                "offerRejected",
+                "Offer rejected",
+                $"Your offer of {offer.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {offer.Building.Name} was rejected by the seller.",
+                new { price = NotificationArgs.Money(offer.OfferedPrice), currency = currencyCode, building = offer.Building.Name }),
+            gameState?.CurrentTick ?? 0,
+            buildingId: offer.BuildingId);
 
         try
         {

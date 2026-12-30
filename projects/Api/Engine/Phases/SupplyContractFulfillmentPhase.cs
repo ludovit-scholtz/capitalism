@@ -74,7 +74,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         if (cost > 0m && CompanyBankingService.GetAvailableBalance(buyerAccounts) < cost)
         {
             NotifyWaiting(context, contract, sellerCompany, buyerCompany, toldLately,
-                $"{buyerCompany.Name} cannot pay a full delivery from {sellerCompany.Name} in {contract.CurrencyCode}.");
+                new NotificationText(
+                    "contractWaitingFunds",
+                    "Supply contract waiting",
+                    $"{buyerCompany.Name} cannot pay a full delivery from {sellerCompany.Name} in {contract.CurrencyCode}.{WaitingSuffix}",
+                    new { buyer = buyerCompany.Name, seller = sellerCompany.Name, currency = contract.CurrencyCode }));
             return;
         }
 
@@ -90,7 +94,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
         if (buyerPurchaseUnit is null || !context.BuildingsById.TryGetValue(buyerPurchaseUnit.BuildingId, out var buyerBuilding))
         {
             NotifyWaiting(context, contract, sellerCompany, buyerCompany, toldLately,
-                $"{buyerCompany.Name} has no purchasing unit for the delivery from {sellerCompany.Name}.");
+                new NotificationText(
+                    "contractWaitingUnit",
+                    "Supply contract waiting",
+                    $"{buyerCompany.Name} has no purchasing unit for the delivery from {sellerCompany.Name}.{WaitingSuffix}",
+                    new { buyer = buyerCompany.Name, seller = sellerCompany.Name }));
             return;
         }
 
@@ -173,8 +181,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                 context.Db,
                 sellerCompany.PlayerId,
                 PlayerNotificationType.SupplyContractFirstDelivery,
-                "First supply contract delivery completed",
-                $"{buyerCompany.Name} received the first scheduled shipment.",
+                new NotificationText(
+                    "firstDeliverySeller",
+                    "First supply contract delivery completed",
+                    $"{buyerCompany.Name} received the first scheduled shipment.",
+                    new { buyer = buyerCompany.Name }),
                 context.CurrentTick,
                 sellerCompany.Id,
                 relatedEntityType: "SUPPLY_CONTRACT",
@@ -185,8 +196,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                     context.Db,
                     buyerCompany.PlayerId,
                     PlayerNotificationType.SupplyContractFirstDelivery,
-                    "First supply contract delivery completed",
-                    $"{sellerCompany.Name} delivered the first scheduled shipment.",
+                    new NotificationText(
+                        "firstDeliveryBuyer",
+                        "First supply contract delivery completed",
+                        $"{sellerCompany.Name} delivered the first scheduled shipment.",
+                        new { seller = sellerCompany.Name }),
                     context.CurrentTick,
                     buyerCompany.Id,
                     relatedEntityType: "SUPPLY_CONTRACT",
@@ -206,10 +220,10 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             contract.Status = SupplyContractStatus.Fulfilled;
             contract.CompletedAtTick = context.CurrentTick;
             contract.CompletedAtUtc = DateTime.UtcNow;
-            PlayerNotificationService.Add(context.Db, sellerCompany.PlayerId, PlayerNotificationType.SupplyContractFulfilled, "Supply contract fulfilled", "A supply contract reached its final delivery tick.", context.CurrentTick, sellerCompany.Id, relatedEntityType: "SUPPLY_CONTRACT", relatedEntityId: contract.Id);
+            PlayerNotificationService.Add(context.Db, sellerCompany.PlayerId, PlayerNotificationType.SupplyContractFulfilled, new NotificationText("contractFulfilled", "Supply contract fulfilled", "A supply contract reached its final delivery tick."), context.CurrentTick, sellerCompany.Id, relatedEntityType: "SUPPLY_CONTRACT", relatedEntityId: contract.Id);
             if (sellerCompany.PlayerId != buyerCompany.PlayerId)
             {
-                PlayerNotificationService.Add(context.Db, buyerCompany.PlayerId, PlayerNotificationType.SupplyContractFulfilled, "Supply contract fulfilled", "A supply contract reached its final delivery tick.", context.CurrentTick, buyerCompany.Id, relatedEntityType: "SUPPLY_CONTRACT", relatedEntityId: contract.Id);
+                PlayerNotificationService.Add(context.Db, buyerCompany.PlayerId, PlayerNotificationType.SupplyContractFulfilled, new NotificationText("contractFulfilled", "Supply contract fulfilled", "A supply contract reached its final delivery tick."), context.CurrentTick, buyerCompany.Id, relatedEntityType: "SUPPLY_CONTRACT", relatedEntityId: contract.Id);
             }
         }
     }
@@ -275,8 +289,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             context.Db,
             sellerCompany.PlayerId,
             PlayerNotificationType.SupplyContractPenalty,
-            "Supply contract penalty applied",
-            $"Penalty applied for under-delivery: {penaltyPaid:N2} {contract.CurrencyCode}.",
+            new NotificationText(
+                "penaltyPaid",
+                "Supply contract penalty applied",
+                $"Penalty applied for under-delivery: {penaltyPaid:N2} {contract.CurrencyCode}.",
+                new { amount = NotificationArgs.Money(penaltyPaid), currency = contract.CurrencyCode }),
             context.CurrentTick,
             sellerCompany.Id,
             relatedEntityType: "SUPPLY_CONTRACT",
@@ -287,8 +304,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                 context.Db,
                 buyerCompany.PlayerId,
                 PlayerNotificationType.SupplyContractPenalty,
-                "Supply contract penalty applied",
-                $"Penalty credit received: {penaltyPaid:N2} {contract.CurrencyCode}.",
+                new NotificationText(
+                    "penaltyReceived",
+                    "Supply contract penalty applied",
+                    $"Penalty credit received: {penaltyPaid:N2} {contract.CurrencyCode}.",
+                    new { amount = NotificationArgs.Money(penaltyPaid), currency = contract.CurrencyCode }),
                 context.CurrentTick,
                 buyerCompany.Id,
                 relatedEntityType: "SUPPLY_CONTRACT",
@@ -314,11 +334,12 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
             .ToList();
 
     private const long WaitingReminderTicks = 24;
+    private const string WaitingSuffix = " Nothing ships and the contract does not count down until that changes.";
 
     /// <summary>Tells each side why nothing ships, at most once in <see cref="WaitingReminderTicks"/>.</summary>
     private static void NotifyWaiting(
         TickContext context, SupplyContract contract, Company sellerCompany, Company buyerCompany,
-        HashSet<(Guid?, Guid)> toldLately, string reason)
+        HashSet<(Guid?, Guid)> toldLately, NotificationText text)
     {
         foreach (var company in new[] { sellerCompany, buyerCompany }.DistinctBy(company => company.PlayerId))
         {
@@ -331,8 +352,7 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                 context.Db,
                 company.PlayerId,
                 PlayerNotificationType.SupplyContractWaiting,
-                "Supply contract waiting",
-                reason + " Nothing ships and the contract does not count down until that changes.",
+                text,
                 context.CurrentTick,
                 company.Id,
                 severity: PlayerNotificationSeverity.Warning,
@@ -358,8 +378,11 @@ public sealed class SupplyContractFulfillmentPhase : ITickPhase
                 context.Db,
                 company.PlayerId,
                 PlayerNotificationType.SupplyContractEnded,
-                "Supply contract ended",
-                $"The building that supplied {buyer.Name} from {seller.Name} no longer stands. The contract ended without a penalty.",
+                new NotificationText(
+                    "contractSourceGone",
+                    "Supply contract ended",
+                    $"The building that supplied {buyer.Name} from {seller.Name} no longer stands. The contract ended without a penalty.",
+                    new { buyer = buyer.Name, seller = seller.Name }),
                 context.CurrentTick,
                 company.Id,
                 severity: PlayerNotificationSeverity.Warning,

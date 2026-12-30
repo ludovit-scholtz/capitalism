@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'projects/frontend/**'
+      # serverNotifications.test.ts checks the notification texts the game API sends.
+      - 'projects/Api/**'
       - '.github/workflows/frontend-ci-cd.yml'
   push:
     branches:

@@ -17,7 +17,7 @@ import { useReferralStore } from '@/stores/referral'
 import { useEndgameStatus } from '@/composables/useEndgameStatus'
 import { resolveNotificationCopy } from '@/lib/notificationText'
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const { isOffline, updateAvailable, acceptUpdate } = usePwa()
 const auth = useAuthStore()
 const gameStateStore = useGameStateStore()
@@ -96,7 +96,7 @@ async function maybeShowCityUnlockToast() {
       return
     }
 
-    const localizedCopy = resolveNotificationCopy(notification, t, te)
+    const localizedCopy = resolveNotificationCopy(notification, t, te, locale.value)
 
     showCityUnlockToast({
       id: notification.id,

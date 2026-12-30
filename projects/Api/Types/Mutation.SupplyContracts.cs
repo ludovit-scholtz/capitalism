@@ -108,8 +108,11 @@ public sealed partial class Mutation
             db,
             buyerCompany.PlayerId,
             PlayerNotificationType.SupplyContractProposed,
-            "Supply contract proposed",
-            $"{sellerCompany.Name} proposed a long-term supply contract.",
+            new NotificationText(
+                "supplyProposed",
+                "Supply contract proposed",
+                $"{sellerCompany.Name} proposed a long-term supply contract.",
+                new { seller = sellerCompany.Name }),
             currentTick,
             buyerCompany.Id,
             relatedEntityType: "SUPPLY_CONTRACT",
@@ -187,8 +190,10 @@ public sealed partial class Mutation
             db,
             targetPlayer,
             PlayerNotificationType.SupplyContractProposed,
-            "Supply contract counter proposal",
-            "A counter proposal was submitted for your supply contract.",
+            new NotificationText(
+                "supplyCounter",
+                "Supply contract counter proposal",
+                "A counter proposal was submitted for your supply contract."),
             currentTick,
             relatedEntityType: "SUPPLY_CONTRACT",
             relatedEntityId: contract.Id);
@@ -293,8 +298,11 @@ public sealed partial class Mutation
             db,
             proposerCompany.PlayerId,
             PlayerNotificationType.SupplyContractAccepted,
-            "Supply contract accepted",
-            $"{approverCompany.Name} accepted your supply contract.",
+            new NotificationText(
+                "supplyAccepted",
+                "Supply contract accepted",
+                $"{approverCompany.Name} accepted your supply contract.",
+                new { company = approverCompany.Name }),
             currentTick,
             proposerCompanyId,
             relatedEntityType: "SUPPLY_CONTRACT",
@@ -338,8 +346,10 @@ public sealed partial class Mutation
             db,
             targetPlayerId,
             PlayerNotificationType.SupplyContractRejected,
-            "Supply contract rejected",
-            "A supply contract offer was rejected.",
+            new NotificationText(
+                "supplyRejected",
+                "Supply contract rejected",
+                "A supply contract offer was rejected."),
             currentTick,
             relatedEntityType: "SUPPLY_CONTRACT",
             relatedEntityId: contract.Id);

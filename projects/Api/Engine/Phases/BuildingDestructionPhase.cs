@@ -297,8 +297,11 @@ public sealed class BuildingDestructionPhase : ITickPhase
                     context.Db,
                     borrowerCompany.PlayerId,
                     PlayerNotificationType.BuildingDestroyedByDefault,
-                    "Building foreclosed and destroyed",
-                    $"'{building.Name}' was unsold for 3 game days after loan default. The property has been destroyed. Debt payout: {debtPayoutInLoanCurrency:0.##} {loanCurrencyCode}. Surplus returned: {borrowerSurplus:0.##} {buildingCurrencyCode}.",
+                    new NotificationText(
+                        "buildingForeclosed",
+                        "Building foreclosed and destroyed",
+                        $"'{building.Name}' was unsold for 3 game days after loan default. The property has been destroyed. Debt payout: {debtPayoutInLoanCurrency:0.##} {loanCurrencyCode}. Surplus returned: {borrowerSurplus:0.##} {buildingCurrencyCode}.",
+                        new { building = building.Name, debtPaid = NotificationArgs.Money(debtPayoutInLoanCurrency), debtCurrency = loanCurrencyCode, surplus = NotificationArgs.Money(borrowerSurplus), currency = buildingCurrencyCode }),
                     context.CurrentTick,
                     borrowerCompany.Id,
                     building.Id,

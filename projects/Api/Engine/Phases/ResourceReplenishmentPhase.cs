@@ -112,8 +112,11 @@ public sealed class ResourceReplenishmentPhase : ITickPhase
                         context.Db,
                         owner.PlayerId,
                         PlayerNotificationType.MineReplenished,
-                        $"Mine Replenished: {resourceName}",
-                        $"A secondary {resourceName} deposit has been discovered in {lot.Name} ({cityName}). {restoreAmount:0.##} tonnes are now available for extraction.",
+                        new NotificationText(
+                            "mineReplenished",
+                            $"Mine Replenished: {resourceName}",
+                            $"A secondary {resourceName} deposit has been discovered in {lot.Name} ({cityName}). {restoreAmount:0.##} tonnes are now available for extraction.",
+                            new { resource = NotificationArgs.Item(context.ResourceTypesById, context.ProductTypesById, lot.ResourceTypeId, null, resourceName), lot = lot.Name, city = cityName, amount = decimal.Round(restoreAmount, 2) }),
                         tick,
                         owner.Id,
                         lot.BuildingId);

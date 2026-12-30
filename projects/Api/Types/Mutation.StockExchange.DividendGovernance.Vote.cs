@@ -165,8 +165,7 @@ public sealed partial class Mutation
         AppDbContext db,
         Guid companyId,
         long currentTick,
-        string title,
-        string message,
+        NotificationText text,
         string notificationType)
     {
         var shareholdings = await db.Shareholdings
@@ -201,8 +200,7 @@ public sealed partial class Mutation
                 db,
                 playerId,
                 notificationType,
-                title,
-                message,
+                text,
                 currentTick,
                 companyId: companyId);
         }

@@ -40,11 +40,15 @@ public static partial class StockLimitOrderMatchingService
         CancelOrderAndRelease(db, order, into, currentTick);
         await NotifyOwnerAsync(
             db, order,
-            $"The account of your {order.StockSymbol} order is closed. It was cancelled and its cash returned to account {into.AccountNumber}.",
+            new NotificationText(
+                "orderAccountClosed",
+                "Stock order cancelled",
+                $"The account of your {order.StockSymbol} order is closed. It was cancelled and its cash returned to account {into.AccountNumber}.",
+                new { symbol = order.StockSymbol, account = into.AccountNumber }),
             currentTick, ct);
     }
 
-    internal static async Task NotifyOwnerAsync(AppDbContext db, LimitOrder order, string message, long currentTick, CancellationToken ct)
+    internal static async Task NotifyOwnerAsync(AppDbContext db, LimitOrder order, NotificationText text, long currentTick, CancellationToken ct)
     {
         var owner = order.OwnerPlayerId
             ?? await db.Companies.Where(company => company.Id == order.OwnerCompanyId)
@@ -53,7 +57,7 @@ public static partial class StockLimitOrderMatchingService
         if (owner is Guid playerId)
         {
             PlayerNotificationService.Add(
-                db, playerId, PlayerNotificationType.Generic, "Stock order cancelled", message, currentTick,
+                db, playerId, PlayerNotificationType.Generic, text, currentTick,
                 companyId: order.OwnerCompanyId);
         }
     }
@@ -82,7 +86,13 @@ public static partial class StockLimitOrderMatchingService
             _ = order.Side == LimitOrderSide.Buy ? buyOrders.Remove(order) : sellOrders.Remove(order);
 
             await NotifyOwnerAsync(
-                db, order, $"Your {order.StockSymbol} order settled on a bank deposit, which cannot trade. It was cancelled{returned}.",
+                db,
+                order,
+                new NotificationText(
+                    returned.Length > 0 ? "orderOnDepositReturned" : "orderOnDeposit",
+                    "Stock order cancelled",
+                    $"Your {order.StockSymbol} order settled on a bank deposit, which cannot trade. It was cancelled{returned}.",
+                    new { symbol = order.StockSymbol }),
                 currentTick, ct);
         }
     }

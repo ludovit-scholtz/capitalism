@@ -196,8 +196,11 @@ public sealed partial class Mutation
                 db,
                 targetCompany.PlayerId,
                 PlayerNotificationType.TakeoverAlert,
-                "Takeover alert",
-                $"{player.DisplayName} reached {decimal.Round(controlledOwnershipRatio * 100m, 1):0.#}% ownership in {targetCompany.Name}.",
+                new NotificationText(
+                    "takeover",
+                    "Takeover alert",
+                    $"{player.DisplayName} reached {decimal.Round(controlledOwnershipRatio * 100m, 1):0.#}% ownership in {targetCompany.Name}.",
+                    new { player = player.DisplayName, percent = decimal.Round(controlledOwnershipRatio * 100m, 1), company = targetCompany.Name }),
                 currentTick,
                 targetCompany.Id,
                 severity: PlayerNotificationSeverity.Critical,
