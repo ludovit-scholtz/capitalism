@@ -120,37 +120,46 @@ public static partial class CustomerDeposits
         AppDbContext db, Guid companyId, IReadOnlyCollection<BankAccount> accounts, BankAccount deposit, decimal amount,
         long tick, CancellationToken cancellationToken)
     {
-        var sources = accounts
-            .Where(account => !account.IsCustomerDeposit && !account.IsBaseCapitalDeposit && account.Balance > 0m
-                && account.CurrencyCode != deposit.CurrencyCode)
+        var ordinary = accounts.Where(account => !account.IsCustomerDeposit && !account.IsBaseCapitalDeposit).ToList();
+        var sources = ordinary
+            .Where(account => account.Balance > 0m && account.CurrencyCode != deposit.CurrencyCode)
             .ToList();
-        if (sources.Count == 0)
+        // An overdraft would swallow what is converted, at a fee and without paying the charge: such a shortfall is borrowed.
+        var overdrawn = ordinary.Any(account => account.CurrencyCode == deposit.CurrencyCode && account.Balance < 0m);
+        if (sources.Count == 0 || overdrawn)
         {
             return default;
         }
 
         var rates = await CompanyMoney.LoadRatesAsync(db);
         var batch = CompanyMoney.FromUsd(OwnBankConversionBatchUsd, deposit.CurrencyCode, rates);
-        // An overdraft of the receiving currency takes the converted money first, so it is converted on top.
-        var overdraft = accounts
-            .Where(account => !account.IsCustomerDeposit && !account.IsBaseCapitalDeposit
-                && account.CurrencyCode == deposit.CurrencyCode)
-            .Sum(account => Math.Max(0m, -account.Balance));
-
         var sourceIds = sources.Select(account => account.Id).ToList();
         var since = tick - OwnCurrencyReserveTicks;
         var spent = await db.LedgerEntries
             .AsNoTracking()
-            .Where(entry => entry.CompanyId == companyId && entry.RecordedAtTick > since && entry.Amount < 0m
+            .Where(entry => entry.CompanyId == companyId && entry.RecordedAtTick >= since && entry.Amount < 0m
                 && entry.BankAccountId != null && sourceIds.Contains(entry.BankAccountId.Value)
-                && !LedgerCalculator.NotOperatingProfit.Contains(entry.Category))
+                && (entry.Category == LedgerCategory.LoanRepaymentPrincipal
+                    || !LedgerCalculator.NotOperatingProfit.Contains(entry.Category)))
             .Select(entry => new { AccountId = entry.BankAccountId!.Value, entry.Amount })
             .ToListAsync(cancellationToken);
         var keep = spent.GroupBy(entry => entry.AccountId).ToDictionary(group => group.Key, group => -group.Sum(entry => entry.Amount));
 
+        // The next instalment of each loan stays on the account that pays it, however long the interval.
+        var instalments = await db.Loans
+            .AsNoTracking()
+            .Where(loan => loan.BorrowerCompanyId == companyId && loan.RemainingPrincipal > 0m
+                && loan.BorrowerBankAccountId != null && sourceIds.Contains(loan.BorrowerBankAccountId.Value))
+            .Select(loan => new { AccountId = loan.BorrowerBankAccountId!.Value, loan.PaymentAmount })
+            .ToListAsync(cancellationToken);
+        foreach (var instalment in instalments)
+        {
+            keep[instalment.AccountId] = keep.GetValueOrDefault(instalment.AccountId) + instalment.PaymentAmount;
+        }
+
         return await BankCurrencyCover.ConvertAsync(
-            db, companyId, sources, deposit.CurrencyCode, Math.Min(deposit.Balance, Math.Max(amount, batch)) + overdraft, rates,
-            tick, cancellationToken, keep);
+            db, companyId, sources, deposit.CurrencyCode, Math.Min(deposit.Balance, Math.Max(amount, batch)), rates, tick,
+            cancellationToken, keep);
     }
 
     private static LedgerEntry Row(Guid companyId, Guid bankId, Guid accountId, string category, decimal amount, string description, long tick)
