@@ -43,7 +43,7 @@ public sealed partial class Mutation
         }
 
         wallet.Balance -= own;
-        db.NoteWalletMovement(wallet.Id, WalletMovement.FounderContribution, -own);
+        db.NoteWalletMovement(wallet, WalletMovement.FounderContribution, -own);
         wallet.ConcurrencyToken = Guid.NewGuid();
         var eur = Math.Round((own + relief) * rate, 2);
         var topUp = relief > 0m ? $" and {relief:N0} USD restart top-up" : string.Empty;

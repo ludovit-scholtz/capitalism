@@ -21,7 +21,9 @@ public sealed partial class AppDbContext
                 ChangeTracker.DetectChanges();
             }
 
-            return base.SaveChanges(acceptAllChangesOnSuccess);
+            var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+            _walletNotes.Clear();
+            return saved;
         }
         catch
         {
@@ -30,7 +32,6 @@ public sealed partial class AppDbContext
         }
         finally
         {
-            _walletNotes.Clear();
             ChangeTracker.AutoDetectChangesEnabled = autoDetectChanges;
         }
     }
@@ -52,7 +53,9 @@ public sealed partial class AppDbContext
                 ChangeTracker.DetectChanges();
             }
 
-            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            _walletNotes.Clear();
+            return saved;
         }
         catch
         {
@@ -61,7 +64,6 @@ public sealed partial class AppDbContext
         }
         finally
         {
-            _walletNotes.Clear();
             ChangeTracker.AutoDetectChangesEnabled = autoDetectChanges;
         }
     }

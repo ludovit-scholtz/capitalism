@@ -43,7 +43,7 @@ public sealed partial class Mutation
         {
             await AssertSufficientFiat(db, playerId, currencyCode, input.Amount);
             // Pool: fiat increases by full input amount (fee stays in pool), gold decreases
-            await DeductFiat(db, playerId, currencyCode, input.Amount);
+            await DeductFiat(db, playerId, currencyCode, input.Amount, WalletMovement.SwapOut(currencyCode, "XAU"));
             await CreditGold(db, playerId, outputAmount);
             pool.FiatReserve += input.Amount;   // full input (fee stays in pool reserves)
             pool.GoldReserve -= outputAmount;
@@ -52,7 +52,7 @@ public sealed partial class Mutation
         {
             await AssertSufficientGold(db, playerId, input.Amount);
             await DeductGold(db, playerId, input.Amount);
-            await CreditFiat(db, playerId, currencyCode, outputAmount);
+            await CreditFiat(db, playerId, currencyCode, outputAmount, WalletMovement.SwapIn("XAU", currencyCode));
             pool.GoldReserve += input.Amount;
             pool.FiatReserve -= outputAmount;
         }
@@ -185,18 +185,18 @@ public sealed partial class Mutation
             throw new GraphQLException(ErrorBuilder.New().SetMessage($"Insufficient available gold. Available: {available:F8} XAU, required: {required:F8} XAU.").SetCode("INSUFFICIENT_GOLD").Build());
     }
 
-    private static async Task DeductFiat(AppDbContext db, Guid playerId, string currencyCode, decimal amount)
+    private static async Task DeductFiat(AppDbContext db, Guid playerId, string currencyCode, decimal amount, WalletMovement movement)
     {
         var bal = await PersonalBankAccountService.GetTrackedAccountAsync(db, playerId, currencyCode)
             ?? throw new GraphQLException(ErrorBuilder.New().SetMessage($"No {currencyCode} balance found.").SetCode("INSUFFICIENT_FUNDS").Build());
 
         bal.Balance -= amount;
-        db.NoteWalletMovement(bal.Id, WalletMovement.SwapOut(currencyCode, "XAU"), -amount);
+        db.NoteWalletMovement(bal, movement, -amount);
     }
 
-    private static async Task CreditFiat(AppDbContext db, Guid playerId, string currencyCode, decimal amount)
+    private static async Task CreditFiat(AppDbContext db, Guid playerId, string currencyCode, decimal amount, WalletMovement movement)
     {
-        await PersonalBankAccountService.CreditTrackedBalanceAsync(db, playerId, currencyCode, amount, movement: WalletMovement.SwapIn("XAU", currencyCode));
+        await PersonalBankAccountService.CreditTrackedBalanceAsync(db, playerId, currencyCode, amount, movement: movement);
     }
 
     private static async Task DeductGold(AppDbContext db, Guid playerId, decimal amount)

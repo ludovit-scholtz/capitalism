@@ -276,7 +276,17 @@ public sealed partial class Query
         else if (recorded.Count > 0)
         {
             var recordedSince = recorded.Min(entry => entry.RecordedAtTick);
-            movementEntries.RemoveAll(entry => entry.RecordedAtTick >= recordedSince && entry.RecordedAtTick > 0);
+            movementEntries.RemoveAll(entry => entry.RecordedAtTick > recordedSince);
+            // In the first recorded tick only what has a row of its own goes: the rest happened before rows were kept.
+            foreach (var entry in recorded.Where(entry => entry.RecordedAtTick == recordedSince))
+            {
+                var twin = movementEntries.FindIndex(row => row.RecordedAtTick == recordedSince
+                    && row.Category == entry.Category && row.Amount == entry.Amount);
+                if (twin >= 0)
+                {
+                    movementEntries.RemoveAt(twin);
+                }
+            }
         }
 
         movementEntries.AddRange(recorded.Where(entry => entry.Amount != 0m).Select(entry => new BankStatementRow

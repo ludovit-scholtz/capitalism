@@ -6,16 +6,18 @@ namespace Api.Data;
 
 public sealed partial class AppDbContext
 {
-    private readonly List<(Guid AccountId, WalletMovement Movement, decimal Amount)> _walletNotes = [];
+    // Tied to the tracked instance: after ChangeTracker.Clear() an account is loaded anew and old notes no longer apply,
+    // while a save retried on the same instances still finds them.
+    private readonly List<(BankAccount Account, WalletMovement Movement, decimal Amount)> _walletNotes = [];
 
     public DbSet<WalletEntry> WalletEntries => Set<WalletEntry>();
 
     /// <summary>Names part of an account's next balance change. Ignored for accounts that are not personal.</summary>
-    public void NoteWalletMovement(Guid accountId, WalletMovement movement, decimal amount)
+    public void NoteWalletMovement(BankAccount account, WalletMovement movement, decimal amount)
     {
         if (amount != 0m)
         {
-            _walletNotes.Add((accountId, movement, amount));
+            _walletNotes.Add((account, movement, amount));
         }
     }
 
@@ -25,7 +27,8 @@ public sealed partial class AppDbContext
     /// </summary>
     private async Task<List<WalletEntry>> AddWalletEntriesAsync(CancellationToken cancellationToken)
     {
-        var notes = _walletNotes.ToLookup(note => note.AccountId);
+        var notes = _walletNotes.ToLookup(note => note.Account, note => (note.Movement, note.Amount),
+            (IEqualityComparer<BankAccount>)ReferenceEqualityComparer.Instance);
         var changes = ChangeTracker.Entries<BankAccount>()
             .Where(entry => entry.Entity is { PlayerId: not null, CompanyId: null }
                 && entry.State is EntityState.Added or EntityState.Modified or EntityState.Unchanged)
@@ -35,7 +38,7 @@ public sealed partial class AppDbContext
                 Delta: entry.State == EntityState.Added
                     ? entry.Entity.Balance
                     : entry.Entity.Balance - entry.Property(account => account.Balance).OriginalValue))
-            .Where(change => change.Opening || change.Delta != 0m || notes.Contains(change.Account.Id))
+            .Where(change => change.Opening || change.Delta != 0m || notes.Contains(change.Account))
             .ToList();
         var rows = new List<WalletEntry>();
         if (changes.Count == 0)
@@ -48,7 +51,7 @@ public sealed partial class AppDbContext
         var now = DateTime.UtcNow;
         foreach (var (account, opening, delta) in changes)
         {
-            var parts = notes[account.Id].Select(note => (note.Movement, note.Amount)).ToList();
+            var parts = notes[account].ToList();
             var rest = delta - parts.Sum(part => part.Amount);
             if (rest != 0m || (opening && parts.Count == 0))
             {
@@ -61,7 +64,8 @@ public sealed partial class AppDbContext
                 Id = Guid.NewGuid(),
                 BankAccountId = account.Id,
                 Category = part.Movement.Category,
-                Description = part.Movement.Description,
+                // A player's own transfer text can be longer than the column.
+                Description = part.Movement.Description.Length <= 300 ? part.Movement.Description : part.Movement.Description[..300],
                 Amount = part.Amount,
                 IsOpening = opening && index == 0,
                 RecordedAtTick = tick,

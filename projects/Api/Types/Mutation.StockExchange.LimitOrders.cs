@@ -70,7 +70,6 @@ public sealed partial class Mutation
             }
 
             settlementAccount.Balance -= reserveRequired;
-            db.NoteWalletMovement(settlementAccount.Id, WalletMovement.OrderReserve(StockSymbolCodec.FromCompanyId(companyId), -reserveRequired), -reserveRequired);
         }
         else
         {
@@ -112,7 +111,7 @@ public sealed partial class Mutation
         db.LimitOrders.Add(order);
         if (side == LimitOrderSide.Buy)
         {
-            StockLimitOrderMatchingService.RecordReserve(db, order, -order.ReservedCashRemaining, currentTick);
+            StockLimitOrderMatchingService.RecordReserve(db, order, -order.ReservedCashRemaining, currentTick, settlementAccount);
             // A transfer that read the balance before the reservation must not save over it.
             settlementAccount.ConcurrencyToken = Guid.NewGuid();
         }

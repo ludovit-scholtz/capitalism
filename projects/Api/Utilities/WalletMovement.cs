@@ -18,6 +18,18 @@ public sealed record WalletMovement(string Category, string Description)
 
     public static WalletMovement RetiredDeposit { get; } = new(LedgerCategory.DepositWithdrawn, "Personal deposit paid back into your account");
 
+    public static WalletMovement PoolDeposit { get; } = new(LedgerCategory.Other, "Added to the gold liquidity pool");
+
+    public static WalletMovement PoolWithdrawal { get; } = new(LedgerCategory.Other, "Returned from the gold liquidity pool");
+
+    public static WalletMovement ClosedBankDeposit(string bankName) => new(LedgerCategory.DepositWithdrawn, $"Deposit returned: {bankName} was closed");
+
+    public static WalletMovement TransferOut(string? note) => new(
+        LedgerCategory.BankAccountTransferOut, string.IsNullOrWhiteSpace(note) ? "Bank account transfer" : note.Trim());
+
+    public static WalletMovement TransferIn(string? note) => new(
+        LedgerCategory.BankAccountTransferIn, string.IsNullOrWhiteSpace(note) ? "Bank account transfer" : note.Trim());
+
     public static WalletMovement Other { get; } = new(LedgerCategory.Other, "Account movement");
 
     public static WalletMovement Dividend(string companyName) => new(LedgerCategory.Dividend, $"Dividend from {companyName}");

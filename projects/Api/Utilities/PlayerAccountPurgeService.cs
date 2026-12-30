@@ -168,7 +168,7 @@ public sealed partial class PlayerAccountPurgeService(AppDbContext db)
             .FirstOrDefaultDeterministicAsync(cancellationToken);
         foreach (var order in orders.Where(o => o.ReservedCashRemaining > 0m && !deletedAccountIds.Contains(o.SettlementBankAccountId)))
         {
-            StockLimitOrderMatchingService.RecordReserve(db, order, order.ReservedCashRemaining, currentTick);
+            StockLimitOrderMatchingService.RecordReserve(db, order, order.ReservedCashRemaining, currentTick, order.SettlementBankAccount);
             order.SettlementBankAccount.Balance += order.ReservedCashRemaining;
             // So that a tick holding the old balance cannot save over the refund.
             order.SettlementBankAccount.ConcurrencyToken = Guid.NewGuid();

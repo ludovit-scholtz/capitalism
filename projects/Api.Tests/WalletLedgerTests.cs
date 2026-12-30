@@ -80,6 +80,60 @@ public sealed class WalletLedgerTests
         Assert.Equal([200_000m, 7m, 9m], amounts);
     }
 
+    [Fact]
+    public async Task ABuyOrder_ShowsTheCashSetAsideOnce_AndItsRelease()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var (token, playerId) = await RegisterAsync(client);
+        var (_, ownerId) = await RegisterAsync(client);
+        Guid walletId, companyId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            walletId = (await db.BankAccounts.SingleAsync(a => a.PlayerId == playerId && a.CurrencyCode == "USD")).Id;
+            db.Companies.Add(new Company { Id = companyId, PlayerId = ownerId, Name = "Listed", TotalSharesIssued = 1_000m });
+            await db.SaveChangesAsync();
+        }
+
+        var placed = await TestHelpers.ExecuteGraphQlAsync(
+            client,
+            "mutation($input: PlaceLimitOrderInput!) { placeLimitOrder(input: $input) { id } }",
+            new { input = new { stockSymbol = StockSymbolCodec.FromCompanyId(companyId), side = "BUY", limitPrice = 10m, quantity = 5 } },
+            token);
+        var orderId = placed.GetProperty("data").GetProperty("placeLimitOrder").GetProperty("id").GetGuid();
+        await TestHelpers.ExecuteGraphQlAsync(
+            client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = orderId }, token);
+
+        var rows = await StatementAsync(client, token, walletId);
+
+        Assert.Equal(
+            [LedgerCategory.BankAccountTransferIn, LedgerCategory.StockOrderReserve, LedgerCategory.StockOrderReserve],
+            rows.Select(row => row.Category).ToArray());
+        Assert.True(rows[1].Amount < 0m);
+        Assert.Equal(-rows[1].Amount, rows[2].Amount);
+    }
+
+    [Fact]
+    public async Task ADescriptionLeftFromBeforeTheTrackerWasCleared_IsNotRecorded()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var (_, playerId) = await RegisterAsync(client);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var player = await db.Players.SingleAsync(p => p.Id == playerId);
+        await PersonalBankAccountService.DebitTrackedGrossCashAsync(db, player, 100m, movement: WalletMovement.Tax);
+        db.ChangeTracker.Clear();
+
+        var wallet = await db.BankAccounts.SingleAsync(a => a.PlayerId == playerId && a.CurrencyCode == "USD");
+        wallet.Balance += 1m;
+        await db.SaveChangesAsync();
+
+        var rows = await db.WalletEntries.AsNoTracking().Where(e => e.BankAccountId == wallet.Id && !e.IsOpening).ToListAsync();
+        Assert.Equal(1m, Assert.Single(rows).Amount);
+    }
+
     private static async Task<(string Token, Guid PlayerId)> RegisterAsync(HttpClient client)
     {
         var response = await TestHelpers.ExecuteGraphQlAsync(

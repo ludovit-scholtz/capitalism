@@ -111,7 +111,7 @@ public sealed partial class Mutation
             }
 
             settlementAccount.Balance -= totalValue;
-            db.NoteWalletMovement(settlementAccount.Id, WalletMovement.SharePurchase($"{shareCount:0.####} {targetCompany.Name}"), -totalValue);
+            db.NoteWalletMovement(settlementAccount, WalletMovement.SharePurchase($"{shareCount:0.####} {targetCompany.Name}"), -totalValue);
             personalCashAfterTrade = settlementAccount.Balance;
             db.PersonTradeRecords.Add(new PersonTradeRecord
             {
@@ -350,7 +350,7 @@ public sealed partial class Mutation
         {
             taxReserved = decimal.Round(totalValue * GameConstants.PersonalStockSaleTaxRate, 4, MidpointRounding.AwayFromZero);
             settlementAccount.Balance += totalValue;
-            db.NoteWalletMovement(settlementAccount.Id, WalletMovement.ShareSale($"{shareCount:0.####} {targetCompany.Name}"), totalValue);
+            db.NoteWalletMovement(settlementAccount, WalletMovement.ShareSale($"{shareCount:0.####} {targetCompany.Name}"), totalValue);
             personalCashAfterTrade = settlementAccount.Balance;
             player.PersonalTaxReserve += taxReserved;
             db.PersonTradeRecords.Add(new PersonTradeRecord

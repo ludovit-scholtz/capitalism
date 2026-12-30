@@ -141,7 +141,7 @@ public static class PersonalBankAccountService
     {
         var account = await EnsureTrackedAccountAsync(db, playerId, currencyCode, cancellationToken);
         account.Balance -= amount;
-        db.NoteWalletMovement(account.Id, movement ?? WalletMovement.Other, -amount);
+        db.NoteWalletMovement(account, movement ?? WalletMovement.Other, -amount);
         return account.Balance;
     }
 
@@ -155,7 +155,7 @@ public static class PersonalBankAccountService
     {
         var account = await EnsureTrackedAccountAsync(db, playerId, currencyCode, cancellationToken);
         account.Balance += amount;
-        db.NoteWalletMovement(account.Id, movement ?? WalletMovement.Other, amount);
+        db.NoteWalletMovement(account, movement ?? WalletMovement.Other, amount);
         return account.Balance;
     }
 
@@ -225,7 +225,7 @@ public static class PersonalBankAccountService
     {
         var settlementAccount = await EnsureTrackedSettlementAccountAsync(db, player, cancellationToken);
         settlementAccount.Balance -= amount;
-        db.NoteWalletMovement(settlementAccount.Id, movement ?? WalletMovement.Other, -amount);
+        db.NoteWalletMovement(settlementAccount, movement ?? WalletMovement.Other, -amount);
         return settlementAccount.Balance;
     }
 
@@ -238,7 +238,7 @@ public static class PersonalBankAccountService
     {
         var settlementAccount = await EnsureTrackedSettlementAccountAsync(db, player, cancellationToken);
         settlementAccount.Balance += amount;
-        db.NoteWalletMovement(settlementAccount.Id, movement ?? WalletMovement.Other, amount);
+        db.NoteWalletMovement(settlementAccount, movement ?? WalletMovement.Other, amount);
         return settlementAccount.Balance;
     }
 

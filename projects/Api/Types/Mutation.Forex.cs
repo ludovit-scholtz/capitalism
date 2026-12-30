@@ -120,7 +120,7 @@ public sealed partial class Mutation
                     throw new GraphQLException(ErrorBuilder.New().SetMessage("Insufficient funds.").SetCode("INSUFFICIENT_FUNDS").Build());
 
                 fromAccount.Balance -= input.Amount;
-                db.NoteWalletMovement(fromAccount.Id, WalletMovement.SwapOut(fromCode, toCode), -input.Amount);
+                db.NoteWalletMovement(fromAccount, WalletMovement.SwapOut(fromCode, toCode), -input.Amount);
                 fromCompanyAccount = fromAccount.CompanyId.HasValue ? fromAccount : null;
             }
             else
@@ -152,7 +152,7 @@ public sealed partial class Mutation
                         ?? throw new GraphQLException(ErrorBuilder.New().SetMessage("No " + fromCode + " balance found.").SetCode("INSUFFICIENT_FUNDS").Build());
 
                     fromBalance.Balance -= input.Amount;
-                    db.NoteWalletMovement(fromBalance.Id, WalletMovement.SwapOut(fromCode, toCode), -input.Amount);
+                    db.NoteWalletMovement(fromBalance, WalletMovement.SwapOut(fromCode, toCode), -input.Amount);
                 }
             }
 
@@ -175,7 +175,7 @@ public sealed partial class Mutation
                     throw DepositSwapError();
 
                 toAccount.Balance += toAmount;
-                db.NoteWalletMovement(toAccount.Id, WalletMovement.SwapIn(fromCode, toCode), toAmount);
+                db.NoteWalletMovement(toAccount, WalletMovement.SwapIn(fromCode, toCode), toAmount);
                 toCompanyAccount = toAccount.CompanyId.HasValue ? toAccount : null;
             }
             else
@@ -194,7 +194,7 @@ public sealed partial class Mutation
                 {
                     var toBalance = await PersonalBankAccountService.EnsureTrackedAccountAsync(db, playerId, toCode);
                     toBalance.Balance += toAmount;
-                    db.NoteWalletMovement(toBalance.Id, WalletMovement.SwapIn(fromCode, toCode), toAmount);
+                    db.NoteWalletMovement(toBalance, WalletMovement.SwapIn(fromCode, toCode), toAmount);
                 }
             }
 
