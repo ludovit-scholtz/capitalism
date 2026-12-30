@@ -193,6 +193,8 @@ public sealed partial class Mutation
         [Service] IHttpContextAccessor httpContextAccessor)
     {
         var choice = NormalizeVoteChoice(input.Choice);
+        // A merger moves shares and votes: a vote cast alongside one is taken before or after it, not between.
+        using var orderBook = await StockLimitOrderMatchingService.LockOrderBookAsync(httpContextAccessor.HttpContext!.RequestAborted);
         var currentTick = await GetCurrentTickAsync(db);
 
         var proposal = await db.DividendProposals

@@ -160,6 +160,28 @@ public sealed class CompanyMergeTaxTests
                 });
             }
 
+            // Both companies hold shares of a third one, where only the target has voted so far.
+            var third = new Company
+            {
+                Id = Guid.NewGuid(), PlayerId = playerId, Name = "Third Co", TotalSharesIssued = 100m,
+                FoundedAtUtc = DateTime.UtcNow, FoundedAtTick = 0L,
+            };
+            var thirdProposal = new DividendProposal
+            {
+                Id = Guid.NewGuid(), CompanyId = third.Id, StockSymbol = "THD", ProposedByAccountId = playerId,
+                DividendPerShare = 1m, TotalPayout = 100m, Status = DividendProposalStatus.Voting, VotingCloseTick = 100L,
+            };
+            db.Companies.Add(third);
+            db.DividendProposals.Add(thirdProposal);
+            db.Shareholdings.AddRange(
+                new Shareholding { Id = Guid.NewGuid(), CompanyId = third.Id, OwnerCompanyId = target.Id, ShareCount = 30m },
+                new Shareholding { Id = Guid.NewGuid(), CompanyId = third.Id, OwnerCompanyId = destination.Id, ShareCount = 10m });
+            db.DividendVotes.Add(new DividendVote
+            {
+                Id = Guid.NewGuid(), ProposalId = thirdProposal.Id, VoterAccountId = target.Id, VoterAccountType = "COMPANY",
+                SharesVoted = 30m, VoteChoice = DividendVoteChoice.For,
+            });
+
             await db.SaveChangesAsync();
             targetCompanyId = target.Id;
             destinationCompanyId = destination.Id;
@@ -202,6 +224,9 @@ public sealed class CompanyMergeTaxTests
                 Assert.InRange(cashTransferred, targetBalance + crownsInUsd - 0.01m, targetBalance + crownsInUsd + 0.01m);
                 Assert.True(cashTransferred < targetBalance + targetCrownBalance, "crowns must not count as dollars");
             }
+
+            var passedOn = await db.DividendVotes.SingleAsync();
+            Assert.Equal((destinationCompanyId, 40m), (passedOn.VoterAccountId, passedOn.SharesVoted));
 
             var destinationAccounts = await db.BankAccounts.Where(a => a.CompanyId == destinationCompanyId).ToListAsync();
             var destinationBalance = destinationAccounts.Sum(a => a.Balance);

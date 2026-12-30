@@ -48,17 +48,25 @@ public sealed partial class Mutation
     }
 
     /// <summary>
-    /// The successor takes over the absorbed company's shares. Where it has not voted yet, the absorbed company's vote on an
-    /// open proposal is withdrawn, so that the successor votes with all of them; where it has, that vote stands for the
-    /// inherited shares. Either way no share votes twice.
+    /// The successor takes over the absorbed company's shares. Where it has not voted on an open proposal yet, the
+    /// absorbed company's vote becomes its own and covers all the shares it now holds; where it has, both votes stand, each
+    /// for its own shares. Either way a cast vote counts and no share votes twice. Call before the shares change hands.
     /// </summary>
-    private static async Task WithdrawAbsorbedVotesAsync(AppDbContext db, Guid absorbedCompanyId, Guid destinationCompanyId)
+    private static async Task PassOnAbsorbedVotesAsync(AppDbContext db, Guid absorbedCompanyId, Guid destinationCompanyId)
     {
         var votes = await db.DividendVotes
+            .Include(vote => vote.Proposal)
             .Where(vote => vote.VoterAccountId == absorbedCompanyId && vote.Proposal.Status == DividendProposalStatus.Voting
                 && !db.DividendVotes.Any(other => other.ProposalId == vote.ProposalId && other.VoterAccountId == destinationCompanyId))
             .ToListAsync();
-        db.DividendVotes.RemoveRange(votes);
+        foreach (var vote in votes)
+        {
+            var ownShares = await db.Shareholdings
+                .Where(holding => holding.CompanyId == vote.Proposal.CompanyId && holding.OwnerCompanyId == destinationCompanyId)
+                .SumAsync(holding => holding.ShareCount);
+            vote.VoterAccountId = destinationCompanyId;
+            vote.SharesVoted += ownShares;
+        }
     }
 
     /// <summary>What the merger has booked on each account of the absorbed company so far.</summary>
