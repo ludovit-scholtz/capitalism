@@ -193,6 +193,7 @@ public sealed class LedgerStatementTotalsTests
             rows.Add(Entry(LedgerCategory.Revenue, 50m, companyId, buildingId, tick));
             rows.Add(Entry(LedgerCategory.BuildingSale, 9000m, companyId, buildingId, tick));
             rows.Add(Entry(LedgerCategory.BuildingAcquisition, -8000m, companyId, buildingId, tick));
+            rows.Add(Entry(LedgerCategory.UnitUpgrade, -700m, companyId, buildingId, tick));
             db.LedgerEntries.AddRange(rows);
             await db.SaveChangesAsync();
         }

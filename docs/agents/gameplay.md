@@ -349,7 +349,7 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 - The categories behind each statement line are lists in `LedgerCalculator`, shared by the totals and the drill-down. A new `LedgerCategory` must join one (a test checks).
 - `SPOILAGE_LOSS` and `DISCARDED_RESOURCES` are not counted: no money moves and the goods were expensed when bought.
-- Building and city figures leave out `BuildingTradeCategories` on both sides. Installing units writes a `CONSTRUCTION_COST` row.
+- Building and city figures leave out `BuildingInvestmentCategories` (purchase, construction, upgrades, sale) on both sides. Installing units writes a `CONSTRUCTION_COST` row.
 - Taxable income was deliberately left as it was, so no player pays more tax without a decision.
 - A description starting `LedgerEntry.InternalSalePrefix` marks a sale between a company's own buildings, which the city report does not count.
 

@@ -549,7 +549,7 @@ function sparklineHeight(summary: CompanyCityFinancialSummary, revenue: number):
             <tr v-for="entry in drillEntries" :key="entry.id">
               <td>
                 <div class="flex flex-col gap-1">
-                  <span>{{ entry.productName ?? entry.resourceName ?? entry.description }}</span>
+                  <span>{{ drillCategory.startsWith('OTHER') ? entry.description : (entry.productName ?? entry.resourceName ?? entry.description) }}</span>
                   <span v-if="entry.eventTag" class="event-tag" :title="entry.eventDescription ?? entry.eventTag">{{ entry.eventTag }}</span>
                 </div>
               </td>

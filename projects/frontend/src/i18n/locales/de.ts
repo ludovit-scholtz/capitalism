@@ -2579,7 +2579,7 @@ export default {
       UNIT_UPGRADE: 'Einheit-Upgrade',
       MARKETING: 'Vermarktung',
       TAX: 'Steuer',
-      OTHER: 'Sonstiges',
+      OTHER: 'Bußgelder, Vertragsstrafen und sonstige Kosten',
       OTHER_INCOME: 'Einnahmen aus Verträgen, Energie und Stromnetz',
       STOCK_PURCHASE: 'Aktienkauf',
       STOCK_SALE: 'Aktienverkauf',

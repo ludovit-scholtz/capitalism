@@ -2577,7 +2577,7 @@ export default {
       UNIT_UPGRADE: 'Unit Upgrade',
       MARKETING: 'Marketing',
       TAX: 'Tax',
-      OTHER: 'Other',
+      OTHER: 'Fines, penalties and other costs',
       OTHER_INCOME: 'Contracts, energy and grid income',
       STOCK_PURCHASE: 'Stock Purchase',
       STOCK_SALE: 'Stock Sale',

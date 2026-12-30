@@ -2572,7 +2572,7 @@ export default {
       UNIT_UPGRADE: 'Vylepšenie jednotky',
       MARKETING: 'Propagácia',
       TAX: 'Daň',
-      OTHER: 'Ostatné',
+      OTHER: 'Pokuty, penále a ostatné náklady',
       OTHER_INCOME: 'Príjmy z kontraktov, energie a siete',
       STOCK_PURCHASE: 'Nákup akcií',
       STOCK_SALE: 'Predaj akcií',

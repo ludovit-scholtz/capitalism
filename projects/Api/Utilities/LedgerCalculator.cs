@@ -82,13 +82,13 @@ public static class LedgerCalculator
         [LedgerCategory.Other, LedgerCategory.GridFine, LedgerCategory.SupplyContractPenalty];
 
     /// <summary>
-    /// Buying, building and selling a building. They turn money into an asset or back, so the figures of what a building
-    /// or city earns and spends leave out both sides.
+    /// Buying, building, upgrading and selling a building. They turn money into an asset or back, so the figures of what a
+    /// building or city earns and spends leave out both sides.
     /// </summary>
-    public static readonly string[] BuildingTradeCategories =
+    public static readonly string[] BuildingInvestmentCategories =
     [
-        LedgerCategory.PropertyPurchase, LedgerCategory.ConstructionCost, LedgerCategory.BuildingAcquisition,
-        LedgerCategory.BuildingSale,
+        LedgerCategory.PropertyPurchase, LedgerCategory.ConstructionCost, LedgerCategory.UnitUpgrade,
+        LedgerCategory.BuildingAcquisition, LedgerCategory.BuildingSale,
     ];
 
     private static decimal CostOf(IEnumerable<LedgerEntry> entries, string[] categories)

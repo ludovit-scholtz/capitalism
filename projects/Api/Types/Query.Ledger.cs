@@ -158,8 +158,8 @@ public sealed partial class Query
         var currentCash = InLedgerCurrency(company.BankAccounts);
 
         var buildingSummaries = entries
-            // What a building was bought, built or sold for is not what it earns or spends.
-            .Where(e => e.BuildingId.HasValue && !LedgerCalculator.BuildingTradeCategories.Contains(e.Category)
+            // What a building was bought, built, upgraded or sold for is not what it earns or spends.
+            .Where(e => e.BuildingId.HasValue && !LedgerCalculator.BuildingInvestmentCategories.Contains(e.Category)
                 && !LedgerCalculator.MoneyMovements.Contains(e.Category))
             .GroupBy(e => e.BuildingId!.Value)
             .Select(g =>
@@ -321,7 +321,7 @@ public sealed partial class Query
                 && e.BuildingId.HasValue
                 && e.RecordedAtTick >= startTick
                 && e.RecordedAtTick <= endTick
-                && !LedgerCalculator.BuildingTradeCategories.Contains(e.Category)
+                && !LedgerCalculator.BuildingInvestmentCategories.Contains(e.Category)
                 && !LedgerCalculator.MoneyMovements.Contains(e.Category))
             .Select(e => new { e.BuildingId, e.Amount, e.RecordedAtTick })
             .ToListAsync();

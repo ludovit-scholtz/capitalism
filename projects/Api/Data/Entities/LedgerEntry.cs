@@ -6,7 +6,7 @@ public sealed class LedgerEntry
 {
     /// <summary>
     /// Starts the description of a sale between two buildings of one company, which is not a sale to the public. Rows
-    /// already written carry it, so it must not change.
+    /// that purchasing wrote earlier carry it, so it must not change.
     /// </summary>
     public const string InternalSalePrefix = "Internal sale: ";
 

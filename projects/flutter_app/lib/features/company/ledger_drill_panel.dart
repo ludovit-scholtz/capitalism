@@ -19,6 +19,9 @@ class LedgerDrillPanel extends StatelessWidget {
   final bool loading;
   final VoidCallback onClose;
 
+  /// Statement lines that sum several ledger categories.
+  static const _lineNames = {'OTHER': 'Fines, penalties and other costs', 'OTHER_INCOME': 'Contracts, energy and grid income'};
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -32,7 +35,7 @@ class LedgerDrillPanel extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(child: Text('Drill down: $category', style: theme.textTheme.titleSmall)),
+                Expanded(child: Text('Drill down: ${_lineNames[category] ?? category}', style: theme.textTheme.titleSmall)),
                 TextButton(onPressed: onClose, child: const Text('✕ Close')),
               ],
             ),
@@ -43,7 +46,8 @@ class LedgerDrillPanel extends StatelessWidget {
               const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No entries recorded for this category yet.'))
             else
               for (var i = 0; i < entries.length; i++) ...[
-                _EntryRow(entry: entries[i], languageCode: languageCode),
+                // A product name alone would not tell a penalty from a sale.
+                _EntryRow(entry: entries[i], languageCode: languageCode, describe: category.startsWith('OTHER')),
                 if (i < entries.length - 1) const Divider(height: 12),
               ],
           ],
@@ -54,7 +58,9 @@ class LedgerDrillPanel extends StatelessWidget {
 }
 
 class _EntryRow extends StatelessWidget {
-  const _EntryRow({required this.entry, required this.languageCode});
+  const _EntryRow({required this.entry, required this.languageCode, required this.describe});
+
+  final bool describe;
 
   final LedgerEntryResult entry;
   final String languageCode;
@@ -71,7 +77,7 @@ class _EntryRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(entry.productName ?? entry.resourceName ?? entry.description, style: theme.textTheme.bodyMedium),
+              Text(describe ? entry.description : entry.productName ?? entry.resourceName ?? entry.description, style: theme.textTheme.bodyMedium),
               Text('Tick ${entry.recordedAtTick}', style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               if (entry.buildingId != null)
                 InkWell(
