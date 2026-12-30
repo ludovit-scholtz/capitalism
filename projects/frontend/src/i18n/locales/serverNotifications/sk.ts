@@ -18,11 +18,11 @@ export default {
   },
   dividendReceived: {
     title: 'Dividenda vyplatená',
-    body: '{company} vyplatila {amount} na váš osobný účet ({perShare} na akciu).',
+    body: '{company} vyplatila {amount} {currency} na váš osobný účet ({perShare} {currency} na akciu).',
   },
   dividendReceivedByCompany: {
     title: 'Dividenda vyplatená',
-    body: '{owner} dostala {amount} z dividendy spoločnosti {company}.',
+    body: '{owner} dostala {amount} {currency} z dividendy spoločnosti {company}.',
   },
   dividendRejected: {
     title: 'Návrh dividendy zamietnutý',
@@ -42,11 +42,11 @@ export default {
   },
   dividendOpened: {
     title: 'Nový návrh dividendy',
-    body: '{company} navrhla dividendu {perShare} na akciu. Hlasovanie sa končí v ticku {tick}.',
+    body: '{company} navrhla dividendu {perShare} {currency} na akciu. Hlasovanie sa končí v ticku {tick}.',
   },
   recessionWarning: {
     title: 'Varovanie pred recesiou',
-    body: 'Recesia sa očakáva o {ticks} tickov. Zvážte zníženie rizika a udržanie likvidity.',
+    body: 'Očakáva sa recesia (zostávajúce ticky: {ticks}). Zvážte zníženie rizika a udržanie likvidity.',
   },
   commodityShockUp: {
     title: 'Komoditný šok: {resource}',
@@ -66,7 +66,7 @@ export default {
   },
   loanPaymentMissed: {
     title: 'Zmeškaná splátka úveru',
-    body: 'V banke {bank} máte zmeškanú splátku. Po splatnosti: {amount}. Ak ju nevyriešite, budova {building} bude zabavená o {ticks} tickov.',
+    body: 'V banke {bank} máte zmeškanú splátku. Po splatnosti: {amount}. Ak ju nevyriešite, budova {building} bude zabavená (zostávajúce ticky: {ticks}).',
   },
   loanDefault: {
     title: 'Úver nesplácaný',
@@ -106,7 +106,7 @@ export default {
   },
   loanDueSoon: {
     title: 'Blíži sa splátka úveru',
-    body: '{company} má splátku splatnú o {ticks} tickov.',
+    body: '{company} čaká splátka (zostávajúce ticky: {ticks}).',
   },
   priceSpike: {
     title: 'Skok trhovej ceny',

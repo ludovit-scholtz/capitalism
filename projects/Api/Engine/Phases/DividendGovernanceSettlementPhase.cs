@@ -1,3 +1,4 @@
+using System.Globalization;
 using Api.Data.Entities;
 using Api.Types;
 using Api.Utilities;
@@ -267,8 +268,8 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                     new NotificationText(
                         "dividendReceived",
                         "Dividend payout settled",
-                        $"{proposal.Company.Name} paid {payout:0.####} to your personal account ({proposal.DividendPerShare:0.####} per share).",
-                        new { company = proposal.Company.Name, amount = decimal.Round(payout, 4), perShare = decimal.Round(proposal.DividendPerShare, 4) }),
+                        $"{proposal.Company.Name} paid {payout:0.####} {PersonalBankAccountService.SettlementCurrencyCode} to your personal account ({proposal.DividendPerShare:0.####} per share).",
+                        new { company = proposal.Company.Name, currency = PersonalBankAccountService.SettlementCurrencyCode, amount = NotificationArgs.Money(payout), perShare = NotificationArgs.Money(proposal.DividendPerShare) }),
                     currentTick,
                     companyId: proposal.CompanyId);
             }
@@ -318,8 +319,8 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                     new NotificationText(
                         "dividendReceivedByCompany",
                         "Dividend payout settled",
-                        $"{ownerCompany.Name} received {payout:0.####} from {proposal.Company.Name} dividend vote.",
-                        new { owner = ownerCompany.Name, amount = decimal.Round(payout, 4), company = proposal.Company.Name }),
+                        $"{ownerCompany.Name} received {payout:0.####} {(reservedInUsd ? "USD" : credited.Item1.CurrencyCode)} from {proposal.Company.Name} dividend vote.",
+                        new { currency = reservedInUsd ? "USD" : credited.Item1.CurrencyCode, owner = ownerCompany.Name, amount = NotificationArgs.Money(payout), company = proposal.Company.Name }),
                     currentTick,
                     companyId: proposal.CompanyId);
             }
@@ -353,7 +354,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                 "dividendApproved",
                 "Dividend proposal approved",
                 $"{proposal.Company.Name} dividend proposal was approved and settled at tick {currentTick}.",
-                new { company = proposal.Company.Name, tick = currentTick }),
+                new { company = proposal.Company.Name, tick = currentTick.ToString(CultureInfo.InvariantCulture) }),
             PlayerNotificationType.DividendProposalSettled);
     }
 

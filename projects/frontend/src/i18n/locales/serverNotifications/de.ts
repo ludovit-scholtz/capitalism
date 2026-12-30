@@ -18,11 +18,11 @@ export default {
   },
   dividendReceived: {
     title: 'Dividende ausgezahlt',
-    body: '{company} hat {amount} auf Ihr persönliches Konto gezahlt ({perShare} je Aktie).',
+    body: '{company} hat {amount} {currency} auf Ihr persönliches Konto gezahlt ({perShare} {currency} je Aktie).',
   },
   dividendReceivedByCompany: {
     title: 'Dividende ausgezahlt',
-    body: '{owner} hat {amount} aus der Dividende von {company} erhalten.',
+    body: '{owner} hat {amount} {currency} aus der Dividende von {company} erhalten.',
   },
   dividendRejected: {
     title: 'Dividendenvorschlag abgelehnt',
@@ -42,11 +42,11 @@ export default {
   },
   dividendOpened: {
     title: 'Neuer Dividendenvorschlag',
-    body: '{company} hat eine Dividende von {perShare} je Aktie vorgeschlagen. Die Abstimmung endet in Tick {tick}.',
+    body: '{company} hat eine Dividende von {perShare} {currency} je Aktie vorgeschlagen. Die Abstimmung endet in Tick {tick}.',
   },
   recessionWarning: {
     title: 'Rezessionswarnung',
-    body: 'In {ticks} Ticks wird eine Rezession erwartet. Verringern Sie Risiken und halten Sie Liquidität bereit.',
+    body: 'Eine Rezession wird erwartet (verbleibende Ticks: {ticks}). Verringern Sie Risiken und halten Sie Liquidität bereit.',
   },
   commodityShockUp: {
     title: 'Rohstoffschock: {resource}',
@@ -66,7 +66,7 @@ export default {
   },
   loanPaymentMissed: {
     title: 'Kreditrate versäumt',
-    body: 'Sie haben bei {bank} eine Rate versäumt. Überfällig: {amount}. Ohne Ausgleich wird das Gebäude {building} in {ticks} Ticks gepfändet.',
+    body: 'Sie haben bei {bank} eine Rate versäumt. Überfällig: {amount}. Ohne Ausgleich wird das Gebäude {building} gepfändet (verbleibende Ticks: {ticks}).',
   },
   loanDefault: {
     title: 'Kreditausfall',
@@ -106,7 +106,7 @@ export default {
   },
   loanDueSoon: {
     title: 'Kreditrate bald fällig',
-    body: 'Für {company} ist in {ticks} Ticks eine Rate fällig.',
+    body: 'Für {company} steht eine Rate an (verbleibende Ticks: {ticks}).',
   },
   priceSpike: {
     title: 'Preissprung am Markt',

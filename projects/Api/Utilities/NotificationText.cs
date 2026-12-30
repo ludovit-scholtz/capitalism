@@ -12,6 +12,9 @@ public sealed record NotificationText(string Key, string Title, string Message, 
 /// <summary>Arguments of a <see cref="NotificationText"/> that the client translates as well.</summary>
 public static class NotificationArgs
 {
+    /// <summary>An amount of money, which is always shown with its cents.</summary>
+    public static object Money(decimal amount) => new { money = decimal.Round(amount, 4) };
+
     /// <summary>A text of its own, under the same translation section as the notification keys.</summary>
     public static object Text(string key) => new { key };
 

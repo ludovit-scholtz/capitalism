@@ -409,7 +409,7 @@ public sealed class LoanRepaymentPhase : ITickPhase
                     "loanPaymentMissed",
                     "Loan payment missed",
                     $"You have a missed payment at {bankBuildingName}. {overdueAmount:0.##} overdue. Building {collateralBuildingName} will be seized in {ticksRemaining} ticks if unresolved.",
-                    new { bank = bankBuildingName, amount = decimal.Round(overdueAmount, 2), building = collateralBuildingName, ticks = ticksRemaining }),
+                    new { bank = bankBuildingName, amount = NotificationArgs.Money(overdueAmount), building = collateralBuildingName, ticks = ticksRemaining }),
                 context.CurrentTick,
                 borrower.Id,
                 loan.CollateralBuildingId,

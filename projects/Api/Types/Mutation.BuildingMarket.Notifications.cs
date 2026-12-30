@@ -18,7 +18,7 @@ public sealed partial class Mutation
                 "offerSoldElsewhere",
                 "Your offer was not accepted",
                 $"Your offer of {rejected.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {building.Name} was not accepted (building sold to another buyer).",
-                new { price = decimal.Round(rejected.OfferedPrice, 2), currency = currencyCode, building = building.Name }),
+                new { price = NotificationArgs.Money(rejected.OfferedPrice), currency = currencyCode, building = building.Name }),
             currentTick,
             buildingId: building.Id);
     }
@@ -40,11 +40,11 @@ public sealed partial class Mutation
         {
             building = building.Name,
             buyer = offer.BuyerCompany.Name,
-            price = decimal.Round(salePrice, 2),
+            price = NotificationArgs.Money(salePrice),
             currency = currencyCode,
-            debt = decimal.Round(debtPaidInLoanCurrency, 2),
+            debt = NotificationArgs.Money(debtPaidInLoanCurrency),
             debtCurrency = debtCurrencyCode,
-            proceeds = decimal.Round(sellerNetProceeds, 2),
+            proceeds = NotificationArgs.Money(sellerNetProceeds),
         };
         var soldMessage = $"Your building {building.Name} was sold to {offer.BuyerCompany.Name} for {salePrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode}.";
         PlayerNotificationService.Add(
@@ -70,7 +70,7 @@ public sealed partial class Mutation
                 "offerAccepted",
                 "Offer accepted!",
                 $"Your offer of {salePrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {building.Name} was accepted. Building transferred to {offer.BuyerCompany.Name}.",
-                new { price = decimal.Round(salePrice, 2), currency = currencyCode, building = building.Name, buyer = offer.BuyerCompany.Name }),
+                new { price = NotificationArgs.Money(salePrice), currency = currencyCode, building = building.Name, buyer = offer.BuyerCompany.Name }),
             currentTick,
             buildingId: building.Id);
     }

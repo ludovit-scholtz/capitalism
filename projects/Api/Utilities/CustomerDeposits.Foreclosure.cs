@@ -87,7 +87,7 @@ public static partial class CustomerDeposits
                     "depositReturned",
                     "Deposit returned",
                     $"{bank.Name} was closed. Your deposit of {amount.ToString("N2", CultureInfo.InvariantCulture)} {deposit.CurrencyCode} is in account {target.AccountNumber}.",
-                    new { bank = bank.Name, amount = decimal.Round(amount, 2), currency = deposit.CurrencyCode, account = target.AccountNumber }),
+                    new { bank = bank.Name, amount = NotificationArgs.Money(amount), currency = deposit.CurrencyCode, account = target.AccountNumber }),
                 tick,
                 companyId: deposit.CompanyId,
                 bankAccountId: target.Id);

@@ -43,7 +43,7 @@ This file lists open and proposed work, checked against the code, CI and GitHub 
 - [x] **Deposits at a foreclosed bank (#796).** Foreclosure, and startup for earlier ruins, pays every customer deposit back into the depositor's ordinary account and tells them.
 - [x] **Small money loose ends (#793).** The mock API refuses a personal deposit; simultaneous founding requests make one company; a deferred upgrade no longer passes the trade-route check; the procurement preview judges one paying account; a buy order on a closed account returns its reserve. Cancellation fees staying off deposits is deliberate.
 - [ ] **Personal account ledger.** The wallet statement is assembled from founder rows and dividends, so share trades, taxes, starter top-ups and retired personal deposits have no row. Record every wallet movement.
-- [x] **Translated server notifications (#798).** Most notifications carry no translation keys and show in English.
+- [x] **Translated server notifications (#798).** Every notification carries translation keys, shown in en, sk and de in the web app. The Flutter app still shows the English text (see "Localize the whole app").
 - [ ] **Currency and reserve leftovers.** Absorbing a company with an open dividend vote loses the reserved money, and the absorbed company's tax and withdrawal rows are deleted with it; and the ledger's current cash, deposits placed and per-building figures still add or label currencies one to one.
 - [ ] **Statement totals that miss rows.** Net income leaves out rows such as supply-contract payments, energy sales, grid fines and spoilage; cash from operations leaves out tax and other costs, and no cash-flow section counts construction or upgrades; the building and city figures count a building's sale price as revenue; government contract income shows both inside revenue and on its own line; and the city economic report counts in-house transfers as public revenue.
 - [ ] **Multi-account abuse detection.** The admin dashboard flags only cross-player loans and equity stakes of 20% or more. Add shared IP/device clusters, one-way money funnels and referral loops, with evidence links and an audit-logged "reviewed" state.
@@ -54,7 +54,7 @@ This file lists open and proposed work, checked against the code, CI and GitHub 
 
 ### Flutter app
 
-- [ ] **Localize the whole app.** Only 3 files under `lib/features` use the ARB strings, and roughly 1,000 `Text('...')` literals are hard-coded. Move them to en/sk/de and add a test that rejects new literals.
+- [ ] **Localize the whole app.** Only 3 files under `lib/features` use the ARB strings, and roughly 1,000 `Text('...')` literals are hard-coded. Move them to en/sk/de and add a test that rejects new literals. Server notifications can use the keys and arguments sent since #798.
 - [ ] **Live-server verification.** Add a repeatable read-only suite against stage: real Biatec login, onboarding resume, dashboard and one building tick. Also exercise the macOS and Linux OIDC loopback, which has never been run.
 - [ ] **Push notifications (FCM/APNs)** for existing `PlayerNotification` events. Needs a device-token mutation, a server-side sender that respects the alert thresholds, and an opt-out per type.
 - [ ] **Split the eight files over 500 lines:** `building_detail_screen.dart`, `app_router.dart`, `onboarding_screen.dart`, `auth_screens.dart`, `buy_building_screen.dart`, and the dashboard, onboarding and city-tab screen tests.

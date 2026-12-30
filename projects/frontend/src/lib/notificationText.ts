@@ -11,7 +11,7 @@ interface Translation {
 }
 
 /**
- * The server sends numbers as numbers, texts of their own as `{ key }` and catalog items as
+ * The server sends numbers as numbers, amounts of money as `{ money }`, texts of their own as `{ key }` and catalog items as
  * `{ resource | product: slug, name }`, so that each is shown in the player's language.
  */
 function localizeParam(value: unknown, { translate, hasKey, locale }: Translation): unknown {
@@ -21,6 +21,12 @@ function localizeParam(value: unknown, { translate, hasKey, locale }: Translatio
 
   if (!value || typeof value !== 'object') {
     return value
+  }
+
+  const { money } = value as { money?: number }
+  if (typeof money === 'number') {
+    const format = { minimumFractionDigits: 2, maximumFractionDigits: 4 }
+    return new Intl.NumberFormat(locale, format).format(money)
   }
 
   const { key, resource, product, name } = value as Record<string, string | undefined>
@@ -68,7 +74,7 @@ function resolveNotificationField(fallbackValue: string, key: string | null | un
   return translation.translate(key, localized)
 }
 
-export function resolveNotificationCopy(item: PlayerNotificationItem, translate: TranslateFn, hasKey: HasKeyFn, locale = 'en'): { title: string; message: string } {
+export function resolveNotificationCopy(item: PlayerNotificationItem, translate: TranslateFn, hasKey: HasKeyFn, locale: string): { title: string; message: string } {
   const translation = { translate, hasKey, locale }
   return {
     title: resolveNotificationField(item.title, item.titleKey, item.bodyParamsJson, translation),

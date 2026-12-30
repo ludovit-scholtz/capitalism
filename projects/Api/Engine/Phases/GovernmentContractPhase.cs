@@ -1,3 +1,4 @@
+using System.Globalization;
 using Api.Data.Entities;
 using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
@@ -97,7 +98,7 @@ public sealed class GovernmentContractPhase : ITickPhase
                 "contractAwarded",
                 "Government contract awarded",
                 $"Your company won '{contract.Title}' at {winner.Bid.BidPricePerUnit:N2} per unit.",
-                new { contract = contract.Title, price = decimal.Round(winner.Bid.BidPricePerUnit, 2) }),
+                new { contract = contract.Title, price = NotificationArgs.Money(winner.Bid.BidPricePerUnit) }),
             currentTick,
             winnerCompany.Id,
             severity: PlayerNotificationSeverity.Info,
@@ -133,7 +134,7 @@ public sealed class GovernmentContractPhase : ITickPhase
                     "contractDeadline",
                     "Government contract deadline approaching",
                     $"Contract '{contract.Title}' deadline is at tick {contract.DeadlineTick}.",
-                    new { contract = contract.Title, tick = contract.DeadlineTick }),
+                    new { contract = contract.Title, tick = contract.DeadlineTick.ToString(CultureInfo.InvariantCulture) }),
                 currentTick,
                 contract.WinnerCompanyId,
                 severity: PlayerNotificationSeverity.Warning,

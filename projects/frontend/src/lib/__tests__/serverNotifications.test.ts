@@ -129,8 +129,8 @@ describe('server notification texts', () => {
         'de',
       ).message
 
-    expect(item('serverNotifications.depositReturned.body', { bank: 'A', amount: 40000.5, currency: 'EUR', account: '9' })).toBe(
-      'A wurde geschlossen. Ihre Einlage von 40.000,5 EUR liegt auf Konto 9.',
+    expect(item('serverNotifications.depositReturned.body', { bank: 'A', amount: { money: 40000.5 }, currency: 'EUR', account: '9' })).toBe(
+      'A wurde geschlossen. Ihre Einlage von 40.000,50 EUR liegt auf Konto 9.',
     )
     expect(item('serverNotifications.commodityShockUp.body', { resource: { resource: 'wood', name: 'Wood' } })).toBe('Die Preise für Holz steigen wegen Lieferengpässen stark an.')
     expect(

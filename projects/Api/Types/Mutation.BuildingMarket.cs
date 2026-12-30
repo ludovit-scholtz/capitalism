@@ -152,7 +152,7 @@ public sealed partial class Mutation
                 "offerReceived",
                 "New offer on your building",
                 $"{buyerCompany.Name} offered {input.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {building.Name}.",
-                new { buyer = buyerCompany.Name, price = decimal.Round(input.OfferedPrice, 2), currency = currencyCode, building = building.Name }),
+                new { buyer = buyerCompany.Name, price = NotificationArgs.Money(input.OfferedPrice), currency = currencyCode, building = building.Name }),
             gameState?.CurrentTick ?? 0,
             buildingId: building.Id,
             relatedEntityType: "BUILDING",

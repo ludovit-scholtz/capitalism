@@ -153,7 +153,7 @@ public sealed partial class Mutation
                 "offerRejected",
                 "Offer rejected",
                 $"Your offer of {offer.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {currencyCode} for {offer.Building.Name} was rejected by the seller.",
-                new { price = decimal.Round(offer.OfferedPrice, 2), currency = currencyCode, building = offer.Building.Name }),
+                new { price = NotificationArgs.Money(offer.OfferedPrice), currency = currencyCode, building = offer.Building.Name }),
             gameState?.CurrentTick ?? 0,
             buildingId: offer.BuildingId);
 

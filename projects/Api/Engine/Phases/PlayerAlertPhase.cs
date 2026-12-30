@@ -50,7 +50,7 @@ public sealed class PlayerAlertPhase : ITickPhase
                         "lowBalance",
                         "Low bank balance",
                         $"Account {account.AccountNumber} dropped to {account.Balance:0.00} {account.CurrencyCode} (threshold {threshold:0.00} {account.CurrencyCode}).",
-                        new { account = account.AccountNumber, balance = decimal.Round(account.Balance, 2), currency = account.CurrencyCode, threshold = decimal.Round(threshold, 2) }),
+                        new { account = account.AccountNumber, balance = NotificationArgs.Money(account.Balance), currency = account.CurrencyCode, threshold = NotificationArgs.Money(threshold) }),
                     context.CurrentTick,
                     account.CompanyId,
                     bankAccountId: account.Id);

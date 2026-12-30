@@ -31,7 +31,7 @@ public static class BuildingOfferRetirement
                     "offerClosed",
                     "Your offer was closed",
                     $"'{building.Name}' was demolished. Your offer of {offer.OfferedPrice.ToString("N2", CultureInfo.InvariantCulture)} {offer.EscrowCurrencyCode} is closed and the money is back in your account.",
-                    new { building = building.Name, price = decimal.Round(offer.OfferedPrice, 2), currency = offer.EscrowCurrencyCode }),
+                    new { building = building.Name, price = NotificationArgs.Money(offer.OfferedPrice), currency = offer.EscrowCurrencyCode }),
                 currentTick,
                 offer.BuyerCompanyId,
                 building.Id);

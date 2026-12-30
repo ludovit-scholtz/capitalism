@@ -1,3 +1,4 @@
+using System.Globalization;
 using Api.Data;
 using Api.Data.Entities;
 using Api.Engine;
@@ -176,8 +177,8 @@ public sealed partial class Mutation
             new NotificationText(
                 "dividendOpened",
                 "Dividend proposal opened",
-                $"{company.Name} proposed a dividend of {dividendPerShare:0.####} per share. Voting closes at tick {proposal.VotingCloseTick}.",
-                new { company = company.Name, perShare = decimal.Round(dividendPerShare, 4), tick = proposal.VotingCloseTick }),
+                $"{company.Name} proposed a dividend of {dividendPerShare:0.####} {PersonalBankAccountService.SettlementCurrencyCode} per share. Voting closes at tick {proposal.VotingCloseTick}.",
+                new { company = company.Name, currency = PersonalBankAccountService.SettlementCurrencyCode, perShare = NotificationArgs.Money(dividendPerShare), tick = proposal.VotingCloseTick.ToString(CultureInfo.InvariantCulture) }),
             PlayerNotificationType.DividendProposalOpened);
 
         await db.SaveChangesAsync();

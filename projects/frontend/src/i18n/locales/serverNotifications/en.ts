@@ -18,11 +18,11 @@ export default {
   },
   dividendReceived: {
     title: 'Dividend payout settled',
-    body: '{company} paid {amount} to your personal account ({perShare} per share).',
+    body: '{company} paid {amount} {currency} to your personal account ({perShare} {currency} per share).',
   },
   dividendReceivedByCompany: {
     title: 'Dividend payout settled',
-    body: '{owner} received {amount} from {company} dividend vote.',
+    body: '{owner} received {amount} {currency} from {company} dividend vote.',
   },
   dividendRejected: {
     title: 'Dividend proposal rejected',
@@ -42,11 +42,11 @@ export default {
   },
   dividendOpened: {
     title: 'Dividend proposal opened',
-    body: '{company} proposed a dividend of {perShare} per share. Voting closes at tick {tick}.',
+    body: '{company} proposed a dividend of {perShare} {currency} per share. Voting closes at tick {tick}.',
   },
   recessionWarning: {
     title: 'Recession warning',
-    body: 'A recession is expected in {ticks} ticks. Consider reducing risk and preserving liquidity.',
+    body: 'A recession is expected soon (ticks left: {ticks}). Consider reducing risk and preserving liquidity.',
   },
   commodityShockUp: {
     title: 'Commodity shock: {resource}',
@@ -66,7 +66,7 @@ export default {
   },
   loanPaymentMissed: {
     title: 'Loan payment missed',
-    body: 'You have a missed payment at {bank}. {amount} overdue. Building {building} will be seized in {ticks} ticks if unresolved.',
+    body: 'You have a missed payment at {bank}. {amount} overdue. Building {building} will be seized if unresolved (ticks left: {ticks}).',
   },
   loanDefault: {
     title: 'Loan default',
@@ -106,7 +106,7 @@ export default {
   },
   loanDueSoon: {
     title: 'Loan repayment due soon',
-    body: '{company} has a scheduled repayment due in {ticks} ticks.',
+    body: '{company} has a scheduled repayment coming (ticks left: {ticks}).',
   },
   priceSpike: {
     title: 'Market price spike',

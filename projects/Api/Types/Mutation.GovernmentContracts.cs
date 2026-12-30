@@ -291,7 +291,7 @@ public sealed partial class Mutation
                     "governmentContractCompleted",
                     "Government contract completed",
                     $"Contract '{contract.Title}' has been fulfilled. Revenue credited: {netRevenue:N2} {contract.City.CurrencyCode}.",
-                    new { contract = contract.Title, revenue = decimal.Round(netRevenue, 2), currency = contract.City.CurrencyCode }),
+                    new { contract = contract.Title, revenue = NotificationArgs.Money(netRevenue), currency = contract.City.CurrencyCode }),
                 currentTick,
                 winnerCompany.Id,
                 severity: PlayerNotificationSeverity.Info,
