@@ -77,6 +77,13 @@ public sealed class WalletLedgerTests
             }
             await db.SaveChangesAsync();
 
+            db.LimitOrders.Add(new LimitOrder
+            {
+                Id = Guid.NewGuid(), OwnerPlayerId = playerId, SettlementBankAccountId = walletId, CompanyId = companyId,
+                StockSymbol = StockSymbolCodec.FromCompanyId(companyId), Side = LimitOrderSide.Buy, Status = LimitOrderStatus.Open,
+                Quantity = 5, LimitPrice = 100m, ReservedCashRemaining = 500m, CreatedAtTick = 3,
+            });
+            await db.SaveChangesAsync();
             await AppDbInitializer.BackfillWalletHistoryAsync(db);
             await AppDbInitializer.BackfillWalletHistoryAsync(db);
 
@@ -92,7 +99,7 @@ public sealed class WalletLedgerTests
 
         var amounts = (await StatementAsync(client, token, walletId)).Select(row => row.Amount).ToArray();
 
-        Assert.Equal([200_000m, 7m, -30_000m, 9m], amounts);
+        Assert.Equal([200_000m, 7m, -30_000m, -500m, 9m], amounts);
     }
 
     [Fact]

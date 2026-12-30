@@ -28,7 +28,8 @@ public sealed partial class AppDbInitializer
 
     /// <summary>
     /// Gives a wallet from before movements were recorded the history its statement used to be assembled from: the
-    /// starter funding, founder contributions and dividends. Runs before anything at startup moves money, and only for a
+    /// starter funding, founder contributions and dividends, and the cash set aside by its open buy orders, so that a later
+    /// release or fill has its set-aside to refer to. Runs before anything at startup moves money, and only for a
     /// wallet without a row, so it happens once: every wallet opened since has a row from its first save.
     /// </summary>
     internal static async Task BackfillWalletHistoryAsync(AppDbContext db)
@@ -56,6 +57,13 @@ public sealed partial class AppDbInitializer
                 .ToListAsync())
             .ToLookup(payment => payment.RecipientPlayerId!.Value);
 
+        var reserves = (await db.LimitOrders
+                .AsNoTracking()
+                .Where(order => order.OwnerCompanyId == null && order.ReservedCashRemaining > 0m
+                    && (order.Status == LimitOrderStatus.Open || order.Status == LimitOrderStatus.PartiallyFilled))
+                .ToListAsync())
+            .ToLookup(order => order.SettlementBankAccountId);
+
         foreach (var wallet in wallets)
         {
             var playerId = wallet.PlayerId!.Value;
@@ -73,6 +81,10 @@ public sealed partial class AppDbInitializer
                 wallet.Id,
                 new WalletMovement(LedgerCategory.Dividend, string.IsNullOrWhiteSpace(payment.Description) ? "Dividend payout" : payment.Description),
                 decimal.Round(payment.TotalAmount, 2, MidpointRounding.AwayFromZero), payment.RecordedAtTick, payment.RecordedAtUtc)));
+            db.WalletEntries.AddRange(reserves[wallet.Id].Select(order => Row(
+                wallet.Id,
+                WalletMovement.OrderReserve(order.StockSymbol, -order.ReservedCashRemaining),
+                -decimal.Round(order.ReservedCashRemaining, 2, MidpointRounding.AwayFromZero), order.CreatedAtTick, order.CreatedAtUtc)));
         }
 
         await db.SaveChangesAsync();

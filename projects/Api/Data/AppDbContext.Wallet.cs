@@ -48,7 +48,7 @@ public sealed partial class AppDbContext
         }
 
         var tick = ChangeTracker.Entries<GameState>().FirstOrDefault()?.Entity.CurrentTick
-            ?? await GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultAsync(cancellationToken);
+            ?? await GameStates.AsNoTracking().Select(state => state.CurrentTick).FirstOrDefaultDeterministicAsync(cancellationToken);
         var now = DateTime.UtcNow;
         foreach (var (account, opening, delta) in changes)
         {
