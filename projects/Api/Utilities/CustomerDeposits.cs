@@ -11,9 +11,18 @@ namespace Api.Utilities;
 public static partial class CustomerDeposits
 {
     /// <summary>
+    /// The least a company withdrawing from its own bank converts from its other currencies, so that a charge a few cents
+    /// short does not add rows to the statement every tick.
+    /// </summary>
+    private const decimal OwnBankConversionBatchUsd = 100m;
+
+    /// <summary>
     /// Withdraws up to <paramref name="shortfall"/> of the company's deposits so that a charge it cannot avoid can be paid,
     /// cheapest deposits first. The money lands in <paramref name="into"/>, or in the company's ordinary account of the
     /// deposit's currency, which is opened if missing. Returns the accounts paid into.
+    /// With <paramref name="convertOwnCurrencies"/>, a deposit at the company's own bank is paid out of the company's other
+    /// currencies before the central bank lends. Only for a charge in one currency: a charge counted across currencies
+    /// already had them, and converting would add nothing to it.
     /// </summary>
     public static async Task<IReadOnlyList<BankAccount>> CoverShortfallAsync(
         AppDbContext db,
@@ -22,6 +31,7 @@ public static partial class CustomerDeposits
         long tick,
         string? currencyCode = null,
         BankAccount? into = null,
+        bool convertOwnCurrencies = false,
         CancellationToken cancellationToken = default)
     {
         var paidInto = new List<BankAccount>();
@@ -58,8 +68,24 @@ public static partial class CustomerDeposits
                 .Select(company => company.Name).SingleAsync(cancellationToken);
 
             // The cash of the company's own bank is already among its accounts and did not cover the charge, so paying from
-            // it would add nothing: the central bank lends the whole amount.
-            await PayFromBankAsync(db, bank, deposit, amount, tick, depositorName, cancellationToken, useBankCash: bank.CompanyId != companyId);
+            // it would add nothing. What it holds in other currencies would, and the central bank lends only the rest.
+            var ownBank = bank.CompanyId == companyId;
+            var converted = ownBank && convertOwnCurrencies
+                ? await ConvertOwnCurrenciesAsync(db, companyId, accounts, deposit, amount, tick, cancellationToken)
+                : default;
+            if (converted.Account is not null)
+            {
+                // All of a batch converted beyond the shortfall is paid out too, to cover the coming ticks.
+                amount = Math.Max(amount, Math.Min(converted.Received, deposit.Balance));
+                if (!paidInto.Contains(converted.Account))
+                {
+                    paidInto.Add(converted.Account);
+                }
+            }
+
+            await PayFromBankAsync(
+                db, bank, deposit, amount, tick, depositorName, cancellationToken, useBankCash: !ownBank,
+                ownCash: converted.Account is null ? null : converted);
             deposit.Balance -= amount;
             deposit.ConcurrencyToken = Guid.NewGuid();
             // An emptied deposit that orders still settle on stays open for what they return.
@@ -80,6 +106,26 @@ public static partial class CustomerDeposits
         }
 
         return paidInto;
+    }
+
+    private static async Task<(BankAccount? Account, decimal Received)> ConvertOwnCurrenciesAsync(
+        AppDbContext db, Guid companyId, IReadOnlyCollection<BankAccount> accounts, BankAccount deposit, decimal amount,
+        long tick, CancellationToken cancellationToken)
+    {
+        var sources = accounts
+            .Where(account => !account.IsCustomerDeposit && !account.IsBaseCapitalDeposit && account.Balance > 0m
+                && account.CurrencyCode != deposit.CurrencyCode)
+            .ToList();
+        if (sources.Count == 0)
+        {
+            return default;
+        }
+
+        var rates = await CompanyMoney.LoadRatesAsync(db);
+        var batch = CompanyMoney.FromUsd(OwnBankConversionBatchUsd, deposit.CurrencyCode, rates);
+        return await BankCurrencyCover.ConvertAsync(
+            db, companyId, sources, deposit.CurrencyCode, Math.Min(deposit.Balance, Math.Max(amount, batch)), rates, tick,
+            cancellationToken);
     }
 
     private static LedgerEntry Row(Guid companyId, Guid bankId, Guid accountId, string category, decimal amount, string description, long tick)
@@ -109,7 +155,8 @@ public static partial class CustomerDeposits
         string customerName,
         CancellationToken cancellationToken,
         bool useBankCash = true,
-        bool midTick = false)
+        bool midTick = false,
+        (BankAccount? Account, decimal Received)? ownCash = null)
     {
         if (amount <= 0m)
         {
@@ -138,9 +185,9 @@ public static partial class CustomerDeposits
             var shortOfCurrency = amount - CompanyBankingService.GetOrdinaryBalance(bankAccounts, deposit.CurrencyCode);
             var credited = shortOfCurrency <= 0m
                 ? null
-                : await BankCurrencyCover.ConvertAsync(
+                : (await BankCurrencyCover.ConvertAsync(
                     db, bank.CompanyId, bankAccounts, deposit.CurrencyCode, shortOfCurrency,
-                    await CompanyMoney.LoadRatesAsync(db), tick, cancellationToken);
+                    await CompanyMoney.LoadRatesAsync(db), tick, cancellationToken)).Account;
             if (credited is not null && !bankAccounts.Contains(credited))
             {
                 bankAccounts.Add(credited);
@@ -150,12 +197,13 @@ public static partial class CustomerDeposits
         // Only cash in the deposit's currency can be paid out, its own or just converted; the central bank covers the rest.
         var actualBankPay = useBankCash
             ? Math.Min(amount, Math.Max(0m, CompanyBankingService.GetAvailableBalance(bankAccounts, deposit.CurrencyCode, deposit.Id)))
-            : 0m;
+            : Math.Min(amount, ownCash?.Received ?? 0m);
         var centralBankCoverage = amount - actualBankPay;
 
         // A deposit at the company's own bank is not cash the bank can pay itself from.
         var paidFrom = CompanyBankingService.DebitByAccount(
-            bankAccounts, actualBankPay, amount, deposit.CurrencyCode,
+            // Just converted money leaves from where it arrived; other cash of the company stays.
+            ownCash?.Account is { } arrivedIn ? [arrivedIn] : bankAccounts, actualBankPay, amount, deposit.CurrencyCode,
             (CompanyBankingService.FindPreferredAccount(bankAccounts, deposit.CurrencyCode, deposit.Id)
                 ?? CompanyBankingService.FindAnyPreferredAccount(bankAccounts, deposit.Id))?.Id, deposit.Id);
         // Some older balances were never counted in the total, which must not go negative for them.

@@ -12,9 +12,10 @@ public static class BankCurrencyCover
 {
     /// <summary>
     /// Converts enough of <paramref name="accounts"/>' other currencies to add <paramref name="needed"/> to the currency,
-    /// or as much as they hold. Deposits are never touched. Returns the account credited, or null when nothing was.
+    /// or as much as they hold. Deposits are never touched. Returns the account credited, or null when nothing was, and
+    /// how much it received.
     /// </summary>
-    public static async Task<BankAccount?> ConvertAsync(
+    public static async Task<(BankAccount? Account, decimal Received)> ConvertAsync(
         AppDbContext db,
         Guid companyId,
         IReadOnlyCollection<BankAccount> accounts,
@@ -26,7 +27,7 @@ public static class BankCurrencyCover
     {
         if (needed <= 0m)
         {
-            return null;
+            return (null, 0m);
         }
 
         needed = Math.Ceiling(needed * 100m) / 100m;
@@ -73,7 +74,7 @@ public static class BankCurrencyCover
             db.LedgerEntries.Add(Row(companyId, target.Id, LedgerCategory.ForexSwapIn, received, description, tick));
         }
 
-        return target;
+        return (target, converted);
     }
 
     private static LedgerEntry Row(Guid companyId, Guid accountId, string category, decimal amount, string description, long tick)

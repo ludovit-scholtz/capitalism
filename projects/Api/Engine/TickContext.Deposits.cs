@@ -52,7 +52,8 @@ public sealed partial class TickContext
         if (shortfall <= 0m || !HasDeposits(companyId))
             return;
 
-        foreach (var account in await CustomerDeposits.CoverShortfallAsync(Db, companyId, shortfall, CurrentTick, currencyCode, into))
+        foreach (var account in await CustomerDeposits.CoverShortfallAsync(
+                     Db, companyId, shortfall, CurrentTick, currencyCode, into, convertOwnCurrencies: true))
             BankAccountsById.TryAdd(account.Id, account);
     }
 }

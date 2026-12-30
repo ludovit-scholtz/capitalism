@@ -31,7 +31,7 @@ public sealed class BankCurrencyCoverTests
         db.BankAccounts.AddRange(eur, czk);
         await db.SaveChangesAsync();
 
-        var target = await BankCurrencyCover.ConvertAsync(db, company, [eur, czk], "CZK", needed, Rates, 1);
+        var (target, _) = await BankCurrencyCover.ConvertAsync(db, company, [eur, czk], "CZK", needed, Rates, 1);
 
         Assert.Same(czk, target);
         Assert.Equal((1_000m - spentEuros, (decimal)received), (eur.Balance, czk.Balance));

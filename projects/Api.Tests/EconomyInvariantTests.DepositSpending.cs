@@ -127,6 +127,50 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal((100m, 950m, debtBefore + 50m), (ordinary.Balance, deposit.Balance, bank.CentralBankDebt));
     }
 
+    /// <summary>
+    /// A company withdrawing from its own bank uses its other currencies before the central bank, and converts enough at once
+    /// that the next few shortfalls need no forex rows. A charge counted across currencies converts nothing.
+    /// </summary>
+    [Fact]
+    public async Task AnOwnBankWithdrawal_ConvertsOtherCurrenciesBeforeTheCentralBankLends()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var world = await SeedWorldAsync(factory, client, 957);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var bank = await db.Buildings.SingleAsync(b => b.Id == world.BankBuildingId);
+        foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == bank.CompanyId).ToListAsync())
+            account.Balance = 0m;
+        var deposit = NewAccount(bank.CompanyId, world.CityCurrency, 1_000_000m);
+        (deposit.BankBuildingId, deposit.DepositedAtTick) = (bank.Id, 0);
+        var ordinary = NewAccount(bank.CompanyId, world.CityCurrency, 0m);
+        var foreign = NewAccount(bank.CompanyId, world.ForeignCurrency, 1_000_000m);
+        db.BankAccounts.AddRange(deposit, ordinary, foreign);
+        bank.TotalDeposits = 1_000_000m;
+        await db.SaveChangesAsync();
+        var debtBefore = bank.CentralBankDebt;
+
+        await Api.Utilities.CustomerDeposits.CoverShortfallAsync(
+            db, bank.CompanyId, 0.05m, 1, into: ordinary, convertOwnCurrencies: true);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(debtBefore, bank.CentralBankDebt);
+        Assert.True(foreign.Balance < 1_000_000m);
+        Assert.True(ordinary.Balance > 1m, "a batch should arrive, not the few cents alone");
+        Assert.Equal(1_000_000m - ordinary.Balance, deposit.Balance);
+        var rows = await db.LedgerEntries.AsNoTracking().Where(e => e.CompanyId == bank.CompanyId).ToListAsync();
+        foreach (var account in new[] { ordinary, foreign })
+            Assert.Equal(account.Balance - (account == foreign ? 1_000_000m : 0m), rows.Where(e => e.BankAccountId == account.Id).Sum(e => e.Amount));
+
+        var foreignBefore = foreign.Balance;
+        await Api.Utilities.CustomerDeposits.CoverShortfallAsync(db, bank.CompanyId, 500m, 2, into: ordinary);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(foreignBefore, foreign.Balance);
+        Assert.Equal(debtBefore + 500m, bank.CentralBankDebt);
+    }
+
     /// <summary>The largest balance is the deposit, but purchases are charged to the ordinary account.</summary>
     [Fact]
     public async Task TheAccountPickedForAPurchase_IsNeverADeposit()
