@@ -187,10 +187,16 @@ public sealed class CompanyMergeTaxTests
             Assert.False(await db.Companies.AnyAsync(c => c.Id == targetCompanyId));
             // No bank account is left with a negative balance after settlement.
             Assert.False(await db.BankAccounts.AnyAsync(a => a.Balance < 0m));
-            // Each funded account has its own statement row, in its own currency.
-            var rows = await db.LedgerEntries.Where(e => e.Category == LedgerCategory.MergerBalance).ToListAsync();
-            var funded = await db.BankAccounts.Where(a => a.CompanyId == destinationCompanyId && a.Balance > 0m).ToListAsync();
-            Assert.Equal(funded.Select(a => (a.Id, a.Balance)).Order(), rows.Select(e => (e.BankAccountId!.Value, e.Amount)).Order());
+            // The rows of each moved account add up to its balance, so its statement starts from nothing.
+            foreach (var account in await db.BankAccounts.Where(a => a.CompanyId == destinationCompanyId).ToListAsync())
+            {
+                var rowsTotal = await db.LedgerEntries
+                    .Where(e => e.CompanyId == destinationCompanyId && e.BankAccountId == account.Id)
+                    .SumAsync(e => e.Amount);
+                // The absorbed company's earlier revenue row is gone with it; an account that only held that has no other row.
+                Assert.Equal(account.Balance == 0m && rowsTotal == 0m ? 0m : account.Balance, rowsTotal);
+            }
+
             if (targetCrownBalance > 0m)
             {
                 var crownsInUsd = targetCrownBalance * await Query.ComputeForexRateAsync(db, "CZK", "USD");

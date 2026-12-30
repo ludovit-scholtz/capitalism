@@ -28,7 +28,11 @@ public sealed partial class Mutation
             proposal.Status = DividendProposalStatus.Cancelled;
             proposal.SettledAtTick = currentTick;
             proposal.SettledAtUtc = DateTime.UtcNow;
-            await DividendReserve.ReleaseAsync(db, proposal, rates, currentTick, "vote cancelled by the merger");
+            // A vote on the payout ratio set nothing aside.
+            if (proposal.TotalPayout > 0m)
+            {
+                await DividendReserve.ReleaseAsync(db, proposal, rates, currentTick, "vote cancelled by the merger");
+            }
         }
 
         await NotifyShareholdersAboutDividendProposalAsync(
@@ -42,6 +46,14 @@ public sealed partial class Mutation
                 new { company = absorbed.Name }),
             PlayerNotificationType.DividendProposalSettled);
     }
+
+    /// <summary>What the merger has booked on each account of the absorbed company so far.</summary>
+    private static Dictionary<Guid, decimal> MergerRowTotals(AppDbContext db, Guid absorbedCompanyId)
+        => db.ChangeTracker.Entries<LedgerEntry>()
+            .Where(entry => entry.State == EntityState.Added && entry.Entity.CompanyId == absorbedCompanyId
+                && entry.Entity.BankAccountId != null)
+            .GroupBy(entry => entry.Entity.BankAccountId!.Value)
+            .ToDictionary(group => group.Key, group => group.Sum(entry => entry.Entity.Amount));
 
     /// <summary>
     /// What the merger itself books for the absorbed company (settlement tax, withdrawals, returned reserves) moves money on

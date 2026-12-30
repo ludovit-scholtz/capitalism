@@ -136,9 +136,13 @@ public sealed partial class Mutation
 
         // Currencies are not added together: one row per funded account, and the reported total in USD.
         var transferredBalances = 0m;
+        // Read before any account changes hands: looking at the change tracker halfway through a move would misread it.
+        var mergerRows = MergerRowTotals(db, targetCompany.Id);
         foreach (var account in targetCompany.BankAccounts)
         {
-            if (account.Balance > 0m)
+            // The rows the merger booked on the account are kept beside this one, so it takes over what was there before them.
+            var received = account.Balance - mergerRows.GetValueOrDefault(account.Id);
+            if (received != 0m)
             {
                 db.LedgerEntries.Add(new LedgerEntry
                 {
@@ -147,10 +151,14 @@ public sealed partial class Mutation
                     BankAccountId = account.Id,
                     Category = LedgerCategory.MergerBalance,
                     Description = $"Merger: bank-account balance received from {targetCompany.Name}",
-                    Amount = account.Balance,
+                    Amount = received,
                     RecordedAtTick = currentTick,
                     RecordedAtUtc = DateTime.UtcNow,
                 });
+            }
+
+            if (account.Balance > 0m)
+            {
                 transferredBalances += account.Balance * await Query.ComputeForexRateAsync(db, account.CurrencyCode, "USD");
             }
 

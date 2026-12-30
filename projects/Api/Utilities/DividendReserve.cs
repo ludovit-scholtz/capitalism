@@ -68,8 +68,16 @@ public static class DividendReserve
         // A vote opened before reserves were converted took the figure as it stood, so it comes back that way.
         if (reserved.Count == 0)
         {
-            CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo);
-            releases.Add((releasedTo?.Id, proposal.TotalPayout));
+            if (!CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out var releasedTo))
+            {
+                await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(db, proposal.CompanyId, CompanyMoney.Usd);
+                CompanyBankingService.TryCredit(proposal.Company.BankAccounts, proposal.TotalPayout, null, out releasedTo);
+            }
+
+            if (releasedTo is not null)
+            {
+                releases.Add((releasedTo.Id, proposal.TotalPayout));
+            }
         }
 
         foreach (var (accountId, amount) in releases)
