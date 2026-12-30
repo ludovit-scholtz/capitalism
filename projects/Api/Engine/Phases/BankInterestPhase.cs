@@ -249,7 +249,8 @@ public sealed class BankInterestPhase : ITickPhase
             }
 
             // Auto-repay central-bank debt with any surplus cash (above reserve requirement)
-            var reserveNeeded = bank.TotalDeposits * 0.10m;
+            // A ruin has no depositors left to keep a reserve for.
+            var reserveNeeded = bank.DestroyedAtUtc == null ? bank.TotalDeposits * 0.10m : 0m;
             var surplusCash = CompanyBankingService.GetAvailableBalance(accounts, debtCurrency) - reserveNeeded;
             if (surplusCash > 0m && bank.CentralBankDebt > 0m)
             {

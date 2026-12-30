@@ -17,7 +17,7 @@ public sealed partial class Mutation
 
     /// <summary>
     /// Capital of a bank the company still runs is locked up to the requirement. After a foreclosure it keeps backing what
-    /// the closed bank still owes, so it stays locked up to that amount until customers have taken their money out.
+    /// the closed bank still owes, so it stays locked up to that amount until the central bank debt and any deposit not yet paid back are settled.
     /// </summary>
     internal static bool CanSendTransfer(BankAccount account, Building? bank, decimal owedByRuin = 0m)
         => !account.IsBaseCapitalDeposit
