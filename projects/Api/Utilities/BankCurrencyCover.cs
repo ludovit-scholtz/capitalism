@@ -23,8 +23,7 @@ public static class BankCurrencyCover
         decimal needed,
         IReadOnlyDictionary<string, decimal> rates,
         long tick,
-        CancellationToken cancellationToken = default,
-        IReadOnlyDictionary<Guid, decimal>? keep = null)
+        CancellationToken cancellationToken = default)
     {
         if (needed <= 0m)
         {
@@ -34,9 +33,9 @@ public static class BankCurrencyCover
         needed = Math.Ceiling(needed * 100m) / 100m;
         var afterFee = 1m - GameConstants.ForexFeePercent / 100m;
         var sources = accounts
-            .Where(account => !account.IsBankDeposit && account.ClosedAtUtc == null && Spare(account) > 0m
+            .Where(account => !account.IsBankDeposit && account.ClosedAtUtc == null && account.Balance > 0m
                 && !string.Equals(account.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(account => CompanyMoney.ToUsd(Spare(account), account.CurrencyCode, rates))
+            .OrderByDescending(account => CompanyMoney.ToUsd(account.Balance, account.CurrencyCode, rates))
             .ToList();
 
         BankAccount? target = null;
@@ -48,7 +47,7 @@ public static class BankCurrencyCover
                 break;
             }
 
-            var worth = Math.Floor(FxRateHelper.ConvertAmount(Spare(source) * afterFee, source.CurrencyCode, currencyCode, rates) * 100m) / 100m;
+            var worth = Math.Floor(FxRateHelper.ConvertAmount(source.Balance * afterFee, source.CurrencyCode, currencyCode, rates) * 100m) / 100m;
             var take = Math.Min(needed - converted, worth);
             if (take <= 0m)
             {
@@ -56,8 +55,8 @@ public static class BankCurrencyCover
             }
 
             var cost = take == worth
-                ? Spare(source)
-                : Math.Min(Spare(source), Math.Ceiling(
+                ? source.Balance
+                : Math.Min(source.Balance, Math.Ceiling(
                     FxRateHelper.ConvertAmount(take, currencyCode, source.CurrencyCode, rates) / afterFee * 100m) / 100m);
             target ??= await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(
                 db, companyId, currencyCode, cancellationToken);
@@ -76,9 +75,6 @@ public static class BankCurrencyCover
         }
 
         return (target, converted);
-
-        // What may be taken from an account: its balance, less what the caller wants kept there.
-        decimal Spare(BankAccount account) => account.Balance - (keep?.GetValueOrDefault(account.Id) ?? 0m);
     }
 
     private static LedgerEntry Row(Guid companyId, Guid accountId, string category, decimal amount, string description, long tick)
