@@ -162,9 +162,10 @@ public sealed class TelemetryBountyPhaseTests
     }
 
     [Theory]
-    [InlineData(false, 0)]
-    [InlineData(true, 1)]
-    public async Task DividendsMaster_CountsPaidDividends_NotAReserveBookedForAVote(bool paid, int expected)
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 1)]
+    [InlineData(true, true, 1)]
+    public async Task DividendsMaster_CountsPaidDividends_NotAReserveBookedForAVote(bool paid, bool saved, int expected)
     {
         var telemetry = new CapturingTelemetryService();
         await using var factory = new ApiWebApplicationFactory();
@@ -182,12 +183,16 @@ public sealed class TelemetryBountyPhaseTests
         await db.SaveChangesAsync();
         if (paid)
         {
-            // Left unsaved, as a payout made earlier in the same tick is.
+            // Unsaved is a payout made earlier in the same tick, saved one from a tick the bounty did not run on.
             db.DividendPayments.Add(new DividendPayment
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RecipientPlayerId = player.Id, TotalAmount = 100m,
-                RecordedAtTick = gameState.CurrentTick,
+                RecordedAtTick = saved ? gameState.CurrentTick - 1 : gameState.CurrentTick,
             });
+            if (saved)
+            {
+                await db.SaveChangesAsync();
+            }
         }
 
         var context = new TickContext
