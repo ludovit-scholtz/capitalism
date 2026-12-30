@@ -190,24 +190,6 @@ public sealed partial class Query
         };
     }
 
-    /// <summary>Order rows name a stock by its symbol; a statement shows the company it stands for.</summary>
-    private static async Task<Dictionary<string, string>> CompanyNamesInStockSymbolsAsync(AppDbContext db, IEnumerable<string> texts)
-    {
-        var symbols = texts.SelectMany(text => StockSymbolPattern().Matches(text).Select(match => match.Value))
-            .Distinct()
-            .ToDictionary(symbol => symbol, symbol => StockSymbolCodec.TryParseCompanyId(symbol, out var id) ? id : Guid.Empty);
-        var ids = symbols.Values.ToList();
-        var names = ids.Count == 0
-            ? []
-            : await db.Companies.AsNoTracking().Where(company => ids.Contains(company.Id))
-                .ToDictionaryAsync(company => company.Id, company => company.Name);
-        return symbols.Where(symbol => names.ContainsKey(symbol.Value))
-            .ToDictionary(symbol => symbol.Key, symbol => names[symbol.Value]);
-    }
-
-    [System.Text.RegularExpressions.GeneratedRegex("CMP-[0-9A-F]{32}")]
-    private static partial System.Text.RegularExpressions.Regex StockSymbolPattern();
-
     private static async Task<BankStatementResult> BuildPersonalBankStatementAsync(
         AppDbContext db,
         BankAccount personalAccount,
@@ -220,13 +202,12 @@ public sealed partial class Query
             .AsNoTracking()
             .Where(entry => entry.BankAccountId == personalAccount.Id && entry.Amount != 0m)
             .ToListAsync();
-        var companyNames = await CompanyNamesInStockSymbolsAsync(db, recorded.Select(entry => entry.Description));
         var movementEntries = recorded.Select(entry => new BankStatementRow
         {
             Id = entry.Id,
             RecordedAtTick = entry.RecordedAtTick,
             RecordedAtUtc = entry.RecordedAtUtc,
-            Description = companyNames.Aggregate(entry.Description, (text, name) => text.Replace(name.Key, name.Value)),
+            Description = entry.Description,
             Category = entry.Category,
             Amount = entry.Amount,
             RunningBalance = 0m,

@@ -87,6 +87,7 @@ public sealed partial class AppDbInitializer
                 -decimal.Round(order.ReservedCashRemaining, 2, MidpointRounding.AwayFromZero), order.CreatedAtTick, order.CreatedAtUtc)));
         }
 
+        await db.NameStocksAsync(db.ChangeTracker.Entries<WalletEntry>().Select(entry => entry.Entity).ToList());
         await db.SaveChangesAsync();
 
         static WalletEntry Row(Guid accountId, WalletMovement movement, decimal amount, long tick, DateTime atUtc, bool opening = false)

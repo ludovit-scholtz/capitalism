@@ -82,9 +82,44 @@ public sealed partial class AppDbContext
             }));
         }
 
+        await NameStocksAsync(rows, cancellationToken);
         WalletEntries.AddRange(rows);
         return rows;
     }
+
+    /// <summary>
+    /// Order rows name a stock by its symbol. The company's name is written in its place while the company exists: a
+    /// statement is read long after it may have been merged away.
+    /// </summary>
+    internal async Task NameStocksAsync(IReadOnlyList<WalletEntry> rows, CancellationToken cancellationToken = default)
+    {
+        var trades = rows.Where(row => row.Category is LedgerCategory.StockOrderReserve or LedgerCategory.StockPurchase
+                or LedgerCategory.StockSale)
+            .Select(row => (Row: row, Symbols: StockSymbolPattern().Matches(row.Description).Select(match => match.Value).ToList()))
+            .Where(trade => trade.Symbols.Count > 0)
+            .ToList();
+        if (trades.Count == 0)
+        {
+            return;
+        }
+
+        var ids = trades.SelectMany(trade => trade.Symbols)
+            .Select(symbol => StockSymbolCodec.TryParseCompanyId(symbol, out var id) ? id : Guid.Empty)
+            .Distinct()
+            .ToList();
+        var names = await Companies.AsNoTracking().Where(company => ids.Contains(company.Id))
+            .ToDictionaryAsync(company => StockSymbolCodec.FromCompanyId(company.Id), company => company.Name, cancellationToken);
+        foreach (var (row, symbols) in trades)
+        {
+            foreach (var symbol in symbols.Distinct().Where(names.ContainsKey))
+            {
+                row.Description = WalletMovement.Shorten(row.Description.Replace(symbol, names[symbol]));
+            }
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("CMP-[0-9A-F]{32}")]
+    private static partial System.Text.RegularExpressions.Regex StockSymbolPattern();
 
     private static decimal Cents(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
 

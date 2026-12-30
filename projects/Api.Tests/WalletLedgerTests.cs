@@ -127,6 +127,17 @@ public sealed class WalletLedgerTests
         await TestHelpers.ExecuteGraphQlAsync(
             client, "mutation($id: UUID!) { cancelLimitOrder(orderId: $id) { id } }", new { id = orderId }, token);
 
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // The rows keep the company's name after it is gone.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Companies.Remove(await db.Companies.SingleAsync(c => c.Id == companyId));
+            await db.SaveChangesAsync();
+            var reserves = await db.WalletEntries.AsNoTracking()
+                .Where(e => e.BankAccountId == walletId && e.Category == LedgerCategory.StockOrderReserve).ToListAsync();
+            Assert.All(reserves, row => Assert.Contains("Listed", row.Description));
+        }
+
         var rows = await StatementAsync(client, token, walletId);
 
         Assert.Equal(
