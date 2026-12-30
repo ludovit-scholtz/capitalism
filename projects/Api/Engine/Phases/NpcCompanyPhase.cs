@@ -1,4 +1,5 @@
 using Api.Data.Entities;
+using Api.Types;
 using Api.Utilities;
 using Microsoft.EntityFrameworkCore;
 
@@ -161,12 +162,22 @@ public sealed class NpcCompanyPhase : ITickPhase
             .ToListAsync();
 
         var account = await CompanyBankingService.EnsurePreferredAccountAsync(context.Db, npc.CompanyId, availableLots.FirstOrDefault()?.City.CurrencyCode ?? "EUR");
-        var matchingLot = availableLots.FirstOrDefault(lot =>
+        BuildingLot? CheapestAffordable(string type, decimal reserved) => availableLots.FirstOrDefault(lot =>
             lot.SuitableTypes
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Contains(preferredType, StringComparer.OrdinalIgnoreCase)
-            && (preferredType != BuildingType.Mine || lot.ResourceTypeId.HasValue)
-            && lot.Price <= account.Balance);
+                .Contains(type, StringComparer.OrdinalIgnoreCase)
+            && (type != BuildingType.Mine || lot.ResourceTypeId.HasValue)
+            && lot.Price + reserved <= account.Balance);
+
+        // A bank is only bought when it can be opened at once; until then the financier runs a shop
+        // instead of taking a bank lot away from players.
+        var baseCapital = preferredType == BuildingType.Bank ? Mutation.GetBaseCapitalRequirement(account.CurrencyCode) : 0m;
+        var matchingLot = CheapestAffordable(preferredType, baseCapital);
+        if (matchingLot is null && preferredType == BuildingType.Bank)
+        {
+            preferredType = BuildingType.SalesShop;
+            matchingLot = CheapestAffordable(preferredType, 0m);
+        }
 
         if (matchingLot is null)
         {
@@ -217,6 +228,11 @@ public sealed class NpcCompanyPhase : ITickPhase
             RecordedAtTick = context.GameState.CurrentTick,
             RecordedAtUtc = DateTime.UtcNow,
         });
+
+        if (preferredType == BuildingType.Bank)
+        {
+            await Mutation.OpenBankWithBaseCapitalAsync(context.Db, newBuilding, matchingLot.City.CurrencyCode, context.GameState.CurrentTick, CancellationToken.None);
+        }
 
         context.Db.NpcDecisionLogs.Add(new NpcDecisionLog
         {

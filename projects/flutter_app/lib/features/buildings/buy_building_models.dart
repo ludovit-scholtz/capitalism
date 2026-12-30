@@ -229,9 +229,8 @@ List<double> payingBalances(List<PlayerBankAccount> accounts, String companyId, 
       ..sort((a, b) => b.compareTo(a));
 
 /// What buying a bank lot costs before its base capital: the lot and the
-/// construction, at the largest purchase discount so that nobody entitled to
-/// it is held back. The server checks the exact price.
-double bankLotCost(double? lotPrice) => lotPrice == null ? 0 : (lotPrice + 50000) * 0.9;
+/// construction, less the player's own referral discount.
+double bankLotCost(double? lotPrice, double discountRate) => lotPrice == null ? 0 : (lotPrice + 50000) * (1 - discountRate);
 
 /// The lot comes out of the largest account, then the whole capital out of one.
 bool canBuyAndOpenBank(List<double> balances, double lotCost, double baseCapital) {

@@ -54,3 +54,10 @@ export function canBuyAndOpenBank(
   const [largest = 0, second = 0] = payingBalances(accounts, companyId, currencyCode)
   return largest >= lotCost && Math.max(largest - lotCost, second) >= baseCapital
 }
+
+/** The server's price of a lot with its building: the discount applies to each part, in cents. */
+export function lotPurchaseCost(lotPrice: number, constructionCost: number, discountRate: number) {
+  const off = (value: number) => Math.round(value * (1 - discountRate) * 100) / 100
+  const total = off(lotPrice) + off(constructionCost)
+  return { total, discount: Math.round((lotPrice + constructionCost - total) * 100) / 100 }
+}

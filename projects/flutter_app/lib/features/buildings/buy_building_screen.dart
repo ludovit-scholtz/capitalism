@@ -23,10 +23,10 @@ import '../../core/auth/auth_state.dart';
 import '../../core/graphql/graphql_service.dart';
 import '../../core/i18n/locale_state.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/utils/app_number_format.dart';
 import '../../core/widgets/capitalism_map_view.dart';
 import '../banking/banking_models.dart';
 import '../banking/banking_service.dart';
+import 'bank_setup_section.dart';
 import 'buy_building_distance.dart';
 import 'buy_building_models.dart';
 import 'buy_building_service.dart';
@@ -112,13 +112,15 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
     return null;
   }
 
+  double _discountRate = 0;
+
   /// The balances of the company's accounts in the city's currency that can pay.
   List<double> get _payingBalances => payingBalances(_companyBankAccounts, widget.companyId, _selectedCity?.currencyCode ?? '');
 
   bool get _companyHasBankCapital {
     final currencyCode = _selectedCity?.currencyCode;
     if (currencyCode == null) return false;
-    return canBuyAndOpenBank(_payingBalances, bankLotCost(_selectedLot?.price), bankBaseCapitalRequired(currencyCode));
+    return canBuyAndOpenBank(_payingBalances, bankLotCost(_selectedLot?.price, _discountRate), bankBaseCapitalRequired(currencyCode));
   }
 
   Future<void> _load() async {
@@ -146,6 +148,12 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
     } catch (_) {
       // Best-effort — the BANK capital check simply shows "insufficient"
       // until this succeeds; it never blocks non-BANK purchases.
+    }
+    try {
+      final discount = await _service.fetchReferralDiscountRate();
+      if (mounted) setState(() => _discountRate = discount);
+    } catch (_) {
+      // Without it the full price is assumed, which only asks for more money.
     }
   }
 
@@ -295,7 +303,14 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
         ),
       if (_buildingType == 'MEDIA_HOUSE') ..._buildMediaTypeSelector(theme),
       if (_buildingType == 'POWER_PLANT') ..._buildPowerPlantTypeSelector(theme),
-      if (_buildingType == 'BANK') ..._buildBankSetupSection(theme, languageCode),
+      if (_buildingType == 'BANK') BankSetupSection(
+          currencyCode: _selectedCity?.currencyCode ?? 'EUR',
+          hasCapital: _companyHasBankCapital,
+          largestBalance: _payingBalances.firstOrNull ?? 0,
+          languageCode: languageCode,
+          depositRateController: _depositRateController,
+          lendingRateController: _lendingRateController,
+        ),
       const SizedBox(height: 12),
       Row(
         children: [
@@ -366,71 +381,6 @@ class _BuyBuildingScreenState extends State<BuyBuildingScreen> {
           padding: const EdgeInsets.only(top: 4),
           child: Text('Select a subtype to continue.', style: theme.textTheme.bodySmall),
         ),
-    ];
-  }
-
-  List<Widget> _buildBankSetupSection(ThemeData theme, String languageCode) {
-    final currencyCode = _selectedCity?.currencyCode ?? 'EUR';
-    final required = bankBaseCapitalRequired(currencyCode);
-    final hasCapital = _companyHasBankCapital;
-    return [
-      const SizedBox(height: 16),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('🏦 Bank setup', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
-              const Text(
-                'A new bank needs base capital before it can start operating, plus '
-                'deposit/lending rates for its first customers.',
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    hasCapital ? Icons.check_circle : Icons.warning_amber,
-                    color: hasCapital ? Colors.green : theme.colorScheme.error,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Base capital required in one account, after the lot: ${AppNumberFormat.money(required, currencyCode: currencyCode, languageCode: languageCode)}'
-                      '${hasCapital ? ' — sufficient' : ' — insufficient (have ${AppNumberFormat.money(_payingBalances.firstOrNull ?? 0, currencyCode: currencyCode, languageCode: languageCode)})'}',
-                      key: const Key('bank-capital-check'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('bank-deposit-rate'),
-                      controller: _depositRateController,
-                      decoration: const InputDecoration(labelText: 'Deposit rate (%)'),
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('bank-lending-rate'),
-                      controller: _lendingRateController,
-                      decoration: const InputDecoration(labelText: 'Lending rate (%)'),
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     ];
   }
 

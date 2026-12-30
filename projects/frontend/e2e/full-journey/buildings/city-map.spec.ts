@@ -12,14 +12,14 @@ function setupAuthenticatedPlayer(page: import('@playwright/test').Page) {
         playerId: 'player-1',
         name: 'Test Empire',
         cash: 500000,
-        foundedAtUtc: '2026-01-01T00:00:00Z',
-        buildings: [],
+        foundedAtUtc: '2026-01-01T00:00:00Z', buildings: [],
       },
     ],
   })
   const state = setupMockApi(page, { players: [player] })
   state.currentUserId = player.id
   state.currentToken = `token-${player.id}`
+  state.myBankAccounts.push({ id: 'bank-company-1', accountNumber: '8000000000000001', currencyCode: 'EUR', currencySymbol: '€', balance: 500000, companyId: 'company-1', companyName: 'Test Empire', ownerType: 'COMPANY', ownerDisplayName: 'Test Empire' })
   return { state, player }
 }
 

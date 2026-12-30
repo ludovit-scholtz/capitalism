@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bankBaseCapital, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '../bankPurchase'
+import { bankBaseCapital, lotPurchaseCost, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '../bankPurchase'
 
 const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAccount => ({
   companyId: 'c1',
@@ -9,8 +9,7 @@ const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAc
   ...over,
 })
 
-const check = (accounts: FundingAccount[], lotCost = 100) =>
-  canBuyAndOpenBank(accounts, 'c1', 'CZK', lotCost, 1000)
+const check = (accounts: FundingAccount[], lotCost = 100) => canBuyAndOpenBank(accounts, 'c1', 'CZK', lotCost, 1000)
 
 describe('bankBaseCapital', () => {
   it('scales the capital to the currency', () => {
@@ -57,5 +56,15 @@ describe('largestAccountBalance', () => {
     const accounts = [account(3), account(5), account(9, { canSettleTrades: false })]
     expect(largestAccountBalance(accounts, 'c1', 'EUR')).toBe(5)
     expect(largestAccountBalance(accounts, undefined, 'EUR')).toBe(0)
+  })
+})
+
+describe('lotPurchaseCost', () => {
+  it('takes the referral discount off the lot and the building, each in cents', () => {
+    expect(lotPurchaseCost(100_000.55, 50_000, 0.1)).toEqual({ total: 135_000.5, discount: 15_000.05 })
+  })
+
+  it('charges the full price without a discount', () => {
+    expect(lotPurchaseCost(80_000, 0, 0)).toEqual({ total: 80_000, discount: 0 })
   })
 })

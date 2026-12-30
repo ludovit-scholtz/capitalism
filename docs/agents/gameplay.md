@@ -410,3 +410,5 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Mutations are refused over a WebSocket, which is for subscriptions only.
 - At most 128 actions wait for a tick (8 per player, 64 per address without a session); calls from the master that carry the registration key are not counted; more are refused as `TICK_BUSY`. A request mixing a master-only mutation with another is refused.
 - Accepted limit: a gate wait past the 60 s execution timeout cancels the request, calls from the master included. A tick that long is a fault in itself.
+
+- NPC financiers buy a bank lot only when the paying account covers the lot and the base capital, and open the bank in the same tick; otherwise they build a sales shop, so bank lots stay free for players (#810).

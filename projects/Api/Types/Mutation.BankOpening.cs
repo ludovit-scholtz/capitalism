@@ -10,7 +10,7 @@ public sealed partial class Mutation
     /// Opens a newly acquired bank with its base capital, taken from one company account in the city's currency.
     /// Throws before anything is saved when that account cannot pay, so the caller charges nothing either.
     /// </summary>
-    private static async Task OpenBankWithBaseCapitalAsync(
+    internal static async Task OpenBankWithBaseCapitalAsync(
         AppDbContext db,
         Building bank,
         string currencyCode,
