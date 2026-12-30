@@ -47,7 +47,7 @@ public sealed class WalletLedgerTests
     }
 
     [Fact]
-    public async Task HistoryFromBeforeRowsWereRecorded_StaysAndNothingAppearsTwice()
+    public async Task HistoryFromBeforeRowsWereRecorded_IsBackfilledOnce()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -66,11 +66,15 @@ public sealed class WalletLedgerTests
             });
             await db.SaveChangesAsync();
 
+            await AppDbInitializer.BackfillWalletHistoryAsync(db);
+            await AppDbInitializer.BackfillWalletHistoryAsync(db);
+
             (await db.GameStates.SingleAsync()).CurrentTick = 10;
-            await PersonalBankAccountService.CreditTrackedGrossCashAsync(db, player, 9m, movement: WalletMovement.Dividend("Acme"));
+            // A dividend in cents after rounding, with its record: it gets one row and nothing is rebuilt for it.
+            await PersonalBankAccountService.CreditTrackedGrossCashAsync(db, player, 9.0040m, movement: WalletMovement.Dividend("Acme"));
             db.DividendPayments.Add(new DividendPayment
             {
-                Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), RecipientPlayerId = playerId, TotalAmount = 9m, RecordedAtTick = 10,
+                Id = Guid.NewGuid(), CompanyId = Guid.NewGuid(), RecipientPlayerId = playerId, TotalAmount = 9.0040m, RecordedAtTick = 1,
             });
             await db.SaveChangesAsync();
         }

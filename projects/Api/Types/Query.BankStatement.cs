@@ -191,6 +191,24 @@ public sealed partial class Query
         };
     }
 
+    /// <summary>Order rows name a stock by its symbol; a statement shows the company it stands for.</summary>
+    private static async Task<Dictionary<string, string>> CompanyNamesInStockSymbolsAsync(AppDbContext db, IEnumerable<string> texts)
+    {
+        var symbols = texts.SelectMany(text => StockSymbolPattern().Matches(text).Select(match => match.Value))
+            .Distinct()
+            .ToDictionary(symbol => symbol, symbol => StockSymbolCodec.TryParseCompanyId(symbol, out var id) ? id : Guid.Empty);
+        var ids = symbols.Values.ToList();
+        var names = ids.Count == 0
+            ? []
+            : await db.Companies.AsNoTracking().Where(company => ids.Contains(company.Id))
+                .ToDictionaryAsync(company => company.Id, company => company.Name);
+        return symbols.Where(symbol => names.ContainsKey(symbol.Value))
+            .ToDictionary(symbol => symbol.Key, symbol => names[symbol.Value]);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("CMP-[0-9A-F]{32}")]
+    private static partial System.Text.RegularExpressions.Regex StockSymbolPattern();
+
     private static async Task<BankStatementResult> BuildPersonalBankStatementAsync(
         AppDbContext db,
         Guid playerId,
@@ -200,105 +218,21 @@ public sealed partial class Query
         long? fromTick,
         long? toTick)
     {
-        var founderEntries = await db.LedgerEntries
-            .AsNoTracking()
-            .Where(entry => entry.Category == LedgerCategory.FounderContribution && entry.Company.PlayerId == playerId)
-            .OrderBy(entry => entry.RecordedAtTick)
-            .ThenBy(entry => entry.RecordedAtUtc)
-            .ToListAsync();
-        var dividendPayments = await db.DividendPayments
-            .AsNoTracking()
-            .Where(payment => payment.RecipientPlayerId == playerId)
-            .OrderBy(payment => payment.RecordedAtTick)
-            .ThenBy(payment => payment.RecordedAtUtc)
-            .ToListAsync();
-
-        var movementEntries = new List<BankStatementRow>();
-
-        if (string.Equals(personalAccount.CurrencyCode, "USD", StringComparison.OrdinalIgnoreCase))
-        {
-            movementEntries.Add(new BankStatementRow
-            {
-                Id = Guid.NewGuid(),
-                RecordedAtTick = 0,
-                RecordedAtUtc = personalAccount.CreatedAtUtc,
-                Description = "Government starter funding deposit",
-                Category = LedgerCategory.BankAccountTransferIn,
-                Amount = 200_000m,
-                RunningBalance = 0m,
-            });
-        }
-
-        foreach (var founderEntry in founderEntries)
-        {
-            movementEntries.Add(new BankStatementRow
-            {
-                Id = Guid.NewGuid(),
-                RecordedAtTick = founderEntry.RecordedAtTick,
-                RecordedAtUtc = founderEntry.RecordedAtUtc,
-                Description = string.IsNullOrWhiteSpace(founderEntry.Description)
-                    ? "Founder contribution to starter company (USD converted to city currency)"
-                    : founderEntry.Description,
-                Category = LedgerCategory.FounderContribution,
-                Amount = -200_000m,
-                RunningBalance = 0m,
-            });
-        }
-
-        foreach (var payment in dividendPayments)
-        {
-            movementEntries.Add(new BankStatementRow
-            {
-                Id = Guid.NewGuid(),
-                RecordedAtTick = payment.RecordedAtTick,
-                RecordedAtUtc = payment.RecordedAtUtc,
-                Description = string.IsNullOrWhiteSpace(payment.Description)
-                    ? "Dividend payout"
-                    : payment.Description,
-                Category = LedgerCategory.Dividend,
-                Amount = payment.TotalAmount,
-                RunningBalance = 0m,
-            });
-        }
-
-        // The rows above rebuild the history of a USD wallet from before every movement was recorded. None of it touched a
-        // deposit or a wallet in another currency, and an account opened since then has no such history.
         var recorded = await db.WalletEntries
             .AsNoTracking()
-            .Where(entry => entry.BankAccountId == personalAccount.Id)
+            .Where(entry => entry.BankAccountId == personalAccount.Id && entry.Amount != 0m)
             .ToListAsync();
-        if (personalAccount.BankBuildingId is not null
-            || !string.Equals(personalAccount.CurrencyCode, PersonalBankAccountService.SettlementCurrencyCode, StringComparison.OrdinalIgnoreCase)
-            || recorded.Any(entry => entry.IsOpening))
-        {
-            movementEntries.Clear();
-        }
-        else if (recorded.Count > 0)
-        {
-            var recordedSince = recorded.Min(entry => entry.RecordedAtTick);
-            movementEntries.RemoveAll(entry => entry.RecordedAtTick > recordedSince);
-            // In the first recorded tick only what has a row of its own goes: the rest happened before rows were kept.
-            foreach (var entry in recorded.Where(entry => entry.RecordedAtTick == recordedSince))
-            {
-                var twin = movementEntries.FindIndex(row => row.RecordedAtTick == recordedSince
-                    && row.Category == entry.Category && row.Amount == entry.Amount);
-                if (twin >= 0)
-                {
-                    movementEntries.RemoveAt(twin);
-                }
-            }
-        }
-
-        movementEntries.AddRange(recorded.Where(entry => entry.Amount != 0m).Select(entry => new BankStatementRow
+        var companyNames = await CompanyNamesInStockSymbolsAsync(db, recorded.Select(entry => entry.Description));
+        var movementEntries = recorded.Select(entry => new BankStatementRow
         {
             Id = entry.Id,
             RecordedAtTick = entry.RecordedAtTick,
             RecordedAtUtc = entry.RecordedAtUtc,
-            Description = entry.Description,
+            Description = companyNames.Aggregate(entry.Description, (text, name) => text.Replace(name.Key, name.Value)),
             Category = entry.Category,
             Amount = entry.Amount,
             RunningBalance = 0m,
-        }));
+        }).ToList();
 
         // As for a company, rows after toTick stay until the running balance has been counted back past them.
         var filteredEntries = movementEntries

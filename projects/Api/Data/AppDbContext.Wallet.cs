@@ -35,9 +35,10 @@ public sealed partial class AppDbContext
             .Select(entry => (
                 Account: entry.Entity,
                 Opening: entry.State == EntityState.Added,
+                // Balances are stored in cents, so that is what changes.
                 Delta: entry.State == EntityState.Added
-                    ? entry.Entity.Balance
-                    : entry.Entity.Balance - entry.Property(account => account.Balance).OriginalValue))
+                    ? Cents(entry.Entity.Balance)
+                    : Cents(entry.Entity.Balance) - Cents(entry.Property(account => account.Balance).OriginalValue)))
             .Where(change => change.Opening || change.Delta != 0m || notes.Contains(change.Account))
             .ToList();
         var rows = new List<WalletEntry>();
@@ -51,8 +52,15 @@ public sealed partial class AppDbContext
         var now = DateTime.UtcNow;
         foreach (var (account, opening, delta) in changes)
         {
-            var parts = notes[account].ToList();
+            var parts = notes[account].Select(part => (part.Movement, Amount: Cents(part.Amount))).ToList();
             var rest = delta - parts.Sum(part => part.Amount);
+            // A cent or so left by rounding belongs to what was described, not to a movement of its own.
+            if (rest != 0m && parts.Count > 0 && Math.Abs(rest) <= 0.01m * parts.Count)
+            {
+                parts[^1] = (parts[^1].Movement, parts[^1].Amount + rest);
+                rest = 0m;
+            }
+
             if (rest != 0m || (opening && parts.Count == 0))
             {
                 var movement = opening ? WalletMovement.StarterFunding : WalletMovement.Other;
@@ -77,6 +85,8 @@ public sealed partial class AppDbContext
         WalletEntries.AddRange(rows);
         return rows;
     }
+
+    private static decimal Cents(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>A save that failed leaves no rows behind: whoever tries again is recorded then.</summary>
     private void DiscardWalletEntries(List<WalletEntry> rows)

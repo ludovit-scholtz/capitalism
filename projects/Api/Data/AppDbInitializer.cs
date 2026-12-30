@@ -25,6 +25,7 @@ public sealed partial class AppDbInitializer(
     public async Task InitializeAsync()
     {
         await SafelyApplyMigrationsAsync();
+        await BackfillWalletHistoryAsync(dbContext);
         await RetirePersonalDepositsAsync(dbContext);
         await ZeroAccruedPenaltyRowsAsync(dbContext);
         await AddMissingOrderReserveRowsAsync(dbContext);

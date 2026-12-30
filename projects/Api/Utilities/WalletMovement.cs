@@ -24,11 +24,11 @@ public sealed record WalletMovement(string Category, string Description)
 
     public static WalletMovement ClosedBankDeposit(string bankName) => new(LedgerCategory.DepositWithdrawn, $"Deposit returned: {bankName} was closed");
 
-    public static WalletMovement TransferOut(string? note) => new(
-        LedgerCategory.BankAccountTransferOut, string.IsNullOrWhiteSpace(note) ? "Bank account transfer" : note.Trim());
+    public static WalletMovement TransferOut(string? note, string to) => new(
+        LedgerCategory.BankAccountTransferOut, string.IsNullOrWhiteSpace(note) ? $"Transfer to {to}" : $"{note.Trim()} → {to}");
 
-    public static WalletMovement TransferIn(string? note) => new(
-        LedgerCategory.BankAccountTransferIn, string.IsNullOrWhiteSpace(note) ? "Bank account transfer" : note.Trim());
+    public static WalletMovement TransferIn(string? note, string from) => new(
+        LedgerCategory.BankAccountTransferIn, string.IsNullOrWhiteSpace(note) ? $"Transfer from {from}" : $"{note.Trim()} ← {from}");
 
     public static WalletMovement Other { get; } = new(LedgerCategory.Other, "Account movement");
 
