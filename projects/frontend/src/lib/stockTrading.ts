@@ -1,4 +1,4 @@
-import type { PersonAccount, StockExchangeListing, PersonTradeRecord } from '@/types'
+import type { CompanyOwnership, PersonAccount, StockExchangeListing, PersonTradeRecord } from '@/types'
 
 export function stockSymbolForListing(listing: StockExchangeListing): string {
   return listing.stockSymbol?.trim().length ? listing.stockSymbol : `CMP-${listing.companyId.replace(/-/g, '').toUpperCase()}`
@@ -24,6 +24,26 @@ function sortTradesByTick(trades: PersonTradeRecord[]): PersonTradeRecord[] {
 
     return a.recordedAtUtc.localeCompare(b.recordedAtUtc)
   })
+}
+
+/**
+ * A company's position, read from the shareholder list. Its buy prices are not in the person's trade history, so there is
+ * no cost basis to show.
+ */
+export function computeCompanyPositionSummary(
+  ownership: CompanyOwnership | null,
+  holderCompanyId: string | null,
+  currentSharePrice: number,
+): StockPositionSummary {
+  const holding = ownership?.shareholders.find((item) => holderCompanyId !== null && item.holderCompanyId === holderCompanyId)
+  const sharesOwned = holding?.shareCount ?? 0
+  return {
+    sharesOwned,
+    ownershipRatio: holding?.ownershipRatio ?? 0,
+    averageBuyPrice: null,
+    marketValue: sharesOwned * currentSharePrice,
+    unrealizedPnl: null,
+  }
 }
 
 export function computeStockPositionSummary(personAccount: PersonAccount | null, companyId: string, currentSharePrice: number): StockPositionSummary {

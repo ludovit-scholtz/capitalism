@@ -2,6 +2,7 @@ import 'package:capitalism_app/core/auth/auth_state.dart';
 import 'package:capitalism_app/core/context/account_context_models.dart';
 import 'package:capitalism_app/core/context/account_context_state.dart';
 import 'package:capitalism_app/core/i18n/locale_state.dart';
+import 'package:capitalism_app/core/utils/app_number_format.dart';
 import 'package:capitalism_app/features/exchange/stock_models.dart';
 import 'package:capitalism_app/features/exchange/stock_trading_screen.dart';
 import 'package:capitalism_app/l10n/generated/app_localizations.dart';
@@ -56,6 +57,8 @@ Future<void> _pumpStockTrading(WidgetTester tester, {required FakeStockService s
   );
   await tester.pumpAndSettle();
 }
+
+String _usd(double amount) => AppNumberFormat.money(amount, currencyCode: 'USD', languageCode: 'en');
 
 void main() {
   group('StockTradingScreen', () {
@@ -134,6 +137,31 @@ void main() {
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Buy')).onPressed, isNull);
     });
 
+    testWidgets('a company sees its own shares and cash, not those of the person behind it', (tester) async {
+      final acting = AccountContextState(storage: InMemorySelectedCityStorage())
+        ..activeAccount = const ActiveAccountInfo(
+          playerId: 'p', displayName: 'P', availableCash: 0, activeAccountType: 'COMPANY', activeCompanyId: 'firm-1');
+      final service = FakeStockService(
+        listings: [_listing],
+        shareholders: const CompanyShareholders(totalSharesIssued: 1000, shareholders: [
+          Shareholder(holderName: 'Person', shareCount: 700, ownershipRatio: 0.7),
+          Shareholder(holderName: 'Firm', shareCount: 300, ownershipRatio: 0.3, holderCompanyId: 'firm-1'),
+        ]),
+        bankAccounts: const [
+          {'id': 'firm', 'accountNumber': '2', 'currencyCode': 'USD', 'ownerType': 'COMPANY', 'companyId': 'firm-1', 'balance': '5000.00'},
+        ],
+      );
+
+      await _pumpStockTrading(tester, service: service, acting: acting);
+
+      final card = find.byKey(const Key('stock-position-card'));
+      Finder inCard(String text) => find.descendant(of: card, matching: find.textContaining(text));
+      expect(inCard("Your company's position"), findsOneWidget);
+      expect(inCard('Shares owned: 300'), findsOneWidget);
+      expect(inCard('5,000'), findsOneWidget);
+      expect(inCard('Average buy price'), findsNothing);
+    });
+
     testWidgets('placing a limit order calls placeLimitOrder', (tester) async {
       final service = FakeStockService(listings: [_listing]);
 
@@ -203,9 +231,9 @@ void main() {
       await _pumpStockTrading(tester, service: service);
 
       expect(find.text('Shares owned: 10'), findsOneWidget);
-      expect(find.text('Average buy price: 40.00'), findsOneWidget);
-      expect(find.text('Unrealized P&L: +25.00'), findsOneWidget);
-      expect(find.text('Available cash: 5000.00'), findsOneWidget);
+      expect(find.text('Average buy price: ${_usd(40)}'), findsOneWidget);
+      expect(find.text('Unrealized P&L: +${_usd(25)}'), findsOneWidget);
+      expect(find.text('Available cash: ${_usd(5000)}'), findsOneWidget);
     });
 
     testWidgets('shows no average buy price when there is no trade history', (tester) async {

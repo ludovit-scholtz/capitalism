@@ -2815,6 +2815,8 @@ export default {
     estimatedProceeds: 'Odh. výnos {total}',
     yourPositionTitle: 'Vaša pozícia',
     yourPositionDesc: 'Súhrn osobného držania akcií tejto firmy vrátane nákladovej ceny a nerealizovaného P&L.',
+    companyPositionTitle: 'Pozícia vašej firmy',
+    companyPositionDesc: 'Akcie tejto firmy v držbe firmy, za ktorú konáte, a zostatok vybraného zúčtovacieho účtu.',
     averageBuyPrice: 'Priemerná nákupná cena',
     unrealizedPnl: 'Nerealizovaný P&L',
     prevPage: 'Predchádzajúca strana',

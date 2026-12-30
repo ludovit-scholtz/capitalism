@@ -6,7 +6,7 @@ import { gqlRequest } from '@/lib/graphql'
 import { shareTradeErrorMessage } from '@/lib/shareTradeError'
 import { useAuthStore } from '@/stores/auth'
 import { getActiveAccountOption } from '@/lib/accountContext'
-import { computeStockPositionSummary, findStockListingByCompanyId, stockSymbolForListing } from '@/lib/stockTrading'
+import { computeCompanyPositionSummary, computeStockPositionSummary, findStockListingByCompanyId, stockSymbolForListing } from '@/lib/stockTrading'
 import type { CompanyOwnership, OpenLimitOrder, PersonAccount, PlayerBankAccountSummary, ShareTradeResult, StockExchangeListing, StockExchangePriceHistoryPoint, StockOrderBook, StockTradeExecution } from '@/types'
 import {
   BUY_MUTATION,
@@ -55,11 +55,6 @@ const hasListing = computed(() => listing.value !== null)
 const activeTradeAccount = computed(() => getActiveAccountOption(auth.player, auth.player?.companies ?? []))
 const activeTradeAccountType = computed(() => activeTradeAccount.value?.accountType ?? 'PERSON')
 const activeTradeAccountName = computed(() => activeTradeAccount.value?.name ?? personAccount.value?.displayName ?? t('stockExchange.personAccount'))
-const activeTradeAccountCash = computed(() =>
-  activeTradeAccountType.value === 'COMPANY'
-    ? activeTradeAccount.value?.cash ?? null
-    : personAccount.value?.availableCash ?? null,
-)
 const activeSettlementAccounts = computed(() => {
   if (activeTradeAccountType.value === 'COMPANY') {
     const activeCompanyId = activeTradeAccount.value?.companyId ?? auth.player?.activeCompanyId ?? null
@@ -69,8 +64,18 @@ const activeSettlementAccounts = computed(() => {
   return myBankAccounts.value.filter((account) => account.ownerType === 'PERSON' && (account.canSettleTrades ?? !account.isDepositAccount) && account.currencyCode === 'USD')
 })
 
+// A company pays from the chosen account, the person's figure leaves out the tax reserve.
+const activeTradeAccountCash = computed(() => {
+  if (activeTradeAccountType.value !== 'COMPANY') return personAccount.value?.availableCash ?? null
+  const account = activeSettlementAccounts.value.find((item) => item.id === selectedSettlementBankAccountId.value)
+  return account ? account.spendableBalance ?? account.balance : null
+})
+
+// The position of whoever is acting: a company's shares are its own, not those of the person behind it.
 const stockPosition = computed(() =>
-  computeStockPositionSummary(personAccount.value, companyId.value, listing.value?.sharePrice ?? 0),
+  activeTradeAccountType.value === 'COMPANY'
+    ? computeCompanyPositionSummary(shareholders.value, activeTradeAccount.value?.companyId ?? null, listing.value?.sharePrice ?? 0)
+    : computeStockPositionSummary(personAccount.value, companyId.value, listing.value?.sharePrice ?? 0),
 )
 
 const bidDepthTotal = computed(() => orderBook.value.bids.reduce((sum, level) => sum + level.totalQuantity, 0))
@@ -453,8 +458,8 @@ onMounted(() => {
 
       <section class="grid gap-6 lg:grid-cols-2">
         <article class="rounded-3xl border border-divider bg-card p-6">
-          <h2 class="text-xl font-semibold text-body">{{ t('stockExchange.yourPositionTitle') }}</h2>
-          <p class="mt-1 text-sm text-muted">{{ t('stockExchange.yourPositionDesc') }}</p>
+          <h2 class="text-xl font-semibold text-body">{{ t(activeTradeAccountType === 'COMPANY' ? 'stockExchange.companyPositionTitle' : 'stockExchange.yourPositionTitle') }}</h2>
+          <p class="mt-1 text-sm text-muted">{{ t(activeTradeAccountType === 'COMPANY' ? 'stockExchange.companyPositionDesc' : 'stockExchange.yourPositionDesc') }}</p>
           <dl class="mt-4 grid gap-3 text-sm">
             <div class="flex items-center justify-between"><dt class="text-muted">{{ t('stockExchange.ownedShares') }}</dt><dd class="font-semibold text-body">{{ formatShares(stockPosition.sharesOwned) }}</dd></div>
             <div>

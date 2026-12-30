@@ -2821,6 +2821,8 @@ export default {
     estimatedProceeds: 'Est. proceeds {total}',
     yourPositionTitle: 'Your position',
     yourPositionDesc: 'Personal holding summary for this company, including cost basis and unrealized P&L.',
+    companyPositionTitle: 'Your company\'s position',
+    companyPositionDesc: 'Shares of this company held by the company you are acting as, with the cash of the chosen settlement account.',
     averageBuyPrice: 'Average buy price',
     unrealizedPnl: 'Unrealized P&L',
     prevPage: 'Previous page',

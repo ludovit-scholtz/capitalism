@@ -298,7 +298,10 @@ class StockTradeRecord {
 }
 
 class Shareholder {
-  const Shareholder({required this.holderName, required this.shareCount, required this.ownershipRatio});
+  const Shareholder({required this.holderName, required this.shareCount, required this.ownershipRatio, this.holderCompanyId});
+
+  /// Set when a company holds the shares.
+  final String? holderCompanyId;
 
   final String holderName;
   final double shareCount;
@@ -306,6 +309,7 @@ class Shareholder {
 
   factory Shareholder.fromJson(Map<String, dynamic> json) => Shareholder(
     holderName: (json['holderName'] as String?) ?? '',
+    holderCompanyId: json['holderCompanyId'] as String?,
     shareCount: (json['shareCount'] as num?)?.toDouble() ?? 0,
     ownershipRatio: (json['ownershipRatio'] as num?)?.toDouble() ?? 0,
   );

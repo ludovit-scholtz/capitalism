@@ -48,11 +48,14 @@ class _StockExchangeScreenState extends State<StockExchangeScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  /// A [quiet] reload keeps the list on screen, so scroll position and open panels stay.
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final listings = await _service.fetchListings();
       if (!mounted) return;
@@ -61,7 +64,7 @@ class _StockExchangeScreenState extends State<StockExchangeScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         _error = 'Could not load the stock exchange. Please try again.';
         _loading = false;
@@ -189,6 +192,8 @@ class _StockExchangeScreenState extends State<StockExchangeScreen> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You are now the CEO of ${listing.companyName}.')));
+        // What the list offers for this company has changed with its CEO.
+        await _load(quiet: true);
       }
     } catch (_) {
       if (mounted) {
