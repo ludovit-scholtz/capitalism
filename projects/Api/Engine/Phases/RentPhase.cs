@@ -120,7 +120,8 @@ public sealed class RentPhase : ITickPhase
     /// </summary>
     private static async Task CollectByAccountAsync(TickContext context, List<Rented> rented)
     {
-        // By the currency of the paying account, which is the city's unless the company has no account in it.
+        // By the currency of the paying account: DepositorAccountPhase makes sure one exists in the city's, so it differs
+        // only for a building assigned to an account of another currency.
         var funded = rented.Select(property => (Property: property, Account: context.GetBuildingFundingAccount(property.Building))).ToList();
         foreach (var inCurrency in funded
             .GroupBy(item => (item.Property.Company.Id, Currency: item.Account?.CurrencyCode ?? item.Property.City.CurrencyCode)).ToList())

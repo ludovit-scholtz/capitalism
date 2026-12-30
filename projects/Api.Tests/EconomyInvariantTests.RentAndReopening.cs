@@ -292,6 +292,7 @@ public sealed partial class EconomyInvariantTests
         Assert.Equal(world.CityCurrency, paying.CurrencyCode);
         Assert.Null(paying.ClosedAtUtc);
         Assert.All(rows, row => Assert.Equal(paying.Id, row.BankAccountId));
+        Assert.Equal(paying.Id, (await after.Buildings.AsNoTracking().SingleAsync(b => b.Id == buildingId)).BankAccountId);
         Assert.Equal(5_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == foreignId)).Balance);
         Assert.Equal(0m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == closedId)).Balance);
     }

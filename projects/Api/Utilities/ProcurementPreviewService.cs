@@ -62,7 +62,7 @@ public static partial class ProcurementPreviewService
 
         // Check cash before anything else.
         // A sold building can still point at the seller's account, whose balance must not show.
-        var availableBalance = building.BankAccount is { IsCustomerDeposit: false } assigned && assigned.CompanyId == company.Id
+        var availableBalance = building.BankAccount is { IsCustomerDeposit: false, ClosedAtUtc: null } assigned && assigned.CompanyId == company.Id
             ? assigned.Balance
             // Else the one account the purchase would be paid from, not a sum of accounts and currencies.
             : await CompanyBankingService.GetFundingBalanceAsync(db, company.Id, building.City?.CurrencyCode);

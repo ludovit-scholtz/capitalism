@@ -413,4 +413,4 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 
 - NPC financiers buy a bank lot only when the paying account covers the lot and the base capital, and open the bank in the same tick; a financier with no building takes one sales shop on a lot no bank could use and then saves up, so bank lots stay free for players (#810).
 
-- Building money stays in the city's currency: `DepositorAccountPhase` opens the missing account at the start of the tick. A new account is empty, so a building whose company only holds other currencies is suspended for funds until the player converts money; it is never charged one to one from another currency (#816).
+- Building money stays in the city's currency: `DepositorAccountPhase` opens the missing account at the start of the tick. A new account is empty and nothing is charged one to one from another currency: a building with units is suspended for funds until the player converts money, and property maintenance overdraws the account until rent or a conversion covers it. A bank's base capital serves as its account (#816).
