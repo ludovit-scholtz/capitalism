@@ -178,7 +178,7 @@ public sealed partial class Mutation
                 "dividendOpened",
                 "Dividend proposal opened",
                 $"{company.Name} proposed a dividend of {dividendPerShare:0.####} {PersonalBankAccountService.SettlementCurrencyCode} per share. Voting closes at tick {proposal.VotingCloseTick}.",
-                new { company = company.Name, currency = PersonalBankAccountService.SettlementCurrencyCode, perShare = NotificationArgs.Money(dividendPerShare), tick = proposal.VotingCloseTick.ToString(CultureInfo.InvariantCulture) }),
+                new { company = company.Name, currency = PersonalBankAccountService.SettlementCurrencyCode, perShare = NotificationArgs.Money(dividendPerShare, 4), tick = proposal.VotingCloseTick.ToString(CultureInfo.InvariantCulture) }),
             PlayerNotificationType.DividendProposalOpened);
 
         await db.SaveChangesAsync();

@@ -58,7 +58,7 @@ export default {
   },
   contractAwarded: {
     title: 'Regierungsauftrag erteilt',
-    body: "Ihr Unternehmen hat '{contract}' zu {price} je Einheit gewonnen.",
+    body: "Ihr Unternehmen hat '{contract}' zu {price} {currency} je Einheit gewonnen.",
   },
   contractDeadline: {
     title: 'Frist des Regierungsauftrags rückt näher',
@@ -66,7 +66,7 @@ export default {
   },
   loanPaymentMissed: {
     title: 'Kreditrate versäumt',
-    body: 'Sie haben bei {bank} eine Rate versäumt. Überfällig: {amount}. Ohne Ausgleich wird das Gebäude {building} gepfändet (verbleibende Ticks: {ticks}).',
+    body: 'Sie haben bei {bank} eine Rate versäumt. Überfällig: {amount} {currency}. Ohne Ausgleich wird das Gebäude {building} gepfändet (verbleibende Ticks: {ticks}).',
   },
   loanDefault: {
     title: 'Kreditausfall',
@@ -78,7 +78,7 @@ export default {
   },
   productionHaltedPower: {
     title: 'Produktion angehalten',
-    body: '{building} steht still, weil das Stromnetz ausgefallen ist. Stellen Sie die Stromversorgung wieder her.',
+    body: '{building} steht still, weil im Netz kein Strom mehr dafür übrig ist. Bauen Sie die Stromerzeugung aus.',
   },
   mineLowReserve: {
     title: 'Vorratswarnung Mine: {resource}',

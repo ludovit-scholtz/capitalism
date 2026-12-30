@@ -13,7 +13,8 @@ public sealed record NotificationText(string Key, string Title, string Message, 
 public static class NotificationArgs
 {
     /// <summary>An amount of money, which is always shown with its cents.</summary>
-    public static object Money(decimal amount) => new { money = decimal.Round(amount, 4) };
+    public static object Money(decimal amount, int decimals = 2) =>
+        new { money = decimal.Round(amount, decimals, MidpointRounding.AwayFromZero) };
 
     /// <summary>A text of its own, under the same translation section as the notification keys.</summary>
     public static object Text(string key) => new { key };

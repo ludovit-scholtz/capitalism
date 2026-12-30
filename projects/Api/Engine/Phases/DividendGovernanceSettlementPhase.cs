@@ -269,7 +269,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                         "dividendReceived",
                         "Dividend payout settled",
                         $"{proposal.Company.Name} paid {payout:0.####} {PersonalBankAccountService.SettlementCurrencyCode} to your personal account ({proposal.DividendPerShare:0.####} per share).",
-                        new { company = proposal.Company.Name, currency = PersonalBankAccountService.SettlementCurrencyCode, amount = NotificationArgs.Money(payout), perShare = NotificationArgs.Money(proposal.DividendPerShare) }),
+                        new { company = proposal.Company.Name, currency = PersonalBankAccountService.SettlementCurrencyCode, amount = NotificationArgs.Money(payout, 4), perShare = NotificationArgs.Money(proposal.DividendPerShare, 4) }),
                     currentTick,
                     companyId: proposal.CompanyId);
             }
@@ -320,7 +320,7 @@ public sealed class DividendGovernanceSettlementPhase : ITickPhase
                         "dividendReceivedByCompany",
                         "Dividend payout settled",
                         $"{ownerCompany.Name} received {payout:0.####} {(reservedInUsd ? "USD" : credited.Item1.CurrencyCode)} from {proposal.Company.Name} dividend vote.",
-                        new { currency = reservedInUsd ? "USD" : credited.Item1.CurrencyCode, owner = ownerCompany.Name, amount = NotificationArgs.Money(payout), company = proposal.Company.Name }),
+                        new { currency = reservedInUsd ? "USD" : credited.Item1.CurrencyCode, owner = ownerCompany.Name, amount = NotificationArgs.Money(payout, 4), company = proposal.Company.Name }),
                     currentTick,
                     companyId: proposal.CompanyId);
             }

@@ -137,7 +137,7 @@ public sealed class PowerDistributionPhase : ITickPhase
             new NotificationText(
                 "productionHaltedPower",
                 "Production halted",
-                $"{building.Name} is offline because the power grid is down. Restore power to resume operations.",
+                $"{building.Name} is offline because the grid has no power left for it. Add generating capacity to resume operations.",
                 new { building = building.Name }),
             context.CurrentTick,
             company.Id,

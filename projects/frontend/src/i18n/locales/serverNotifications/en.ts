@@ -58,7 +58,7 @@ export default {
   },
   contractAwarded: {
     title: 'Government contract awarded',
-    body: "Your company won '{contract}' at {price} per unit.",
+    body: "Your company won '{contract}' at {price} {currency} per unit.",
   },
   contractDeadline: {
     title: 'Government contract deadline approaching',
@@ -66,7 +66,7 @@ export default {
   },
   loanPaymentMissed: {
     title: 'Loan payment missed',
-    body: 'You have a missed payment at {bank}. {amount} overdue. Building {building} will be seized if unresolved (ticks left: {ticks}).',
+    body: 'You have a missed payment at {bank}. {amount} {currency} overdue. Building {building} will be seized if unresolved (ticks left: {ticks}).',
   },
   loanDefault: {
     title: 'Loan default',
@@ -78,7 +78,7 @@ export default {
   },
   productionHaltedPower: {
     title: 'Production halted',
-    body: '{building} is offline because the power grid is down. Restore power to resume operations.',
+    body: '{building} is offline because the grid has no power left for it. Add generating capacity to resume operations.',
   },
   mineLowReserve: {
     title: 'Mine Reserve Warning: {resource}',

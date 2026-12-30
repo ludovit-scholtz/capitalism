@@ -58,7 +58,7 @@ export default {
   },
   contractAwarded: {
     title: 'Štátna zákazka pridelená',
-    body: "Vaša spoločnosť získala zákazku '{contract}' za {price} za jednotku.",
+    body: "Vaša spoločnosť získala zákazku '{contract}' za {price} {currency} za jednotku.",
   },
   contractDeadline: {
     title: 'Blíži sa termín štátnej zákazky',
@@ -66,7 +66,7 @@ export default {
   },
   loanPaymentMissed: {
     title: 'Zmeškaná splátka úveru',
-    body: 'V banke {bank} máte zmeškanú splátku. Po splatnosti: {amount}. Ak ju nevyriešite, budova {building} bude zabavená (zostávajúce ticky: {ticks}).',
+    body: 'V banke {bank} máte zmeškanú splátku. Po splatnosti: {amount} {currency}. Ak ju nevyriešite, budova {building} bude zabavená (zostávajúce ticky: {ticks}).',
   },
   loanDefault: {
     title: 'Úver nesplácaný',
@@ -78,7 +78,7 @@ export default {
   },
   productionHaltedPower: {
     title: 'Výroba zastavená',
-    body: '{building} nefunguje, elektrická sieť je mimo prevádzky. Obnovte dodávku elektriny.',
+    body: '{building} nefunguje, lebo v sieti pre ňu neostala elektrina. Pridajte výrobnú kapacitu.',
   },
   mineLowReserve: {
     title: 'Zásoby bane klesajú: {resource}',

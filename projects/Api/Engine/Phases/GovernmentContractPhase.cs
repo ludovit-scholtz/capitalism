@@ -97,8 +97,8 @@ public sealed class GovernmentContractPhase : ITickPhase
             new NotificationText(
                 "contractAwarded",
                 "Government contract awarded",
-                $"Your company won '{contract.Title}' at {winner.Bid.BidPricePerUnit:N2} per unit.",
-                new { contract = contract.Title, price = NotificationArgs.Money(winner.Bid.BidPricePerUnit) }),
+                $"Your company won '{contract.Title}' at {winner.Bid.BidPricePerUnit:N2} {contract.City.CurrencyCode} per unit.",
+                new { contract = contract.Title, price = NotificationArgs.Money(winner.Bid.BidPricePerUnit), currency = contract.City.CurrencyCode }),
             currentTick,
             winnerCompany.Id,
             severity: PlayerNotificationSeverity.Info,

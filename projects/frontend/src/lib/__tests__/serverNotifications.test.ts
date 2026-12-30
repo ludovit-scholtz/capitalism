@@ -37,6 +37,7 @@ function splitTopLevel(source: string, open: number): string[] {
         else if (interpolated && source[i] === '{') holes++
         else if (interpolated && source[i] === '}') holes--
         else if (source[i] === '"') i = source.indexOf('"', i + 1)
+        if (i < 0 || i >= source.length) throw new Error(`Unreadable string at ${open}`)
       }
     } else if ('([{'.includes(char!)) {
       depth++
@@ -83,9 +84,7 @@ describe('server notification texts', () => {
 
   it('creates notifications only through the service, which requires a text', () => {
     const elsewhere = csharpFiles(API_ROOT).filter(
-      (file) =>
-        !file.endsWith('PlayerNotificationService.cs') &&
-        /new PlayerNotification\b(?![A-Za-z])|PlayerNotifications\.Add\(/.test(readFileSync(file, 'utf8')),
+      (file) => !file.endsWith('PlayerNotificationService.cs') && /new PlayerNotification\b(?![A-Za-z])|PlayerNotifications\.Add\(/.test(readFileSync(file, 'utf8')),
     )
     expect(elsewhere).toEqual([])
   })

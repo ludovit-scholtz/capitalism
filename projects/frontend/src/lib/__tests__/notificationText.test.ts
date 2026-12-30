@@ -40,6 +40,7 @@ describe('resolveNotificationCopy', () => {
       item,
       (key, params) => `${key}:${params?.city ?? ''}:${params?.company ?? ''}`,
       (key) => key.startsWith('cityExpansion.'),
+      'en',
     )
 
     expect(result).toEqual({
@@ -55,6 +56,7 @@ describe('resolveNotificationCopy', () => {
       item,
       () => 'translated',
       () => false,
+      'en',
     )
 
     expect(result).toEqual({
@@ -74,6 +76,7 @@ describe('resolveNotificationCopy', () => {
       item,
       () => 'translated',
       () => true,
+      'en',
     )
 
     expect(result).toEqual({
