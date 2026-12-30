@@ -12,6 +12,7 @@ import FinancialSummaryCard from '@/components/dashboard/FinancialSummaryCard.vu
 import StarterGuidance from '@/components/dashboard/StarterGuidance.vue'
 import DashboardChatPanel from '@/components/dashboard/DashboardChatPanel.vue'
 import DashboardPersonalSettingsPanel from '@/components/dashboard/DashboardPersonalSettingsPanel.vue'
+import PersonCashCard from '@/components/dashboard/PersonCashCard.vue'
 import DashboardTabNav from '@/components/dashboard/DashboardTabNav.vue'
 import BuildingHeaderFinancials from '@/components/buildings/BuildingHeaderFinancials.vue'
 import NewCompanyModal from '@/components/dashboard/NewCompanyModal.vue'
@@ -283,10 +284,7 @@ onMounted(() => {
       <p class="text-muted mb-4">{{ companies.length === 0 ? t('dashboard.personModeNoCompanies') : t('dashboard.personModeBody') }}</p>
 
       <div class="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))] mb-5">
-        <article class="person-metric-card flex flex-col gap-1.5 p-4 border border-divider rounded-lg bg-card-raised">
-          <span class="text-xs text-muted uppercase tracking-wide">{{ t('dashboard.personalCash') }}</span>
-          <strong class="text-xl">{{ formatCurrency(auth.player?.personalCash ?? 0, 'EUR') }}</strong>
-        </article>
+        <PersonCashCard />
         <article class="person-metric-card flex flex-col gap-1.5 p-4 border border-divider rounded-lg bg-card-raised">
           <span class="text-xs text-muted uppercase tracking-wide">{{ t('dashboard.controlledCompanies') }}</span>
           <strong class="text-xl">{{ companies.length }}</strong>
@@ -392,10 +390,7 @@ onMounted(() => {
       <p class="text-muted mb-5">{{ t('dashboard.personLedgerTabBody') }}</p>
 
       <div class="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))] mb-5">
-        <article class="person-metric-card flex flex-col gap-1.5 p-4 border border-divider rounded-lg bg-card-raised">
-          <span class="text-xs text-muted uppercase tracking-wide">{{ t('dashboard.personalCash') }}</span>
-          <strong class="text-xl">{{ formatCurrency(auth.player?.personalCash ?? 0, 'EUR') }}</strong>
-        </article>
+        <PersonCashCard />
       </div>
 
       <div class="person-account-ledger-link mb-5">

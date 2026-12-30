@@ -587,6 +587,7 @@ export default {
     personModeBody: 'Switch to a company in the top menu to manage buildings, review ledgers, and act on behalf of that business.',
     personModeNoCompanies: 'You do not control any companies yet. Start one now to enter the market.',
     personalCash: 'Personal cash',
+    personalTaxReserved: 'Plus {amount} reserved for tax',
     controlledCompanies: 'Controlled companies',
     controlledCompaniesTitle: 'Your companies',
     createCompanyTitle: 'Start a new company',

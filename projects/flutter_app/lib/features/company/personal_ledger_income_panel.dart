@@ -41,7 +41,7 @@ class _PersonalLedgerIncomePanelState extends State<PersonalLedgerIncomePanel> {
   List<_IncomeRow> get _rows {
     final rows = [
       for (final payment in widget.dividendPayments)
-        _IncomeRow(id: payment.id, isInterest: false, source: payment.companyName, amount: payment.totalAmount, currencyCode: 'EUR', recordedAtTick: payment.recordedAtTick, description: payment.description),
+        _IncomeRow(id: payment.id, isInterest: false, source: payment.companyName, amount: payment.totalAmount, currencyCode: 'USD', recordedAtTick: payment.recordedAtTick, description: payment.description),
       for (final payment in widget.interestPayments)
         _IncomeRow(
           id: payment.id,

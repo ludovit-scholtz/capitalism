@@ -590,6 +590,7 @@ export default {
     personModeBody: 'Wechseln Sie oben in ein Unternehmen, um Gebäude zu verwalten, Hauptbücher zu prüfen und im Namen dieser Firma zu handeln.',
     personModeNoCompanies: 'Sie kontrollieren noch kein Unternehmen. Gründen Sie jetzt eines und betreten Sie den Markt.',
     personalCash: 'Persönliches Bargeld',
+    personalTaxReserved: 'Zzgl. {amount} für Steuern reserviert',
     controlledCompanies: 'Kontrollierte Unternehmen',
     controlledCompaniesTitle: 'Ihre Unternehmen',
     createCompanyTitle: 'Neues Unternehmen gründen',

@@ -587,6 +587,7 @@ export default {
     personModeBody: 'V hornom menu sa prepnite do firmy, ak chcete spravovať budovy, účtovníctvo a konať v mene podniku.',
     personModeNoCompanies: 'Momentálne neovládate žiadnu firmu. Založte si novú a vstúpte na trh.',
     personalCash: 'Osobná hotovosť',
+    personalTaxReserved: 'Plus {amount} rezervované na daň',
     controlledCompanies: 'Ovládané firmy',
     controlledCompaniesTitle: 'Vaše firmy',
     createCompanyTitle: 'Založiť novú firmu',

@@ -1,3 +1,4 @@
+import 'package:capitalism_app/core/utils/app_number_format.dart';
 import 'package:capitalism_app/core/auth/auth_state.dart';
 import 'package:capitalism_app/core/i18n/locale_state.dart';
 import 'package:capitalism_app/features/company/personal_ledger_models.dart';
@@ -95,9 +96,9 @@ void main() {
 
       await _pumpPersonalLedger(tester, service: service);
 
-      expect(find.text('50000'), findsOneWidget);
+      expect(find.text(AppNumberFormat.money(50000, currencyCode: 'USD', languageCode: 'en')), findsOneWidget);
       expect(find.text('Acme Corp'), findsWidgets);
-      expect(find.text('+120.00'), findsOneWidget);
+      expect(find.text('+${AppNumberFormat.money(120, currencyCode: 'USD', languageCode: 'en')}'), findsOneWidget);
     });
 
     testWidgets('shows error state with Try again on load failure', (tester) async {
