@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bankBaseCapital, lotPurchaseCost, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '../bankPurchase'
+import { bankBaseCapital, lotPurchaseCost, payingBalanceAfterBank, canBuyAndOpenBank, largestAccountBalance, type FundingAccount } from '../bankPurchase'
 
 const account = (balance: number, over: Partial<FundingAccount> = {}): FundingAccount => ({
   companyId: 'c1',
@@ -66,5 +66,16 @@ describe('lotPurchaseCost', () => {
 
   it('charges the full price without a discount', () => {
     expect(lotPurchaseCost(80_000, 0, 0)).toEqual({ total: 80_000, discount: 0 })
+  })
+})
+
+describe('payingBalanceAfterBank', () => {
+  it('takes the base capital from the same account when it still holds the most', () => {
+    expect(payingBalanceAfterBank([account(20_000_000)], 'c1', 'CZK', 150_000, 10_000_000)).toBe(9_850_000)
+  })
+
+  it('leaves the paying account its rest when another account brings the capital', () => {
+    const accounts = [account(11_000_000), account(10_500_000)]
+    expect(payingBalanceAfterBank(accounts, 'c1', 'CZK', 1_000_000, 10_000_000)).toBe(10_000_000)
   })
 })

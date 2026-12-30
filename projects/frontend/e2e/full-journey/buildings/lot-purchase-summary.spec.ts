@@ -68,7 +68,7 @@ test('warns and blocks a purchase the paying account cannot cover', async ({ pag
 })
 
 test('takes the referral discount off before judging the balance', async ({ page }) => {
-  await openSalesShopPurchase(page, 600_000, 0.1)
+  await openSalesShopPurchase(page, 120_000, 0.1)
 
   await expect(page.getByTestId('referral-discount')).toBeVisible()
   await expect(page.getByRole('button', { name: /Confirm Purchase/i })).toBeEnabled()

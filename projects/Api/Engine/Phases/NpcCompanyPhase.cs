@@ -195,7 +195,9 @@ public sealed class NpcCompanyPhase : ITickPhase
                 NpcCompanyId = npc.Id,
                 Tick = context.GameState.CurrentTick,
                 ActionType = "EXPAND_SKIP",
-                Outcome = $"No affordable suitable lot found for {preferredType} in home city.",
+                Outcome = baseCapital > 0m && currentBuildingCount > 0
+                    ? "Saving for a bank lot and its base capital."
+                    : $"No affordable suitable lot found for {preferredType} in home city.",
                 CreatedAtUtc = DateTime.UtcNow,
             });
             return;

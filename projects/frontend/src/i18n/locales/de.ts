@@ -2214,6 +2214,7 @@ export default {
     costConstruction: 'Baukosten',
     costCurrentCash: 'Verfügbares Kapital',
     costRemainingCash: 'Verbleibendes Kapital nach Kauf',
+    costBaseCapital: 'Grundkapital, das in die Bank fließt',
     costReferralDiscount: 'Empfehlungsrabatt',
     costNotEnough: 'Auf Ihrem {currency}-Konto ist nicht genug Geld für diesen Kauf.',
     costNotEnoughForBank: 'Eine neue Bank braucht nach dem Grundstück zusätzlich {amount} Grundkapital auf einem Konto.',

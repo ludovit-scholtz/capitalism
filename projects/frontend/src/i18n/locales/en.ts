@@ -2207,6 +2207,7 @@ export default {
     costConstruction: 'Construction cost',
     costCurrentCash: 'Available cash',
     costRemainingCash: 'Remaining after purchase',
+    costBaseCapital: 'Base capital moved into the bank',
     costReferralDiscount: 'Referral discount',
     costNotEnough: 'Not enough money in your {currency} account for this purchase.',
     costNotEnoughForBank: 'A new bank also needs {amount} base capital in one account after the lot.',
