@@ -14,7 +14,7 @@ const _ledgerPageQuery = r'''
     companyLedger(companyId: $companyId, gameYear: $gameYear) {
       companyId companyName gameYear isCurrentGameYear currentCash
       primaryCurrencyCode primaryCurrencySymbol hasMixedCurrencies
-      totalRevenue totalGovernmentContractRevenue totalMediaHouseIncome totalRentIncome totalPropertyMaintenance
+      totalRevenue totalGovernmentContractRevenue totalOtherIncome totalMediaHouseIncome totalRentIncome totalPropertyMaintenance
       totalPurchasingCosts totalShippingCosts totalLaborCosts totalEnergyCosts totalMarketingCosts totalTaxPaid totalOtherCosts
       taxableIncome estimatedIncomeTax netIncome
       totalDepositInterestReceived totalDepositInterestPaid totalLoanInterestIncome totalLoanInterestExpense totalLoanPenalties

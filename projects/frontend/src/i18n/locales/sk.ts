@@ -2555,7 +2555,9 @@ export default {
     depositsPlaced: 'Bankové vklady',
     cashFromBanking: 'Z bankových operácií',
     mediaHouseIncome: 'Príjem mediálneho domu',
-    governmentContractRevenue: 'Príjem z vládneho kontraktu',
+    governmentContractRevenue: 'z toho vládne kontrakty',
+    otherIncome: 'Príjmy z kontraktov, energie a siete',
+    otherCosts: 'Pokuty, penále a ostatné náklady',
     rentalIncome: 'Príjem z nájmu',
     propertyMaintenance: 'Údržba nehnuteľnosti',
     category: {
@@ -2571,6 +2573,7 @@ export default {
       MARKETING: 'Propagácia',
       TAX: 'Daň',
       OTHER: 'Ostatné',
+      OTHER_INCOME: 'Príjmy z kontraktov, energie a siete',
       STOCK_PURCHASE: 'Nákup akcií',
       STOCK_SALE: 'Predaj akcií',
       DEPOSIT_MADE: 'Vklad uskutočnený',

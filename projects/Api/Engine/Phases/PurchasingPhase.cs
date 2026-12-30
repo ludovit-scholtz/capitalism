@@ -281,7 +281,7 @@ public sealed partial class PurchasingPhase : ITickPhase
                         BuildingUnitId = supply.Unit.Id,
                         BankAccountId = fundingAccount.IdFor(supply.Building.CompanyId),
                         Category = LedgerCategory.Revenue,
-                        Description = resourceId.HasValue ? "Internal sale: raw material" : "Internal sale: product",
+                        Description = LedgerEntry.InternalSalePrefix + (resourceId.HasValue ? "raw material" : "product"),
                         Amount = goodsCost,
                         RecordedAtTick = context.CurrentTick,
                         RecordedAtUtc = DateTime.UtcNow,

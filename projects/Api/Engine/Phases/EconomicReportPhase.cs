@@ -65,7 +65,9 @@ public sealed class EconomicReportPhase(ILogger<EconomicReportPhase> logger) : I
             {
                 salariesByCity[cityId] = salariesByCity.GetValueOrDefault(cityId) + Math.Abs(entry.Amount);
             }
-            else if (entry.Category == LedgerCategory.Revenue)
+            // A company supplying its own buildings sells nothing to the public.
+            else if (entry.Category == LedgerCategory.Revenue
+                && !entry.Description.StartsWith(LedgerEntry.InternalSalePrefix, StringComparison.Ordinal))
             {
                 revenueByCity[cityId] = revenueByCity.GetValueOrDefault(cityId) + Math.Abs(entry.Amount);
             }

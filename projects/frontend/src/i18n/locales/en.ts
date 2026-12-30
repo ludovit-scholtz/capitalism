@@ -2560,7 +2560,9 @@ export default {
     depositsPlaced: 'Bank Deposits Placed',
     cashFromBanking: 'From Banking',
     mediaHouseIncome: 'Media House Income',
-    governmentContractRevenue: 'Government Contract Revenue',
+    governmentContractRevenue: 'of which government contracts',
+    otherIncome: 'Contracts, energy and grid income',
+    otherCosts: 'Fines, penalties and other costs',
     rentalIncome: 'Rental Income',
     propertyMaintenance: 'Property Maintenance',
     category: {
@@ -2576,6 +2578,7 @@ export default {
       MARKETING: 'Marketing',
       TAX: 'Tax',
       OTHER: 'Other',
+      OTHER_INCOME: 'Contracts, energy and grid income',
       STOCK_PURCHASE: 'Stock Purchase',
       STOCK_SALE: 'Stock Sale',
       DEPOSIT_MADE: 'Deposit Made',

@@ -61,7 +61,6 @@ public sealed class CityEconomicReportTests
         return (company.Id, building.Id);
     }
 
-    /// <summary>Adds a labor-cost ledger entry for a company building.</summary>
     private static async Task SeedLaborCostAsync(
         AppDbContext db, Guid companyId, Guid buildingId, decimal amount, long tick)
     {
@@ -79,9 +78,8 @@ public sealed class CityEconomicReportTests
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Adds a revenue ledger entry for a company building.</summary>
     private static async Task SeedRevenueAsync(
-        AppDbContext db, Guid companyId, Guid buildingId, decimal amount, long tick)
+        AppDbContext db, Guid companyId, Guid buildingId, decimal amount, long tick, string description = "Test revenue")
     {
         db.LedgerEntries.Add(new LedgerEntry
         {
@@ -89,7 +87,7 @@ public sealed class CityEconomicReportTests
             CompanyId = companyId,
             BuildingId = buildingId,
             Category = LedgerCategory.Revenue,
-            Description = "Test revenue",
+            Description = description,
             Amount = amount,
             RecordedAtTick = tick,
             RecordedAtUtc = DateTime.UtcNow,
@@ -172,6 +170,8 @@ public sealed class CityEconomicReportTests
 
         await SeedLaborCostAsync(db, companyId, buildingId, 50_000m, 5L);
         await SeedRevenueAsync(db, companyId, buildingId, 100_000m, 5L);
+        // Supplying your own shop is no sale to the public.
+        await SeedRevenueAsync(db, companyId, buildingId, 7_000m, 5L, LedgerEntry.InternalSalePrefix + "product");
 
         var buildings = await db.Buildings.Where(b => b.CityId == city.Id).ToListAsync();
         var phase = new EconomicReportPhase(NullLogger<EconomicReportPhase>.Instance);

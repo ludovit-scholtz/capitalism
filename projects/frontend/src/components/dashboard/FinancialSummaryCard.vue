@@ -16,7 +16,7 @@ const { t } = useI18n()
 const totalRevenue = computed(() => {
   const l = props.ledger
   if (!l) return 0
-  return (l.totalRevenue ?? 0) + (l.totalMediaHouseIncome ?? 0) + (l.totalRentIncome ?? 0) + (l.totalDepositInterestReceived ?? 0) + (l.totalLoanInterestIncome ?? 0)
+  return (l.totalRevenue ?? 0) + (l.totalMediaHouseIncome ?? 0) + (l.totalRentIncome ?? 0) + (l.totalDepositInterestReceived ?? 0) + (l.totalLoanInterestIncome ?? 0) + (l.totalOtherIncome ?? 0)
 })
 
 const totalCosts = computed(() => {

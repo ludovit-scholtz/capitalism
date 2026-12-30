@@ -58,27 +58,46 @@ public static class LedgerCalculator
         LedgerCategory.MergerTax,
     ];
 
+    // The categories behind the lines of the statements. The totals and the drill-down read the same lists.
+    public static readonly string[] RevenueCategories =
+        [LedgerCategory.Revenue, LedgerCategory.GovernmentContractRevenue, LedgerCategory.GoodsSale];
+
+    public static readonly string[] PurchasingCategories =
+        [LedgerCategory.PurchasingCost, LedgerCategory.SupplyContractPayment];
+
+    public static readonly string[] EnergyCategories =
+        [LedgerCategory.EnergyCost, LedgerCategory.SpotMarketEnergyCost, LedgerCategory.FuelCost];
+
+    public static readonly string[] MarketingCategories =
+        [LedgerCategory.Marketing, LedgerCategory.MediaHouseExpense, LedgerCategory.MediaHouseContent];
+
+    /// <summary>A contract penalty is income to the buyer who got it and a cost to the seller who paid it.</summary>
+    public static readonly string[] OtherIncomeCategories =
+    [
+        LedgerCategory.SupplyContractRevenue, LedgerCategory.EnergyRevenue, LedgerCategory.GridSurplusIncome,
+        LedgerCategory.SupplyContractPenalty,
+    ];
+
+    public static readonly string[] OtherCostCategories =
+        [LedgerCategory.Other, LedgerCategory.GridFine, LedgerCategory.SupplyContractPenalty];
+
+    private static decimal CostOf(IEnumerable<LedgerEntry> entries, string[] categories)
+        => Math.Abs(entries.Where(entry => categories.Contains(entry.Category)).Sum(entry => entry.Amount));
+
     public static decimal GetTotalRevenue(IEnumerable<LedgerEntry> entries)
-    {
-        return entries
-            .Where(entry => entry.Category is LedgerCategory.Revenue or LedgerCategory.GovernmentContractRevenue or LedgerCategory.GoodsSale)
+        => entries.Where(entry => RevenueCategories.Contains(entry.Category)).Sum(entry => entry.Amount);
+
+    /// <summary>Income outside sales, rent, media and banking: supply contracts, energy and the power grid.</summary>
+    public static decimal GetTotalOtherIncome(IEnumerable<LedgerEntry> entries)
+        => entries
+            .Where(entry => entry.Amount > 0m && OtherIncomeCategories.Contains(entry.Category))
             .Sum(entry => entry.Amount);
-    }
 
     public static decimal GetTotalPurchasingCosts(IEnumerable<LedgerEntry> entries)
-    {
-        return Math.Abs(entries
-            .Where(entry => entry.Category == LedgerCategory.PurchasingCost)
-            .Sum(entry => entry.Amount));
-    }
+        => CostOf(entries, PurchasingCategories);
 
     public static decimal GetTotalMarketingCosts(IEnumerable<LedgerEntry> entries)
-    {
-        return Math.Abs(entries
-            .Where(entry => entry.Category == LedgerCategory.Marketing)
-            .Concat(entries.Where(entry => entry.Category == LedgerCategory.MediaHouseExpense))
-            .Sum(entry => entry.Amount));
-    }
+        => CostOf(entries, MarketingCategories);
 
     public static decimal GetTotalLaborCosts(IEnumerable<LedgerEntry> entries)
     {
@@ -88,11 +107,7 @@ public static class LedgerCalculator
     }
 
     public static decimal GetTotalEnergyCosts(IEnumerable<LedgerEntry> entries)
-    {
-        return Math.Abs(entries
-            .Where(entry => entry.Category == LedgerCategory.EnergyCost)
-            .Sum(entry => entry.Amount));
-    }
+        => CostOf(entries, EnergyCategories);
 
     public static decimal GetTotalShippingCosts(IEnumerable<LedgerEntry> entries)
     {
@@ -111,7 +126,7 @@ public static class LedgerCalculator
     public static decimal GetTotalOtherCosts(IEnumerable<LedgerEntry> entries)
     {
         return Math.Abs(entries
-            .Where(entry => entry.Category == LedgerCategory.Other && entry.Amount < 0)
+            .Where(entry => OtherCostCategories.Contains(entry.Category) && entry.Amount < 0m)
             .Sum(entry => entry.Amount));
     }
 
@@ -246,11 +261,27 @@ public static class LedgerCalculator
     /// <summary>What the statement and each year of its history show as earned after every cost it lists.</summary>
     public static decimal ComputeNetIncome(IReadOnlyCollection<LedgerEntry> entries)
         => GetTotalRevenue(entries) + GetTotalMediaHouseIncome(entries) + GetTotalRentIncome(entries)
+            + GetTotalOtherIncome(entries)
             + GetTotalDepositInterestReceived(entries) + GetTotalLoanInterestIncome(entries)
             - GetTotalPurchasingCosts(entries) - GetTotalShippingCosts(entries) - GetTotalLaborCosts(entries)
             - GetTotalEnergyCosts(entries) - GetTotalMarketingCosts(entries) - GetTotalTaxPaid(entries)
             - GetTotalOtherCosts(entries) - GetTotalPropertyMaintenance(entries)
             - GetTotalDepositInterestPaid(entries) - GetTotalLoanInterestExpense(entries) - GetTotalLoanPenalties(entries);
+
+    /// <summary>
+    /// The statement's earnings as cash: less the tax of a merged company, which is not the successor's cost but left its
+    /// accounts, and less interest that stayed in a deposit.
+    /// </summary>
+    public static decimal ComputeCashFromOperations(IReadOnlyCollection<LedgerEntry> entries, decimal interestKeptInDeposits)
+        => ComputeNetIncome(entries)
+            + entries.Where(entry => entry.Category == LedgerCategory.MergerTax).Sum(entry => entry.Amount)
+            - interestKeptInDeposits;
+
+    /// <summary>Money put into building and upgrading, negative when it was spent.</summary>
+    public static decimal GetConstructionCashFlow(IEnumerable<LedgerEntry> entries)
+        => entries
+            .Where(entry => entry.Category is LedgerCategory.ConstructionCost or LedgerCategory.UnitUpgrade)
+            .Sum(entry => entry.Amount);
 
     /// <summary>
     /// Loans taken minus lent and repayments received minus made: positive rows are money the company got, negative rows

@@ -102,6 +102,7 @@ public sealed partial class Query
             .Sum(entry => entry.Amount);
         var totalMediaHouseIncome = LedgerCalculator.GetTotalMediaHouseIncome(entries);
         var totalRentIncome = LedgerCalculator.GetTotalRentIncome(entries);
+        var totalOtherIncome = LedgerCalculator.GetTotalOtherIncome(entries);
         var totalPropertyMaintenance = LedgerCalculator.GetTotalPropertyMaintenance(entries);
         var totalPurchasingCosts = LedgerCalculator.GetTotalPurchasingCosts(entries);
         var totalShippingCosts = LedgerCalculator.GetTotalShippingCosts(entries);
@@ -157,7 +158,9 @@ public sealed partial class Query
         var currentCash = InLedgerCurrency(company.BankAccounts);
 
         var buildingSummaries = entries
-            .Where(e => e.BuildingId.HasValue && !LedgerCalculator.MoneyMovements.Contains(e.Category))
+            // The price a building was sold for is not revenue it earned.
+            .Where(e => e.BuildingId.HasValue && e.Category != LedgerCategory.BuildingSale
+                && !LedgerCalculator.MoneyMovements.Contains(e.Category))
             .GroupBy(e => e.BuildingId!.Value)
             .Select(g =>
             {
@@ -224,6 +227,7 @@ public sealed partial class Query
             TotalGovernmentContractRevenue = totalGovernmentContractRevenue,
             TotalMediaHouseIncome = totalMediaHouseIncome,
             TotalRentIncome = totalRentIncome,
+            TotalOtherIncome = totalOtherIncome,
             TotalPropertyMaintenance = totalPropertyMaintenance,
             TotalPurchasingCosts = totalPurchasingCosts,
             TotalShippingCosts = totalShippingCosts,
@@ -250,12 +254,9 @@ public sealed partial class Query
             InventoryValue = inventoryValue,
             TotalDepositsPlaced = totalDepositsPlaced,
             TotalAssets = currentCash + propertyValue + buildingValue + inventoryValue,
-            CashFromOperations = totalRevenue + totalMediaHouseIncome + totalRentIncome + totalDepositInterestReceived + totalLoanInterestIncome
-                - totalPurchasingCosts - totalShippingCosts - totalLaborCosts - totalEnergyCosts
-                - totalMarketingCosts - totalDepositInterestPaid - totalLoanInterestExpense - totalPropertyMaintenance
-                - totalLoanPenalties - interestKeptInDeposits,
+            CashFromOperations = LedgerCalculator.ComputeCashFromOperations(entries, interestKeptInDeposits),
             CashFromInvestments = totalStockSaleCashIn - totalPropertyPurchases - totalStockPurchaseCashOut
-                + LedgerCalculator.GetBuildingTradeCashFlow(entries),
+                + LedgerCalculator.GetBuildingTradeCashFlow(entries) + LedgerCalculator.GetConstructionCashFlow(entries),
             CashFromBanking = LedgerCalculator.GetLoanPrincipalCashFlow(entries)
                 + totalDepositsWithdrawn - totalDepositsMade - LedgerCalculator.GetOwnBaseCapitalMoves(entries)
                 + LedgerCalculator.GetBankFundingCashFlow(entries),
@@ -320,6 +321,7 @@ public sealed partial class Query
                 && e.BuildingId.HasValue
                 && e.RecordedAtTick >= startTick
                 && e.RecordedAtTick <= endTick
+                && e.Category != LedgerCategory.BuildingSale
                 && !LedgerCalculator.MoneyMovements.Contains(e.Category))
             .Select(e => new { e.BuildingId, e.Amount, e.RecordedAtTick })
             .ToListAsync();

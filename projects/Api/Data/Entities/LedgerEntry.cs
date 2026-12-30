@@ -4,6 +4,12 @@ namespace Api.Data.Entities;
 /// <summary>Records a single financial event for a company.</summary>
 public sealed class LedgerEntry
 {
+    /// <summary>
+    /// Starts the description of a sale between two buildings of one company, which is not a sale to the public. Rows
+    /// already written carry it, so it must not change.
+    /// </summary>
+    public const string InternalSalePrefix = "Internal sale: ";
+
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public Company Company { get; set; } = null!;
