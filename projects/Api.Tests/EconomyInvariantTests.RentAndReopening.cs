@@ -257,7 +257,7 @@ public sealed partial class EconomyInvariantTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task APropertyWithoutAnAccountInItsCurrency_GetsOne_AndTheOtherCurrencyIsUntouched(bool withBankCapital)
+    public async Task APropertyWithoutAnAccountInItsCurrency_GetsOne_AndTheOtherCurrencyIsUntouched(bool withCapitalAndDeposit)
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -273,8 +273,12 @@ public sealed partial class EconomyInvariantTests
             var closed = NewAccount(companyId, world.CityCurrency, 0m);
             closed.ClosedAtUtc = DateTime.UtcNow;
             db.BankAccounts.AddRange(foreign, closed);
-            if (withBankCapital)
+            if (withCapitalAndDeposit)
             {
+                // Customers' money must stay untouched, and the bank's capital is not what pays then.
+                var deposit = NewAccount(companyId, world.CityCurrency, 2_000m);
+                (deposit.BankBuildingId, deposit.DepositedAtTick) = (world.BankBuildingId, 0);
+                db.BankAccounts.Add(deposit);
                 var capital = NewAccount(companyId, world.CityCurrency, 1_000_000m);
                 (capital.BankBuildingId, capital.IsBaseCapitalDeposit) = (world.BankBuildingId, true);
                 db.BankAccounts.Add(capital);
@@ -299,9 +303,9 @@ public sealed partial class EconomyInvariantTests
         var paying = await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == rows[0].BankAccountId);
         Assert.Equal(world.CityCurrency, paying.CurrencyCode);
         Assert.Null(paying.ClosedAtUtc);
-        Assert.False(paying.IsBaseCapitalDeposit);
+        Assert.False(paying.IsBankDeposit);
         Assert.Single(await after.BankAccounts.AsNoTracking().Where(a => a.CompanyId == companyId
-            && a.CurrencyCode == world.CityCurrency && a.ClosedAtUtc == null && !a.IsBaseCapitalDeposit).ToListAsync());
+            && a.CurrencyCode == world.CityCurrency && a.ClosedAtUtc == null && a.DepositedAtTick == null && !a.IsBaseCapitalDeposit).ToListAsync());
         Assert.All(rows, row => Assert.Equal(paying.Id, row.BankAccountId));
         Assert.Equal(paying.Id, (await after.Buildings.AsNoTracking().SingleAsync(b => b.Id == buildingId)).BankAccountId);
         Assert.Equal(5_000m, (await after.BankAccounts.AsNoTracking().SingleAsync(a => a.Id == foreignId)).Balance);
