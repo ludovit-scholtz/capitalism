@@ -83,6 +83,9 @@ public sealed partial class Mutation
         // Likewise its pending building offers, and any that would leave the player buying from themselves.
         await CancelBuildingOffersAsync(db, targetCompany.Id, userId);
 
+        // Before the tax, which the returned reserve may have to pay.
+        await CancelDividendVotesAsync(db, targetCompany, currentTick);
+
         await SettleMergerTaxAsync(db, targetCompany, gameState?.TaxRate ?? 0m, currentTick);
 
         await CompanyMergeReferences.TellOthersAboutLocksAsync(db, targetCompany, userId, currentTick);
@@ -182,6 +185,7 @@ public sealed partial class Mutation
             p.ActiveCompanyId = null;
         }
 
+        KeepMergerRows(db, targetCompany.Id, destinationCompany.Id);
         db.Companies.Remove(targetCompany);
 
         try

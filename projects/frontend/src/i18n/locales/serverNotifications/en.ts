@@ -36,6 +36,10 @@ export default {
     title: 'Dividend policy vote closed',
     body: '{company} dividend policy proposal expired without majority approval.',
   },
+  dividendCancelledByMerger: {
+    title: 'Dividend vote cancelled',
+    body: '{company} was merged into another company, so its dividend vote was cancelled.',
+  },
   dividendApproved: {
     title: 'Dividend proposal approved',
     body: '{company} dividend proposal was approved and settled at tick {tick}.',

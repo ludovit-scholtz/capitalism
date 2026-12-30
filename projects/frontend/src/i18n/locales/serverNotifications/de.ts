@@ -36,6 +36,10 @@ export default {
     title: 'Abstimmung zur Dividendenpolitik beendet',
     body: 'Der Vorschlag zur Dividendenpolitik von {company} ist ohne Mehrheit abgelaufen.',
   },
+  dividendCancelledByMerger: {
+    title: 'Dividendenabstimmung abgesagt',
+    body: '{company} wurde mit einem anderen Unternehmen verschmolzen, daher wurde die Dividendenabstimmung abgesagt.',
+  },
   dividendApproved: {
     title: 'Dividendenvorschlag genehmigt',
     body: 'Der Dividendenvorschlag von {company} wurde genehmigt und in Tick {tick} abgerechnet.',
