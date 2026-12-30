@@ -27,8 +27,11 @@ public sealed class DepositorAccountPhase : ITickPhase
             .Where(building => context.CitiesById.ContainsKey(building.CityId))
             .Select(building => (building.CompanyId, context.CitiesById[building.CityId].CurrencyCode))
             .ToHashSet();
+        var standing = context.StandingBuildings.Select(building => building.Id).ToHashSet();
+        // Capital left behind a demolished bank is for its customers, not for the company's other buildings.
         var ownCapital = open
-            .Where(account => account.IsBaseCapitalDeposit && account.CompanyId.HasValue)
+            .Where(account => account.IsBaseCapitalDeposit && account.CompanyId.HasValue
+                && account.BankBuildingId is { } bankId && standing.Contains(bankId))
             .Select(account => (account.CompanyId!.Value, account.CurrencyCode))
             .ToHashSet();
         var missing = open
