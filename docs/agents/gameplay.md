@@ -326,6 +326,12 @@ Root-cause of a CI failure (May 2026, PR #541 unit-grid visuals):
 - Loan instalments may go to the bank's base capital when the lender has no other account in the currency: loans are paid out of it too, and it stays spendable (#787).
 - A company with a deposit gets an ordinary account in that currency back only when income could need it: it has a building in that currency, or no ordinary account at all. Otherwise a closed account stays closed until something is paid in that currency; deposit interest counts, and opens it again (#785).
 
+## Own-bank withdrawals (decided 2026-12, #804)
+
+- A charge in one currency that forces a withdrawal from the company's own bank converts its idle currencies first (1% forex fee, cheaper than central bank interest). Idle means the company has no building, open loan or open supply contract (as buyer) in that currency: money a later charge may need is never converted. Nothing is converted while one of its buildings is in a currency it has no account in, as that building pays from any account.
+- A shortfall under 10 USD, or an overdrawn currency, is borrowed as before.
+- Charges counted across currencies (tax, merger tax) do not convert: the other currencies were already counted as available.
+
 ## Companies with several currencies (decided 2026-12)
 
 - Currencies are never added up one to one (`CompanyMoney`). Income, income tax and dividends are totalled in USD at the exchange rate, without a fee; each account pays or receives in its own currency and gets its own statement row.

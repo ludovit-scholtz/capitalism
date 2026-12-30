@@ -142,7 +142,7 @@ public sealed class RentPhase : ITickPhase
                         missing, onAccount.Sum(property => property.Costs - property.Income) - Math.Max(0m, account?.Balance ?? 0m));
                     if (shortfall > 0m)
                     {
-                        await context.CoverFromDepositsAsync(companyId, shortfall, currencyCode, account);
+                        await context.CoverFromDepositsAsync(companyId, shortfall, currencyCode, account, convertOwnCurrencies: true);
                         missing -= shortfall;
                     }
                 }

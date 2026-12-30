@@ -291,7 +291,7 @@ public sealed class BankInterestPhase : ITickPhase
         var accounts = context.GetCompanyBankAccounts(companyId).ToList();
         // Base capital is the last resort, and an overdraft has to be filled too.
         var needed = payment - CompanyBankingService.GetOrdinaryBalance(accounts, currencyCode);
-        var credited = await BankCurrencyCover.ConvertAsync(
+        var (credited, _) = await BankCurrencyCover.ConvertAsync(
             context.Db, companyId, accounts, currencyCode, needed, context.EurFxRates, context.CurrentTick);
         if (credited is not null)
         {
