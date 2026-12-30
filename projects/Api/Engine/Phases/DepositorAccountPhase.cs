@@ -52,7 +52,7 @@ public sealed class DepositorAccountPhase : ITickPhase
     /// <summary>Buildings assigned a closed account, or a deposit before that was refused, move to one that can pay.</summary>
     private static async Task MoveBuildingsOffUnusableAccountsAsync(TickContext context)
     {
-        foreach (var building in context.BuildingsById.Values)
+        foreach (var building in context.StandingBuildings)
         {
             if (building.BankAccountId is not { } assigned
                 || !context.BankAccountsById.TryGetValue(assigned, out var account)
@@ -63,7 +63,7 @@ public sealed class DepositorAccountPhase : ITickPhase
             }
 
             var currency = context.CitiesById.GetValueOrDefault(building.CityId)?.CurrencyCode ?? account.CurrencyCode;
-            var replacement = context.GetCompanyFundingAccount(building.CompanyId, currency) is { } usable && usable.CurrencyCode == currency
+            var replacement = context.GetCompanyFundingAccount(building.CompanyId, currency) is { IsBankDeposit: false } usable && usable.CurrencyCode == currency
                 ? usable
                 : await BuildingBankAccountProvisioning.EnsureCompanyCurrencyAccountAsync(context.Db, building.CompanyId, currency);
             context.BankAccountsById.TryAdd(replacement.Id, replacement);
